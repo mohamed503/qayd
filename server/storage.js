@@ -18,6 +18,8 @@ import { assertValidUUID, isValidUUID, deterministicUUID } from '../src/core/mon
 import { buildCustomerDirectory } from '../src/core/crm.js';
 
 const PAGE_CHUNK_SIZE = 1000;
+export const MAX_COMMIT_RECORDS = 1000;
+export const MAX_TENANT_SNAPSHOTS = 200;
 
 const MANDATORY_TABLES = new Set([
   'projects', 'project_settings', 'subscriptions', 'subscription_payments',
@@ -439,7 +441,14 @@ export class DiskPersistenceAdapter {
 }
 
 export class SupabasePersistenceAdapter {
-  constructor({ url, serviceRoleKey, strictSchema = true, faultInjector = null } = {}) {
+  constructor({
+    url,
+    serviceRoleKey,
+    strictSchema = true,
+    faultInjector = null,
+    maxCommitRecords = MAX_COMMIT_RECORDS,
+    maxTenantSnapshots = MAX_TENANT_SNAPSHOTS,
+  } = {}) {
     if (!url || !serviceRoleKey) {
       throw new Error('SupabasePersistenceAdapter requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY');
     }
@@ -448,6 +457,8 @@ export class SupabasePersistenceAdapter {
     this.serviceRoleKey = serviceRoleKey;
     this.strictSchema = strictSchema !== false;
     this.faultInjector = faultInjector || null;
+    this.maxCommitRecords = Math.max(1, Number(maxCommitRecords) || MAX_COMMIT_RECORDS);
+    this.maxTenantSnapshots = Math.max(1, Number(maxTenantSnapshots) || MAX_TENANT_SNAPSHOTS);
     this._committedVersions = new Map();
     this._commitLedger = new Map();
     this._commitRecords = new Map();
@@ -463,6 +474,18 @@ export class SupabasePersistenceAdapter {
       'logistics_partners', 'courier_settlements', 'purchase_invoices',
       'employees', 'employee_advances', 'salary_payments', 'coupons',
     ];
+  }
+
+  _setBoundedMap(map, key, value, limit, canEvict) {
+    if (map.has(key)) map.delete(key);
+    map.set(key, value);
+    if (map.size <= limit) return;
+    for (const k of map.keys()) {
+      if (map.size <= limit) break;
+      if (canEvict(k, map.get(k))) {
+        map.delete(k);
+      }
+    }
   }
 
   getCommitStatus(tenantId, commitOrOpId) {
@@ -1332,7 +1355,13 @@ export class SupabasePersistenceAdapter {
         updatedAt: t.updated_at || null,
       })),
     };
-    this._lastCommittedSnapshots.set(validTid, structuredClone(loadedState));
+    this._setBoundedMap(
+      this._lastCommittedSnapshots,
+      validTid,
+      structuredClone(loadedState),
+      this.maxTenantSnapshots,
+      (tid) => !this._inFlightTenants.has(tid)
+    );
     return loadedState;
   }
 
@@ -1591,9 +1620,11 @@ export class SupabasePersistenceAdapter {
       status: 'pending',
       startedAt: new Date().toISOString(),
     };
-    this._commitRecords.set(`${validTid}:${commitId}`, commitRecord);
+    const canEvictCommitRecord = (_k, rec) => rec?.status !== 'pending';
+    const canEvictSnapshot = (tid) => !this._inFlightTenants.has(tid);
+    this._setBoundedMap(this._commitRecords, `${validTid}:${commitId}`, commitRecord, this.maxCommitRecords, canEvictCommitRecord);
     if (operationId) {
-      this._commitRecords.set(`${validTid}:${operationId}`, commitRecord);
+      this._setBoundedMap(this._commitRecords, `${validTid}:${operationId}`, commitRecord, this.maxCommitRecords, canEvictCommitRecord);
     }
 
     const commitContext = { commitId, operationId, expectedVersion, newVersion, rpc1Succeeded: false };
@@ -1608,9 +1639,11 @@ export class SupabasePersistenceAdapter {
       if (state && typeof state === 'object') {
         state.stateVersion = newVersion;
       }
-      this._lastCommittedSnapshots.set(validTid, structuredClone(state));
+      this._setBoundedMap(this._lastCommittedSnapshots, validTid, structuredClone(state), this.maxTenantSnapshots, canEvictSnapshot);
+      this._setBoundedMap(this._commitRecords, `${validTid}:${commitId}`, commitRecord, this.maxCommitRecords, canEvictCommitRecord);
       if (operationId) {
-        this._commitLedger.set(`${validTid}:${operationId}`, commitRecord);
+        this._setBoundedMap(this._commitRecords, `${validTid}:${operationId}`, commitRecord, this.maxCommitRecords, canEvictCommitRecord);
+        this._setBoundedMap(this._commitLedger, `${validTid}:${operationId}`, commitRecord, this.maxCommitRecords, canEvictCommitRecord);
       }
 
       if (typeof this.faultInjector?.afterCommitBeforeAck === 'function') {
@@ -1623,6 +1656,10 @@ export class SupabasePersistenceAdapter {
         commitRecord.status = 'failed';
         commitRecord.errorCode = err?.code || 'COMMIT_FAILED';
         commitRecord.failedAt = new Date().toISOString();
+        this._setBoundedMap(this._commitRecords, `${validTid}:${commitId}`, commitRecord, this.maxCommitRecords, canEvictCommitRecord);
+        if (operationId) {
+          this._setBoundedMap(this._commitRecords, `${validTid}:${operationId}`, commitRecord, this.maxCommitRecords, canEvictCommitRecord);
+        }
         if (commitContext.rpc1Succeeded && prevCommittedSnapshot) {
           err.rollbackAttempted = true;
           try {

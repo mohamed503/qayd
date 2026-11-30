@@ -785,6 +785,94 @@ test('T5 (F7): Replay بنفس operationId لا يغيّر الحالة المم
   }
 });
 
+test('T6 (F11): حد الذاكرة لـ _lastCommittedSnapshots و_commitRecords و_commitLedger مع حماية in-flight وpending وعدم إخلاء _committedVersions', async () => {
+  const mock = createPhase1MockSupabaseServer();
+  await new Promise((r) => mock.server.listen(0, '127.0.0.1', r));
+  const { port } = mock.server.address();
+
+  const tid1 = generateUUID();
+  const tid2 = generateUUID();
+  const tid3 = generateUUID();
+  let holdTid1 = false;
+  let releaseTid1 = null;
+  let tid1EnteredRpc = null;
+  const tid1EnteredPromise = new Promise((resolve) => { tid1EnteredRpc = resolve; });
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (holdTid1 && String(url).includes('/rest/v1/rpc/save_tenant_snapshot_atomic')) {
+      const parsed = JSON.parse(String(init?.body || '{}'));
+      if (parsed.p_project_id === tid1) {
+        holdTid1 = false;
+        tid1EnteredRpc();
+        await new Promise((resolve) => { releaseTid1 = resolve; });
+      }
+    }
+    return origFetch(url, init);
+  };
+
+  const supa = new SupabasePersistenceAdapter({
+    url: `http://127.0.0.1:${port}`,
+    serviceRoleKey: 'srv-phase1-key',
+    maxCommitRecords: 2,
+    maxTenantSnapshots: 2,
+  });
+
+  let inFlightSave = null;
+  try {
+    // 1) حفظ 3 مستأجرين مع جعل الأقدم (tid1) قيد الحفظ أثناء حفظ الثالث (tid3)
+    const s1 = makeRichTenantState(tid1, { storeName: 'M1', count: 1 });
+    await supa.saveTenantState(tid1, s1, { operationId: generateUUID() });
+
+    const s2 = makeRichTenantState(tid2, { storeName: 'M2', count: 1 });
+    await supa.saveTenantState(tid2, s2, { operationId: generateUUID() });
+
+    assert.equal(supa._lastCommittedSnapshots.size, 2);
+
+    // بدء حفظ ثانٍ لـ tid1 يبقيه داخل _inFlightTenants (وهو الأقدم في _lastCommittedSnapshots)
+    holdTid1 = true;
+    const s1Next = structuredClone(s1);
+    s1Next.storeName = 'M1-inflight';
+    const pendingOp1 = generateUUID();
+    inFlightSave = supa.saveTenantState(tid1, s1Next, { operationId: pendingOp1, expectedVersion: 1 });
+    await tid1EnteredPromise;
+    assert.equal(supa._inFlightTenants.has(tid1), true);
+    assert.equal(supa.getCommitStatus(tid1, pendingOp1)?.status, 'pending');
+
+    // حفظ tid3 أثناء بقاء tid1 قيد الحفظ => يبقى tid1 ويُخلى tid2، ولا يُخلى سجل pending لـ tid1
+    const s3 = makeRichTenantState(tid3, { storeName: 'M3', count: 1 });
+    await supa.saveTenantState(tid3, s3, { operationId: generateUUID() });
+
+    assert.equal(supa._lastCommittedSnapshots.has(tid1), true, 'يجب عدم إخلاء مستأجر قيد الحفظ (_inFlightTenants)');
+    assert.equal(supa._lastCommittedSnapshots.has(tid2), false, 'يجب إخلاء tid2 الذي يلي الأقدم');
+    assert.equal(supa._lastCommittedSnapshots.has(tid3), true);
+    assert.equal(supa._lastCommittedSnapshots.size, 2);
+    assert.equal(supa.getCommitStatus(tid1, pendingOp1)?.status, 'pending', 'لا يجوز إخلاء سجل commit بحالة pending');
+
+    // _committedVersions لا تُخلَى أبداً (tid2 لا يزال يفرض فحص التعارض 409)
+    assert.equal(supa._committedVersions.size, 3);
+    assert.equal(supa._committedVersions.has(tid2), true);
+    await assert.rejects(
+      () => supa.saveTenantState(tid2, makeRichTenantState(tid2, { storeName: 'stale' }), { expectedVersion: 0 }),
+      (err) => err && err.code === 'CONCURRENCY_CONFLICT'
+    );
+
+    // فحص أن _commitLedger و_commitRecords لا يتجاوزان 2 بعد اكتمال الحفظ
+    releaseTid1();
+    releaseTid1 = null;
+    await inFlightSave;
+    assert.ok(supa._commitLedger.size <= 2, `_commitLedger.size=${supa._commitLedger.size} يجب أن يكون <= 2`);
+    assert.ok(supa._commitRecords.size <= 2, `_commitRecords.size=${supa._commitRecords.size} يجب أن يكون <= 2`);
+  } finally {
+    if (releaseTid1) {
+      releaseTid1();
+      if (inFlightSave) await inFlightSave.catch(() => {});
+    }
+    globalThis.fetch = origFetch;
+    await new Promise((r) => mock.server.close(r));
+  }
+});
+
 test('T2 (F6): createPersistenceAdapter مصفوفة اختيار المخزن تحترم Supabase وSTORAGE_MODE وNODE_ENV', async () => {
   const { createPersistenceAdapter } = await import('../server/storage.js');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-datadir-iso-'));
