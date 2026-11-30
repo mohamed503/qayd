@@ -478,13 +478,13 @@ test('FI-03: Timeout بعد الالتزام ثم Retry بنفس operationId ل�
       );
       assert.equal(adapter.getCommitStatus(tid, retryOpId)?.status, 'committed');
 
-      // المحاولة الثانية بنفس operationId (حتى مع تمرير expectedVersion=1 القديم): Idempotent replay
-      const retryAttemptState = structuredClone(s1);
-      retryAttemptState.storeName = 'نسخة 2 بعد Timeout';
+      // المحاولة الثانية بنفس operationId وبنفس الحمولة (حتى مع تمرير expectedVersion=1 القديم): Idempotent replay
+      const retryAttemptState = structuredClone(s2);
+      const retrySnapshotBefore = structuredClone(retryAttemptState);
       const replay = await adapter.saveTenantState(tid, retryAttemptState, { operationId: retryOpId, expectedVersion: 1 });
       assert.equal(replay.idempotentReplay, true);
       assert.equal(replay.newVersion, 2, 'يجب ألا يزيد stateVersion مرتين عند إعادة المحاولة');
-      assert.equal(retryAttemptState.stateVersion, 2);
+      assert.deepEqual(retryAttemptState, retrySnapshotBefore, 'لا يجوز تعديل الكائن الممرَّر عند replay');
 
       const reloaded = await adapter.loadTenantState(tid);
       assert.equal(reloaded.stateVersion, 2);
@@ -707,6 +707,81 @@ test('T4 (F5): محاكي save_tenant_variants_atomic يطابق SQL 019 ولا 
     assert.equal(mock.db.product_variants.find((x) => x.id === sharedVarId).sku, 'UPD-1');
   } finally {
     await new Promise((r) => mock.server.close(r));
+  }
+});
+
+test('T5 (F7): Replay بنفس operationId لا يغيّر الحالة الممرَّرة ولا يُنقص الإصدار، ويرفض اختلاف الحمولة بـ 409 وتطابق payloadHash مع اختلاف ترتيب المفاتيح', async () => {
+  const storageMod = await import('../server/storage.js');
+  assert.equal(typeof storageMod.payloadHash, 'function', 'payloadHash يجب أن تكون مُصدَّرة من server/storage.js');
+
+  // (ج) ترتيب مفاتيح مختلف + stateVersion مختلف => نفس البصمة
+  const h1 = storageMod.payloadHash({ b: 2, a: 1, nested: { y: 20, x: 10 }, arr: [{ z: 3, w: 4 }], stateVersion: 1 });
+  const h2 = storageMod.payloadHash({ stateVersion: 99, arr: [{ w: 4, z: 3 }], a: 1, nested: { x: 10, y: 20 }, b: 2 });
+  assert.equal(h1, h2);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-t5-f7-'));
+  const mock = createPhase1MockSupabaseServer();
+  await new Promise((r) => mock.server.listen(0, '127.0.0.1', r));
+  const { port } = mock.server.address();
+
+  const disk = new DiskPersistenceAdapter(tmpDir);
+  const supa = new SupabasePersistenceAdapter({ url: `http://127.0.0.1:${port}`, serviceRoleKey: 'srv-phase1-key' });
+
+  try {
+    for (const [name, adapter] of [['disk', disk], ['supabase', supa]]) {
+      const tid = generateUUID();
+      const opA = generateUUID();
+
+      // حفظ بـ opA (v1) ثم 3 حفظات لتصل النسخة إلى v4
+      const baseA = makeRichTenantState(tid, { storeName: 'حفظ-A-الأصلي', count: 1 });
+      const payloadAForReplay = structuredClone(baseA);
+      const rA = await adapter.saveTenantState(tid, baseA, { operationId: opA });
+      assert.equal(rA.newVersion, 1);
+
+      for (let i = 2; i <= 4; i++) {
+        const nextSt = structuredClone(await adapter.loadTenantState(tid));
+        nextSt.storeName = `نسخة-${i}`;
+        const r = await adapter.saveTenantState(tid, nextSt);
+        assert.equal(r.newVersion, i);
+      }
+
+      // (أ) replay opA بنفس حمولة A الأصلية (stateVersion مختلف/غائب) => إيصال + currentVersion=4 + الحالة الممرَّرة لم تتغير + المخزن لا يزال v4
+      const callerPassed = structuredClone(payloadAForReplay);
+      callerPassed.stateVersion = 999;
+      const callerBefore = structuredClone(callerPassed);
+
+      const replayReceipt = await adapter.saveTenantState(tid, callerPassed, { operationId: opA });
+      assert.equal(replayReceipt.ok, true, `${name}: replay يجب أن ينجح`);
+      assert.equal(replayReceipt.idempotentReplay, true, `${name}: يجب وسم idempotentReplay`);
+      assert.equal(replayReceipt.newVersion, 1, `${name}: إيصال العملية الأصلية يبقى 1`);
+      assert.equal(replayReceipt.currentVersion, 4, `${name}: currentVersion الحالي يجب أن يكون 4`);
+      assert.deepEqual(callerPassed, callerBefore, `${name}: ممنوع تعديل الكائن الممرَّر عند replay`);
+
+      const currentStored = await adapter.loadTenantState(tid);
+      assert.equal(currentStored.storeName, 'نسخة-4', `${name}: المخزن يجب أن يحتفظ بآخر حالة ملتزمة`);
+      assert.equal(currentStored.stateVersion, 4, `${name}: إصدار المخزن يجب أن يبقى 4`);
+
+      // الحفظ التالي (v5) يمر بدون CONCURRENCY_CONFLICT مع expectedVersion=4
+      const v5State = structuredClone(currentStored);
+      v5State.storeName = 'نسخة-5';
+      const r5 = await adapter.saveTenantState(tid, v5State, { expectedVersion: 4 });
+      assert.equal(r5.newVersion, 5);
+
+      // (ب) replay opA بحمولة مختلفة => 409 IDEMPOTENCY_PAYLOAD_MISMATCH والمخزن كما هو
+      const wrongPayload = structuredClone(payloadAForReplay);
+      wrongPayload.storeName = 'حمولة-مختلفة-مزورة';
+      await assert.rejects(
+        () => adapter.saveTenantState(tid, wrongPayload, { operationId: opA }),
+        (err) => err && err.code === 'IDEMPOTENCY_PAYLOAD_MISMATCH' && err.statusCode === 409
+      );
+
+      const afterMismatch = await adapter.loadTenantState(tid);
+      assert.equal(afterMismatch.storeName, 'نسخة-5');
+      assert.equal(afterMismatch.stateVersion, 5);
+    }
+  } finally {
+    await new Promise((r) => mock.server.close(r));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 

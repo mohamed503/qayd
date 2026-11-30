@@ -37,6 +37,31 @@ const SYSTEM_PAYLOAD_WARN_BYTES = 4 * 1024 * 1024;
 
 const PLACEHOLDER_ENV_RE = /YOUR_PROJECT_REF|REPLACE_WITH|YOUR_|DUMMY|EXAMPLE|CHANGEME/i;
 
+function canonicalJson(v) {
+  if (Array.isArray(v)) return `[${v.map((x) => canonicalJson(x === undefined ? null : x)).join(',')}]`;
+  if (v && typeof v === 'object') {
+    if (typeof v.toJSON === 'function') return canonicalJson(v.toJSON());
+    return `{${Object.keys(v).filter((k) => v[k] !== undefined).sort()
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson(v[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(v) ?? 'null';
+}
+
+/** حساب بصمة SHA-256 حتمية للحمولة مع استثناء stateVersion للتحقق من Idempotency. */
+export function payloadHash(state) {
+  const { stateVersion, ...rest } = state && typeof state === 'object' ? state : { value: state };
+  return crypto.createHash('sha256').update(canonicalJson(rest)).digest('hex');
+}
+
+function assertIdempotentPayloadMatch(existingCommitted, reqPayloadHash) {
+  if (!existingCommitted?.payloadHash || existingCommitted.payloadHash !== reqPayloadHash) {
+    const err = new Error('رفض إعادة استخدام مفتاح العملية (operationId) مع حمولة مختلفة');
+    err.code = 'IDEMPOTENCY_PAYLOAD_MISMATCH';
+    err.statusCode = 409;
+    throw err;
+  }
+}
+
 function isConfiguredEnvValue(val) {
   const s = String(val || '').trim();
   return s.length >= 6 && !PLACEHOLDER_ENV_RE.test(s);
@@ -295,24 +320,23 @@ export class DiskPersistenceAdapter {
     if (!cleanId) throw new Error('معرّف المشروع (tenantId) غير صالح');
     const filePath = path.join(this.tenantsDir, `${cleanId}.json`);
     const operationId = options?.operationId ? String(options.operationId).trim() : (options?.idempotencyKey ? String(options.idempotencyKey).trim() : null);
+    const reqPayloadHash = operationId ? payloadHash(state) : null;
     const commitId = options?.commitId ? String(options.commitId).trim() : crypto.randomUUID();
     const ledger = this._readCommitLedger(cleanId);
-
-    if (operationId) {
-      const existingCommitted = ledger.commits.find((c) => c.operationId === operationId && c.status === 'committed');
-      if (existingCommitted) {
-        if (state && typeof state === 'object') {
-          state.stateVersion = existingCommitted.newVersion;
-        }
-        return { ...existingCommitted, ok: true, idempotentReplay: true };
-      }
-    }
 
     let currentVersion = null;
     if (fs.existsSync(filePath)) {
       const diskRes = this._tryParseJsonFile(filePath);
       if (diskRes.ok && Number.isFinite(diskRes.data?.stateVersion)) {
         currentVersion = Number(diskRes.data.stateVersion);
+      }
+    }
+
+    if (operationId) {
+      const existingCommitted = ledger.commits.find((c) => c.operationId === operationId && c.status === 'committed');
+      if (existingCommitted) {
+        assertIdempotentPayloadMatch(existingCommitted, reqPayloadHash);
+        return { ...existingCommitted, ok: true, idempotentReplay: true, currentVersion };
       }
     }
 
@@ -342,6 +366,7 @@ export class DiskPersistenceAdapter {
       tenantId: cleanId,
       expectedVersion,
       newVersion,
+      payloadHash: reqPayloadHash,
       status: 'pending',
       startedAt: new Date().toISOString(),
     };
@@ -1524,19 +1549,17 @@ export class SupabasePersistenceAdapter {
     const validTid = assertValidUUID(tenantId, 'tenantId');
     const descriptiveOnly = Boolean(options?.descriptiveOnly) || process.env.ENFORCE_DESCRIPTIVE_SNAPSHOT === '1';
     const operationId = options?.operationId ? String(options.operationId).trim() : (options?.idempotencyKey ? String(options.idempotencyKey).trim() : null);
+    const reqPayloadHash = operationId ? payloadHash(state) : null;
     const commitId = options?.commitId ? String(options.commitId).trim() : crypto.randomUUID();
+    const currentVersion = this._committedVersions.has(validTid) ? this._committedVersions.get(validTid) : null;
 
     if (operationId) {
       const existing = this._commitLedger.get(`${validTid}:${operationId}`);
       if (existing && existing.status === 'committed') {
-        if (state && typeof state === 'object') {
-          state.stateVersion = existing.newVersion;
-        }
-        return { ...existing, ok: true, idempotentReplay: true };
+        assertIdempotentPayloadMatch(existing, reqPayloadHash);
+        return { ...existing, ok: true, idempotentReplay: true, currentVersion };
       }
     }
-
-    const currentVersion = this._committedVersions.has(validTid) ? this._committedVersions.get(validTid) : null;
     const expectedVersion = options?.expectedVersion !== undefined
       ? (options.expectedVersion === null ? null : Number(options.expectedVersion))
       : (Number.isFinite(state?.stateVersion) ? Number(state.stateVersion) : null);
@@ -1564,6 +1587,7 @@ export class SupabasePersistenceAdapter {
       tenantId: validTid,
       expectedVersion,
       newVersion,
+      payloadHash: reqPayloadHash,
       status: 'pending',
       startedAt: new Date().toISOString(),
     };
