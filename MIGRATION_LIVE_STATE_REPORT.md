@@ -37,7 +37,7 @@
 | `008` | `008_speed_tier_s_indexes.sql` | 2176 | `f5fb885284059c22...` | **غير مطبق** |
 | `009` | `009_phase7_query_indexes.sql` | 1580 | `9475ec4536edacf0...` | **غير مطبق** |
 | `010` | `010_audit_hardening_and_perf.sql` | 48985 | `ee131f66360131b1...` | **غير مطبق** |
-| `011` | `011_phase10_12_persistence_and_rls.sql` | 26947 | `38b1f6d5401e89e3...` | **غير مطبق** |
+| `011` | `011_phase10_12_persistence_and_rls.sql` | 26810 | `4abbb8e643176f0a...` | **غير مطبق** |
 | `012` | `012_saas_plans_metering_and_manual_payments.sql` | 6000 | `26f8de392023d71d...` | **غير مطبق** |
 | `013` | `013_step58a_saas_persistence_and_scoped_idempotency.sql` | 8266 | `2607826daf1158d0...` | **غير مطبق** |
 | `014` | `014_step60_fix_saas_rpc_and_diagnostics.sql` | 7299 | `e625ea1c57607a61...` | **غير مطبق** |
