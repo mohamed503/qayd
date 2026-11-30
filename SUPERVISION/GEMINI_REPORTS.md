@@ -66,3 +66,7 @@ STOP
 - انحرافات/شكوك: أُزيلت تهيئة مؤقتة من اختبار T3 بعد تطبيق T4 لأن المحاكي الصادق أصبح يُبقي الصف في `product_variants` تلقائياً.
 - أسئلة: لا توجد عوائق مفتوحة على `ORDER-001`.
 STOP
+
+## REPORT-003 على ORDER-003 — نفّذه Claude بعد توقف Gemini
+الحالة: SUBMITTED. التفاصيل والأرقام: `PERF-BASELINE.md` و`HANDOFF.md`. T0/T1 من Gemini مع تصحيح المشرف؛ T2/T3 من Claude. لم يُراجَع عمل Claude من طرف مستقل.
+STOP

@@ -19,7 +19,7 @@ let ipSeq = 0; // عميل مختلف لكل طلب: يحاكي كثرة الأ�
 function call(port, token, method, url, body, key) {
   return new Promise((resolve, reject) => {
     const t0 = performance.now();
-    const req = http.request({ host: '127.0.0.1', port, path: url, method, agent, headers: {
+    const req = http.request({ host: '127.0.0.1', port, path: url, method, agent: method === 'GET' ? agent : false, headers: {
       'X-Forwarded-For': `10.${(ipSeq += 1) >> 16 & 255}.${ipSeq >> 8 & 255}.${ipSeq & 255}`, Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(key ? { 'Idempotency-Key': key } : {}) } }, (res) => {
       const chunks = []; res.on('data', (c) => chunks.push(c));
       res.on('end', () => resolve({ ms: performance.now() - t0, status: res.statusCode, buf: Buffer.concat(chunks) }));
@@ -94,7 +94,11 @@ async function runSize(size) {
     S.neighborUnderLoad = { ...stats(nb), bigSalesDuring: hits };
     out.process = await ask('exit').catch(() => null);
   })();
-  try { await Promise.race([work, died, timeout]); } catch (e) { out.error = e.message; }
+  try { await Promise.race([work, died, timeout]); } catch (e) {
+    out.error = e.message;
+    // انقطاع الاتصال قد يسبق خبر موت الخادم: انتظر السبب الحقيقي
+    await Promise.race([died.catch((d) => { out.error = `${e.message} <- ${d.message}`; }), new Promise((r) => setTimeout(r, 5000))]);
+  }
   work.catch(() => {});
   child.kill('SIGKILL');
   await new Promise((r) => { if (child.exitCode !== null || child.signalCode) r(); else child.once('exit', r); });
