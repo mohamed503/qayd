@@ -32,6 +32,7 @@
 | F17 | مغلق | متغيرات النسخ: دالة واحدة `normalizeProductVariants` في `inventory.js` + `importReport` | `tests/backup_roundtrip_variants.test.js` | — |
 | F19 | P1 | الرسالة أُصلحت (413 بعد تفريغ الجسم)، والحد 2MB باقٍ: متجر بنحو ألف فاتورة لا يُستعاد من التطبيق | اختبار | R2 تصميم، R7 تنفيذ |
 | F22 | P0 | الاستيراد يُسقط حقولاً غير المتغيرات بعد بيع POS واحد: `menuItems.{costPrice,categoryId,attributes,barcode,stock}`؛ `invoices.{items,payments,shiftId,warehouseId,branchId,customerId,discount*,createdBy...}`؛ `bookings.{shiftId,warehouseId,customerId,subtotal,discount,remaining...}`؛ `inventoryMovements.{productId,variantId,warehouseId,actorId...}`؛ `auditLog.{actorId,actorName,at}`؛ ومجموعات `posReturns,posExchanges,accountMappings,paymentChannels,orders,products` (الأخيران قد يكونان مرآة) | تشغيل دورة كاملة | قرار المالك |
+| F24 | P0 | آخر قطعة تُحجز مرتين: حاسبة الحجز تقرأ `orders` والطلبات في `bookings` | تشغيل | R4 (`RESERVATIONS-SPEC.md`) |
 | F23 | P1 | الاستيراد يعيد توليد معرّفات المنتجات حتى لنفس المتجر؛ أثره على المراجع غير المحوَّلة لم يُحصر | تشغيل (`productId remapped: true`) | مع F22 |
 
 ## R1b — المطلوب التالي (بعد القبول)
