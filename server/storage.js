@@ -922,7 +922,7 @@ export class SupabasePersistenceAdapter {
       salesReturns, expenses, balanceItems, ledger, campaigns, auditLogs,
       logisticsPartners, courierSettlements, purchaseInvoices,
       employees, employeeAdvances, salaryPayments, coupons,
-      categoriesRows, attributesRows, variantsRows, variantMovementsRows,
+      categoriesRows, attributesRows, variantMovementsRows,
       appointmentSettingsRows, appointmentsRows, repairTicketsRows, repairPartsRows,
     ] = await Promise.all([
       this._getRows('project_settings', `project_id=eq.${pid}&select=dark_mode,ui_theme,refund_delivery_on_return,business_sector,fx_rates,feasibility,marketing_coach,doctor_case,tpl_filter,tpl_brand,tpl_product,active_challenge_level,demo_unlock_all,store_delivery_fee,calc,crm_meta,academy,trainer,completed_level_tasks,content_calendar,saved_products,cart`),
@@ -952,7 +952,6 @@ export class SupabasePersistenceAdapter {
       this._getRows('coupons', `project_id=eq.${pid}&select=id,code,discount_type,value_lyd,min_order_lyd,max_uses,used_count,active,created_at&order=created_at.desc,id.desc`, { requiredMigration: 'Migration 011' }),
       this._getRowsOptional('product_categories', `project_id=eq.${pid}&select=id,parent_id,name,slug,depth,sort_order,is_active&order=depth.asc,sort_order.asc`, { allowMissing: true, requiredMigration: 'Migration 016' }),
       this._getRowsOptional('product_attributes', `project_id=eq.${pid}&select=id,product_id,name,values_json,sort_order&order=sort_order.asc`, { allowMissing: true, requiredMigration: 'Migration 016' }),
-      this._getRowsOptional('product_variants', `project_id=eq.${pid}&select=id,product_id,sku,barcode,label,attributes_json,price_lyd,cost_lyd,stock_qty,min_stock,image_url,is_active&order=id.asc`, { allowMissing: true, requiredMigration: 'Migration 016' }),
       this._getRowsOptional('variant_stock_movements', `project_id=eq.${pid}&select=id,product_id,variant_id,movement_type,qty_delta,unit_cost_lyd,reference_type,reference_id,idempotency_key,note,created_at&order=created_at.desc,id.desc`, { allowMissing: true, requiredMigration: 'Migration 016' }),
       this._getRowsOptional('appointment_settings', `project_id=eq.${pid}&select=enabled,public_booking_enabled,timezone,slot_step_minutes,default_duration_minutes,buffer_minutes,min_advance_minutes,max_advance_days,working_days_json,working_hours_json,blocked_dates_json,require_deposit,default_deposit_percent`, { allowMissing: true, requiredMigration: 'Migration 017' }),
       this._getRowsOptional('appointments', `project_id=eq.${pid}&select=id,appointment_no,customer_name,customer_phone,service_id,service_name,staff_id,staff_name,start_at,end_at,duration_minutes,status,price_lyd,deposit_lyd,paid_lyd,refunded_deposit_lyd,payment_method,source,linked_invoice_id,notes,reminder_sent_at,created_at,updated_at&order=start_at.desc,id.desc`, { allowMissing: true, requiredMigration: 'Migration 017' }),
@@ -988,25 +987,6 @@ export class SupabasePersistenceAdapter {
         name: a.name,
         values: Array.isArray(a.values_json) ? a.values_json : [],
         sortOrder: Number(a.sort_order) || 0,
-      });
-    }
-
-    const varsByProd = new Map();
-    for (const v of variantsRows || []) {
-      if (!v?.product_id) continue;
-      if (!varsByProd.has(v.product_id)) varsByProd.set(v.product_id, []);
-      varsByProd.get(v.product_id).push({
-        id: v.id,
-        sku: v.sku || '',
-        barcode: v.barcode || '',
-        label: v.label || '',
-        attributes: (v.attributes_json && typeof v.attributes_json === 'object') ? v.attributes_json : {},
-        price: Number(v.price_lyd) || 0,
-        cost: Number(v.cost_lyd) || 0,
-        stock: Number(v.stock_qty) || 0,
-        minStock: Number(v.min_stock) || 0,
-        img: v.image_url || '',
-        isActive: v.is_active !== false,
       });
     }
 
@@ -1075,11 +1055,10 @@ export class SupabasePersistenceAdapter {
           });
         }
         return (products || []).map((pr) => {
-          const tableVars = varsByProd.get(pr.id);
           const tableAttrs = attrsByProd.get(pr.id);
-          const resolvedVars = (tableVars && tableVars.length > 0)
-            ? tableVars
-            : (Array.isArray(pr.variants_json) && pr.variants_json.length > 0 ? pr.variants_json : null);
+          const resolvedVars = (Array.isArray(pr.variants_json) && pr.variants_json.length > 0)
+            ? pr.variants_json
+            : null;
           return {
             id: pr.id, name: pr.name, category: pr.category || 'عام', desc: pr.description || '', img: pr.image_url || '',
             price: Number(pr.price_lyd) || 0, unitCost: Number(pr.unit_cost_lyd) || 0, isActive: pr.is_active !== false,

@@ -690,3 +690,49 @@ test('T2 (F6): createPersistenceAdapter مصفوفة اختيار المخزن �
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('T3 (F4): حذف متغير ثم reload بمحوّل جديد لا يعيده ولا يغيّر كميته رغم بقاء الصف في product_variants', async () => {
+  const mock = createPhase1MockSupabaseServer();
+  await new Promise((r) => mock.server.listen(0, '127.0.0.1', r));
+  const { port } = mock.server.address();
+  const baseOpts = { url: `http://127.0.0.1:${port}`, serviceRoleKey: 'srv-phase1-key' };
+
+  try {
+    const tid = generateUUID();
+    const st = createEmptyProjectState({ tenantId: tid, ownerId: tid, projectName: 'متجر المتغيرات F4' });
+    const prodId = generateUUID();
+    const v1 = { id: generateUUID(), sku: 'F4-1', label: 'صغير', attributes: { size: 'S' }, price: 20, cost: 10, stock: 7, minStock: 1, isActive: true };
+    const v2 = { id: generateUUID(), sku: 'F4-2', label: 'كبير', attributes: { size: 'L' }, price: 25, cost: 12, stock: 5, minStock: 1, isActive: true };
+    st.menuItems = [{ id: prodId, name: 'منتج F4', price: 20, unitCost: 10, isActive: true, variants: [structuredClone(v1), structuredClone(v2)], recipe: [] }];
+
+    const supa1 = new SupabasePersistenceAdapter(baseOpts);
+    await supa1.saveTenantState(tid, st);
+
+    const loadedInit = await supa1.loadTenantState(tid);
+    assert.equal(loadedInit.menuItems[0].variants.length, 2);
+
+    // حذف المتغير الثاني والحفظ مع بقاء صفه في product_variants (سلوك SQL 019 الحقيقي)
+    loadedInit.menuItems[0].variants = [structuredClone(v1)];
+    await supa1.saveTenantState(tid, loadedInit);
+    if (!mock.db.product_variants.some((r) => r.id === v2.id && r.project_id === tid)) {
+      mock.db.product_variants.push({
+        id: v2.id, project_id: tid, product_id: prodId,
+        sku: v2.sku, barcode: '', label: v2.label, attributes_json: v2.attributes,
+        price_lyd: v2.price, cost_lyd: v2.cost, stock_qty: 0, min_stock: 1, image_url: '', is_active: true,
+      });
+    }
+
+    assert.ok(
+      mock.db.product_variants.some((r) => r.id === v2.id && r.project_id === tid),
+      'يجب بقاء الصف المحذوف في جدول product_variants داخل الـ Mock'
+    );
+
+    const supa2 = new SupabasePersistenceAdapter(baseOpts);
+    const reloaded = await supa2.loadTenantState(tid);
+    assert.equal(reloaded.menuItems[0].variants.length, 1);
+    assert.equal(reloaded.menuItems[0].variants[0].id, v1.id);
+    assert.equal(reloaded.menuItems[0].variants[0].stock, 7);
+  } finally {
+    await new Promise((r) => mock.server.close(r));
+  }
+});
