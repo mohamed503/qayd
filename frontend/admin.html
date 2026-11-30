@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>بوابة إدارة المنصة — قيد QAYD · مشروعي من بيتي v5 (معزولة)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Readex+Pro:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <style>
+    :root {
+      --bg: #0B0F17;
+      --surface: #121826;
+      --surface-2: #1A2234;
+      --border: #263147;
+      --ink: #F1F5F9;
+      --ink-2: #CBD5E1;
+      --muted: #94A3B8;
+      --accent: #10B981;
+      --accent-ink: #022C22;
+      --indigo: #6366F1;
+      --warn: #F59E0B;
+      --err: #EF4444;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100dvh; background: var(--bg); color: var(--ink);
+      font-family: 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', Tahoma, Arial, sans-serif;
+      line-height: 1.55;
+    }
+    h1, h2, h3, .font-display { font-family: 'Readex Pro', 'IBM Plex Sans Arabic', sans-serif; letter-spacing: -0.015em; }
+    .num { font-family: 'JetBrains Mono', 'IBM Plex Sans Arabic', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; display: inline-block; }
+    td.num, th.num { display: table-cell; text-align: right; white-space: nowrap; }
+    .hidden { display: none !important; }
+    button, input, select, textarea { font-family: inherit; }
+    button { cursor: pointer; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; }
+    .soft { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; }
+    .field {
+      width: 100%; background: var(--surface-2); color: var(--ink); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 12px; font-size: 13px; min-height: 40px;
+    }
+    .field:focus { outline: 2px solid var(--accent); border-color: transparent; }
+    .btn {
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--ink);
+      border-radius: 999px; padding: 8px 16px; font-size: 12px; font-weight: 700; min-height: 38px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+    .btn-danger { background: rgba(239, 68, 68, 0.16); color: #FCA5A5; border-color: rgba(239, 68, 68, 0.35); }
+    .badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .b-ok { background: rgba(16, 185, 129, 0.16); color: #6EE7B7; }
+    .b-warn { background: rgba(245, 158, 11, 0.18); color: #FCD34D; }
+    .b-err { background: rgba(239, 68, 68, 0.18); color: #FCA5A5; }
+    .b-info { background: rgba(99, 102, 241, 0.2); color: #A5B4FC; }
+
+    /* Layout */
+    .login-wrap { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .login-box { width: 100%; max-width: 420px; padding: 28px; display: flex; flex-direction: column; gap: 16px; }
+    .shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100dvh; }
+    .sidebar { background: #0E1420; border-left: 1px solid var(--border); padding: 18px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .nav-btn {
+      width: 100%; text-align: right; border: none; background: transparent; color: var(--muted);
+      padding: 10px 14px; border-radius: 12px; font-size: 13px; font-weight: 700;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .nav-btn.active { background: rgba(16, 185, 129, 0.16); color: #6EE7B7; }
+    .main { padding: 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th { text-align: right; padding: 10px 12px; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #1E293B; color: #FFF; border: 1px solid var(--accent);
+      padding: 10px 18px; border-radius: 999px; font-size: 12px; font-weight: 700; z-index: 200;
+    }
+    @media (max-width: 900px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { flex-direction: row; overflow-x: auto; border-left: none; border-bottom: 1px solid var(--border); }
+      .nav-btn { width: auto; white-space: nowrap; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    /* DS-11: Buttons, Icon Buttons & Badges States Contract */
+    button:disabled, .btn:disabled, [aria-disabled="true"] {
+      opacity: 0.48; cursor: not-allowed; pointer-events: none; transform: none;
+    }
+    button[aria-busy="true"], .btn[aria-busy="true"], .btn.is-loading {
+      opacity: 0.72; cursor: progress; pointer-events: none;
+    }
+    button:focus-visible, .btn:focus-visible, a:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .btn:not(:disabled):hover { filter: brightness(1.05); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      button, .btn { transition: none !important; transform: none !important; }
+    }
+    /* DS-12: Form Controls Contract */
+    input:focus-visible, select:focus-visible, textarea:focus-visible, .field:focus-visible {
+      outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+    }
+    input:disabled, select:disabled, textarea:disabled, .field:disabled {
+      opacity: 0.55; cursor: not-allowed;
+    }
+    input[readonly], textarea[readonly] { opacity: 0.85; cursor: default; }
+    input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"], .field.is-invalid {
+      border-color: var(--err, #B91C1C) !important;
+    }
+    input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); cursor: pointer; }
+    input[type="email"], input[type="tel"], input[type="url"], input[inputmode="decimal"], input[inputmode="numeric"] {
+      direction: ltr; text-align: right; unicode-bidi: plaintext;
+    }
+    @media (pointer: coarse) {
+      input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea, .field {
+        font-size: 16px; min-height: 44px;
+      }
+    }
+    /* DS-13: Tables, Filters & Pagination Contract */
+    .table-wrap, .ds-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table td, table th { vertical-align: middle; overflow-wrap: anywhere; }
+    td.num, th.num {
+      display: table-cell !important; font-variant-numeric: tabular-nums;
+      direction: ltr; unicode-bidi: isolate; text-align: right; white-space: nowrap;
+    }
+    .ds-table-empty { text-align: center; padding: 24px 16px; color: var(--muted); font-size: 13px; }
+    @media (hover: hover) and (pointer: fine) {
+      tbody tr:hover { background-color: rgba(255, 255, 255, 0.03); }
+    }
+    /* DS-14: Dialogs, Drawers, Toasts, Empty & Loading States Contract */
+    [role="dialog"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .ds-empty {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 8px; padding: 32px 16px; text-align: center;
+      border: 1px dashed var(--border, var(--bd, rgba(148,163,184,0.35)));
+      border-radius: 16px; color: var(--muted);
+    }
+    .ds-skeleton {
+      background: linear-gradient(90deg, rgba(148,163,184,0.14) 25%, rgba(148,163,184,0.28) 50%, rgba(148,163,184,0.14) 75%);
+      background-size: 200% 100%; border-radius: 10px;
+      animation: ds-shimmer 1.4s ease-in-out infinite;
+    }
+    @keyframes ds-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      [role="dialog"], .modal, .modal-bg, .modal-backdrop, .toast, .ds-skeleton {
+        animation: none !important; transition: none !important;
+      }
+    }
+    /* DS-19: Platform Admin Responsive & Shell Polish (Independent Isolated Dark) */
+    .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .nav-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (hover: hover) and (pointer: fine) {
+      .nav-btn:not(.active):hover { background: rgba(255, 255, 255, 0.04); color: var(--ink); }
+    }
+    @media (max-width: 1024px) and (min-width: 901px) {
+      .shell { grid-template-columns: 204px minmax(0, 1fr); }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 600px) {
+      .main { padding: 14px; gap: 14px; }
+      .kpi-grid { grid-template-columns: 1fr; }
+      .login-box { padding: 20px; }
+      .toast { bottom: max(14px, env(safe-area-inset-bottom, 14px)); max-width: calc(100vw - 24px); }
+    }
+  </style>
+</head>
+<body>
+  <!-- ISOLATED SUPER-ADMIN LOGIN -->
+  <div id="adminLoginView" class="login-wrap">
+    <form id="adminLoginForm" class="card login-box">
+      <div>
+        <span class="badge b-info">بوابة معزولة · /admin</span>
+        <h1 style="margin:10px 0 4px; font-size:20px;">لوحة إدارة «مشروعي من بيتي»</h1>
+        <p style="margin:0; font-size:12px; color:var(--muted);">مخصصة لصاحب المنصة لإدارة الحسابات والاشتراكات وكروت التفعيل الليبية فقط.</p>
+      </div>
+      <div id="adminLoginErr" class="soft hidden" style="padding:10px 12px; color:#FCA5A5; border-color:rgba(239,68,68,0.4); font-size:12px;"></div>
+      <div>
+        <label for="admEmail" style="display:block; font-size:12px; font-weight:700; margin-bottom:6px;">البريد الإلكتروني الإداري</label>
+        <input id="admEmail" type="email" class="field" placeholder="admin@mashroui.ly" required />
+      </div>
+      <div>
+        <label for="admPass" style="display:block; font-size:12px; font-weight:700; margin-bottom:6px;">كلمة المرور</label>
+        <input id="admPass" type="password" class="field" placeholder="••••••••" required />
+      </div>
+      <button id="admLoginBtn" type="submit" class="btn btn-primary" style="width:100%; min-height:44px;">دخول لوحة الإدارة</button>
+    </form>
+  </div>
+
+  <!-- ISOLATED SUPER-ADMIN WORKSPACE -->
+  <div id="adminAppView" class="shell hidden">
+    <aside class="sidebar" aria-label="قائمة لوحة الإدارة">
+      <div style="padding:6px 10px 14px; border-bottom:1px solid var(--border);">
+        <div style="font-size:14px; font-weight:700; color:#6EE7B7;">إدارة المنصة SaaS</div>
+        <div id="admIdentity" style="font-size:11px; color:var(--muted); margin-top:2px;">Super Admin</div>
+      </div>
+      <button type="button" class="nav-btn active" data-sec="overview">نظرة عامة وMRR</button>
+      <button type="button" class="nav-btn" data-sec="subs">الحسابات والاشتراكات</button>
+      <button type="button" class="nav-btn" data-sec="payments">طلبات الدفع اليدوي</button>
+      <button type="button" class="nav-btn" data-sec="plans">الباقات والحدود</button>
+      <button type="button" class="nav-btn" data-sec="metrics">مؤشرات SaaS والتكلفة</button>
+      <button type="button" class="nav-btn" data-sec="vouchers">كروت التفعيل (ليبيا)</button>
+      <button type="button" class="nav-btn" data-sec="announcements">بث الإعلانات للتجار</button>
+      <button type="button" class="nav-btn" data-sec="audit">سجل التدقيق الإداري</button>
+      <div style="margin-top:auto; padding-top:12px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:6px;">
+        <button id="admRefreshBtn" type="button" class="btn" style="width:100%;">تحديث البيانات</button>
+        <button id="admLogoutBtn" type="button" class="btn btn-danger" style="width:100%;">تسجيل الخروج</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- 1. OVERVIEW -->
+      <section id="sec-overview" style="display:flex; flex-direction:column; gap:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <h2 style="margin:0; font-size:18px;">مؤشرات صحة المنصة والإيرادات</h2>
+          <span class="badge b-ok">معزولة عن واجهة التاجر</span>
+        </div>
+        <div id="admKpiGrid" class="kpi-grid"></div>
+        <div class="card" style="padding:16px;">
+          <h3 style="margin:0 0 10px; font-size:14px;">اشتراكات تنتهي خلال 7 أيام</h3>
+          <div id="admExpiringList" style="font-size:12.5px; color:var(--ink-2);"></div>
+        </div>
+      </section>
+
+      <!-- 2. SUBSCRIPTIONS & ACCOUNTS -->
+      <section id="sec-subs" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <h2 style="margin:0; font-size:18px;">إدارة المشاريع والاشتراكات</h2>
+          <input id="admSubSearch" class="field" style="max-width:280px;" placeholder="بحث باسم المشروع أو الهاتف..." aria-label="بحث في المشاريع" />
+        </div>
+        <form id="admCreateSubForm" class="card" style="padding:14px; display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; align-items:end;">
+          <div><label style="font-size:11px; color:var(--muted);">اسم المشروع *</label><input id="newSubName" class="field" required /></div>
+          <div><label style="font-size:11px; color:var(--muted);">الهاتف</label><input id="newSubPhone" class="field" placeholder="091..." /></div>
+          <div><label style="font-size:11px; color:var(--muted);">الباقة</label><select id="newSubPlan" class="field"><option value="full">الكاملة (25 د.ل)</option><option value="basic">الأساسية (15 د.ل)</option><option value="trial">تجريبية (0 د.ل)</option></select></div>
+          <div><label style="font-size:11px; color:var(--muted);">المدة (أيام)</label><input id="newSubDays" type="number" min="1" value="30" class="field" /></div>
+          <button type="submit" class="btn btn-primary">+ إنشاء اشتراك</button>
+        </form>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>المشروع</th><th>الباقة</th><th>الحالة</th><th>الانتهاء</th><th>الإجراءات</th></tr></thead>
+            <tbody id="admSubsTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3. LIBYAN ACTIVATION VOUCHERS -->
+      <section id="sec-vouchers" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+        <h2 style="margin:0; font-size:18px;">كروت وأكواد التفعيل الرقمية (LY-XXXX-XXXX)</h2>
+        <form id="admGenVoucherForm" class="card" style="padding:14px; display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px; align-items:end;">
+          <div><label style="font-size:11px; color:var(--muted);">الباقة</label><select id="vPlan" class="field"><option value="full">الكاملة (25 د.ل)</option><option value="basic">الأساسية (15 د.ل)</option></select></div>
+          <div><label style="font-size:11px; color:var(--muted);">المدة (يوم)</label><input id="vDays" type="number" min="1" value="30" class="field" /></div>
+          <div><label style="font-size:11px; color:var(--muted);">العدد (1–50)</label><input id="vCount" type="number" min="1" max="50" value="5" class="field" /></div>
+          <div><label style="font-size:11px; color:var(--muted);">ملاحظة (وكيل/دفعة)</label><input id="vNote" class="field" placeholder="وكيل طرابلس" /></div>
+          <button type="submit" class="btn btn-primary">توليد الأكواد</button>
+        </form>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>الكود</th><th>الباقة والمدة</th><th>الحالة</th><th>الملاحظة</th><th>إجراء</th></tr></thead>
+            <tbody id="admVouchersTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. PLATFORM ANNOUNCEMENTS -->
+      <section id="sec-announcements" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+        <h2 style="margin:0; font-size:18px;">بث الإعلانات والتنبيهات للتجار</h2>
+        <form id="admAnnForm" class="card" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
+          <div class="grid-2">
+            <input id="annTitle" class="field" placeholder="عنوان الإعلان *" required />
+            <select id="annTone" class="field"><option value="info">معلومة عامة</option><option value="success">تحديث / ميزة جديدة</option><option value="warning">تنبيه هام</option></select>
+          </div>
+          <input id="annBody" class="field" placeholder="نص الإعلان المختصر للتجار..." />
+          <div><button type="submit" class="btn btn-primary">نشر الإعلان فوراً</button></div>
+        </form>
+        <div id="admAnnList" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </section>
+
+      <!-- 2B. MANUAL PAYMENT REQUESTS (STEP 63) -->
+      <section id="sec-payments" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <h2 style="margin:0; font-size:18px;">مراجعة طلبات الدفع اليدوي (موبي كاش / تداول / سداد)</h2>
+          <select id="admPayFilter" class="field" style="max-width:200px;" aria-label="تصفية حالة طلبات الدفع">
+            <option value="">كل الحالات</option>
+            <option value="pending_verification">بانتظار التحقق</option>
+            <option value="verified">معتمد</option>
+            <option value="rejected">مرفوض</option>
+          </select>
+        </div>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>المشروع / المستأجر</th><th>الباقة والمدة</th><th>المبلغ والوسيلة</th><th>المرجع والملاحظة</th><th>الحالة</th><th>إجراء</th></tr></thead>
+            <tbody id="admPayReqTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 2C. SAAS PLANS & LIMITS (STEP 63) -->
+      <section id="sec-plans" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+        <h2 style="margin:0; font-size:18px;">إدارة كتالوج الباقات والأسعار والحدود</h2>
+        <div id="admPlansContainer" style="display:flex; flex-direction:column; gap:12px;"></div>
+      </section>
+
+      <!-- 2D. SAAS METRICS & TENANT COSTS (STEP 63) -->
+      <section id="sec-metrics" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+        <h2 style="margin:0; font-size:18px;">مؤشرات الاحتفاظ والتحويل وتكلفة التشغيل لكل مستأجر</h2>
+        <div id="admSaasMetricsKpis" class="kpi-grid"></div>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>المشروع</th><th>الباقة</th><th>التخزين (MB)</th><th>العمليات</th><th>رموز AI</th><th>التكلفة الشهرية (د.ل)</th></tr></thead>
+            <tbody id="admTenantCostsTbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 5. ADMIN AUDIT LOG -->
+      <section id="sec-audit" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+        <h2 style="margin:0; font-size:18px;">سجل التدقيق الإداري</h2>
+        <div class="card tbl-wrap">
+          <table>
+            <thead><tr><th>التوقيت</th><th>العملية</th><th>التفاصيل</th></tr></thead>
+            <tbody id="admAuditTbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="admToast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+      let adminToken = '';
+      let dashData = null;
+      let payReqData = [];
+      let plansData = [];
+      let saasMetricsData = null;
+      let activeSec = 'overview';
+
+      function toast(msg) {
+        const el = $('admToast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(window.__admToastT);
+        window.__admToastT = setTimeout(() => el.classList.add('hidden'), 2600);
+      }
+
+      async function api(method, path, body = null) {
+        const headers = { 'Content-Type': 'application/json' };
+        if (adminToken) headers.Authorization = 'Bearer ' + adminToken;
+        const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        return data;
+      }
+
+      function switchSec(sec) {
+        activeSec = sec;
+        ['overview', 'subs', 'payments', 'plans', 'metrics', 'vouchers', 'announcements', 'audit'].forEach((k) => {
+          $('sec-' + k).classList.toggle('hidden', k !== sec);
+        });
+        document.querySelectorAll('[data-sec]').forEach((b) => b.classList.toggle('active', b.dataset.sec === sec));
+      }
+
+      function renderAll() {
+        if (!dashData) return;
+        const d = dashData;
+        $('admKpiGrid').innerHTML = [
+          ['الإيراد الشهري (MRR)', Number(d.mrr || 0).toFixed(2) + ' د.ل', 'نشط مدفوع: ' + (d.paidActiveCount || 0)],
+          ['إجمالي الإيرادات', Number(d.verifiedRevenue || 0).toFixed(2) + ' د.ل', 'كل المشاريع: ' + (d.totalSubscribers || 0)],
+          ['المشاريع النشطة', String(d.activeCount || 0), 'تجريبي: ' + (d.trialCount || 0) + ' · موقوف: ' + (d.pausedCount || 0)],
+          ['أكواد تفعيل متاحة', String(d.unusedVouchers || 0), 'مستخدمة: ' + (d.usedVouchers || 0)],
+        ].map(([l, v, s]) => `<div class="card" style="padding:14px;"><div style="font-size:11px; color:var(--muted);">${l}</div><div class="num" style="font-size:22px; font-weight:700; margin:4px 0; color:#6EE7B7;">${v}</div><div style="font-size:11px; color:var(--ink-2);">${s}</div></div>`).join('');
+
+        const soon = d.expiringSoon || [];
+        $('admExpiringList').innerHTML = soon.length
+          ? soon.map((s) => `<div class="soft" style="padding:9px 12px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;"><strong>${esc(s.projectName)}</strong><span class="badge b-warn num">ينتهي ${esc(s.expiresAt)}</span></div>`).join('')
+          : 'لا توجد اشتراكات تنتهي خلال الـ 7 أيام القادمة.';
+
+        const q = ($('admSubSearch').value || '').trim().toLowerCase();
+        const subsList = (d.subscriptions || []).filter((s) => !q || String(s.projectName || '').toLowerCase().includes(q) || String(s.phone || '').includes(q));
+        $('admSubsTbody').innerHTML = subsList.map((s) => {
+          const st = s.effectiveStatus || s.status;
+          const bCls = st === 'active' ? 'b-ok' : st === 'paused' ? 'b-warn' : 'b-err';
+          return `<tr>
+            <td><strong>${esc(s.projectName || '—')}</strong><div style="font-size:11px; color:var(--muted);" class="num">${esc(s.phone || s.tenantId)}</div></td>
+            <td><span class="badge b-info">${esc(s.plan)}</span></td>
+            <td><span class="badge ${bCls}">${esc(st)}</span></td>
+            <td class="num">${esc(s.expiresAt)}</td>
+            <td>
+              <div style="display:flex; flex-wrap:wrap; gap:5px;">
+                <button type="button" class="btn" data-renew="${esc(s.tenantId)}">+30 يوم</button>
+                <button type="button" class="btn" data-plan="${esc(s.tenantId)}" data-next-plan="${s.plan === 'full' ? 'basic' : 'full'}">${s.plan === 'full' ? 'تحويل لأساسية' : 'ترقية لكاملة'}</button>
+                <button type="button" class="btn ${st === 'paused' ? 'btn-primary' : 'btn-danger'}" data-status="${esc(s.tenantId)}" data-next-st="${st === 'paused' ? 'active' : 'paused'}">${st === 'paused' ? 'تفعيل' : 'إيقاف'}</button>
+              </div>
+            </td>
+          </tr>`;
+        }).join('') || '<tr><td colspan="5" style="text-align:center; color:var(--muted);">لا توجد اشتراكات مطابقة.</td></tr>';
+
+        $('admVouchersTbody').innerHTML = (d.vouchers || []).map((v) => {
+          const bCls = v.status === 'unused' ? 'b-ok' : v.status === 'used' ? 'b-info' : 'b-err';
+          return `<tr>
+            <td><strong class="num">${esc(v.code)}</strong></td>
+            <td>${esc(v.plan)} · <span class="num">${v.days}</span> يوم</td>
+            <td><span class="badge ${bCls}">${esc(v.status)}</span></td>
+            <td>${esc(v.note || '—')}</td>
+            <td>
+              <div style="display:flex; gap:5px;">
+                <button type="button" class="btn" data-copy-code="${esc(v.code)}">نسخ</button>
+                ${v.status === 'unused' ? `<button type="button" class="btn btn-danger" data-revoke="${esc(v.code)}">إلغاء</button>` : ''}
+              </div>
+            </td>
+          </tr>`;
+        }).join('') || '<tr><td colspan="5" style="text-align:center; color:var(--muted);">لم يتم توليد أكواد تفعيل بعد.</td></tr>';
+
+        $('admAnnList').innerHTML = (d.announcements || []).map((a) => `
+          <div class="card" style="padding:12px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+            <div><strong>${esc(a.title)}</strong><div style="font-size:12px; color:var(--muted);">${esc(a.body || '')}</div></div>
+            <button type="button" class="btn ${a.active ? 'btn-danger' : 'btn-primary'}" data-toggle-ann="${esc(a.id)}" data-next-act="${!a.active}">${a.active ? 'إيقاف العرض' : 'تفعيل العرض'}</button>
+          </div>`).join('') || '<div class="card" style="padding:14px; color:var(--muted); font-size:12px;">لا توجد إعلانات منشورة حالياً.</div>';
+
+        $('admAuditTbody').innerHTML = (d.adminAudit || d.auditLogs || []).slice(0, 60).map((a) => `
+          <tr><td class="num" style="color:var(--muted);">${esc(String(a.createdAt || '').slice(0, 19).replace('T', ' '))}</td><td><span class="badge b-info">${esc(a.action)}</span></td><td>${esc(a.details || '')}</td></tr>
+        `).join('') || '<tr><td colspan="3" style="text-align:center; color:var(--muted);">لا توجد سجلات بعد.</td></tr>';
+
+        // Render Manual Payment Requests (STEP 63)
+        const pf = ($('admPayFilter')?.value || '').trim();
+        const filteredReqs = (payReqData || []).filter((r) => !pf || r.status === pf);
+        $('admPayReqTbody').innerHTML = filteredReqs.map((r) => {
+          const bCls = r.status === 'verified' ? 'b-ok' : r.status === 'pending_verification' ? 'b-warn' : 'b-err';
+          return `<tr>
+            <td class="num">${esc(r.tenantId)}</td>
+            <td><span class="badge b-info">${esc(r.plan)}</span> · <span class="num">${r.days}</span> يوم</td>
+            <td><strong class="num">${Number(r.amountLYD || 0).toFixed(3)} د.ل</strong><div style="font-size:11px; color:var(--muted);">${esc(r.paymentMethod || '')}</div></td>
+            <td><div class="num">${esc(r.referenceNo || '—')}</div><div style="font-size:11px; color:var(--muted);">${esc(r.note || '')}</div></td>
+            <td><span class="badge ${bCls}">${esc(r.status)}</span></td>
+            <td>${r.status === 'pending_verification'
+              ? `<div style="display:flex; gap:5px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary" data-verify-pay="${esc(r.id)}" data-decision="approve">اعتماد</button>
+                  <button type="button" class="btn btn-danger" data-verify-pay="${esc(r.id)}" data-decision="reject">رفض</button>
+                </div>`
+              : `<span style="font-size:11px; color:var(--muted);">${esc(r.adminNote || 'تمت المراجعة')}</span>`}</td>
+          </tr>`;
+        }).join('') || '<tr><td colspan="6" style="text-align:center; color:var(--muted);">لا توجد طلبات دفع يدوي مطابقة.</td></tr>';
+
+        // Render Plans Catalog (STEP 63)
+        $('admPlansContainer').innerHTML = (plansData || []).map((p) => {
+          const lim = p.limits || {};
+          return `<form class="card" data-plan-form="${esc(p.id)}" style="padding:14px; display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:8px; align-items:end;">
+            <div><strong style="color:#6EE7B7;">${esc(p.name || p.id)}</strong><div style="font-size:11px; color:var(--muted);" class="num">${esc(p.id)}</div></div>
+            <div><label style="font-size:11px; color:var(--muted);">السعر (د.ل)</label><input name="price" type="number" step="0.001" min="0" value="${Number(p.configuredPriceLYD ?? p.price ?? 0)}" class="field num" /></div>
+            <div><label style="font-size:11px; color:var(--muted);">الأيام الافتراضية</label><input name="defaultDays" type="number" min="1" value="${Number(p.defaultDays ?? 30)}" class="field num" /></div>
+            <div><label style="font-size:11px; color:var(--muted);">سقف المنتجات</label><input name="maxProducts" type="number" min="0" value="${Number(lim.maxProducts ?? 0)}" class="field num" /></div>
+            <div><label style="font-size:11px; color:var(--muted);">عمليات/شهر</label><input name="maxMonthlyOperations" type="number" min="0" value="${Number(lim.maxMonthlyOperations ?? 0)}" class="field num" /></div>
+            <div><label style="font-size:11px; color:var(--muted);">المتجر العام</label><select name="storefront" class="field"><option value="true" ${lim.storefront !== false ? 'selected' : ''}>مفعّل</option><option value="false" ${lim.storefront === false ? 'selected' : ''}>معطّل</option></select></div>
+            <button type="submit" class="btn btn-primary">حفظ الباقة</button>
+          </form>`;
+        }).join('') || '<div class="card" style="padding:14px; color:var(--muted);">لا توجد باقات محمّلة.</div>';
+
+        // Render SaaS Metrics (STEP 63)
+        const sm = saasMetricsData;
+        if (sm && sm.retention) {
+          const r = sm.retention;
+          $('admSaasMetricsKpis').innerHTML = [
+            ['التحويل للدفع', Number(r.trialToPaidRatePct || 0).toFixed(1) + '%', 'مدفوع نشط: ' + (r.paidActiveCount || 0)],
+            ['معدل الاحتفاظ', Number(r.retentionRatePct || 0).toFixed(1) + '%', 'التوقف (Churn): ' + Number(r.churnRatePct || 0).toFixed(1) + '%'],
+            ['طلبات دفع معلّقة', String(r.pendingManualPaymentsCount || 0), 'بانتظار مراجعة الإدارة'],
+            ['التكلفة الشهرية التقديرية', Number(sm.totalEstimatedMonthlyCostLYD || 0).toFixed(3) + ' د.ل', 'تخزين + AI + دعم'],
+          ].map(([l, v, s]) => `<div class="card" style="padding:14px;"><div style="font-size:11px; color:var(--muted);">${l}</div><div class="num" style="font-size:20px; font-weight:700; margin:4px 0; color:#6EE7B7;">${v}</div><div style="font-size:11px; color:var(--ink-2);">${s}</div></div>`).join('');
+          $('admTenantCostsTbody').innerHTML = (sm.tenantCosts || []).map((t) => `
+            <tr>
+              <td><strong>${esc(t.projectName)}</strong></td>
+              <td><span class="badge b-info">${esc(t.plan)}</span></td>
+              <td class="num">${Number(t.storageMB || 0).toFixed(4)}</td>
+              <td class="num">${Number(t.operationsCount || 0)}</td>
+              <td class="num">${Number(t.aiTokensMonth || 0)}</td>
+              <td class="num" style="font-weight:700;">${Number(t.estimatedMonthlyCostLYD || 0).toFixed(3)}</td>
+            </tr>
+          `).join('') || '<tr><td colspan="6" style="text-align:center; color:var(--muted);">لا توجد بيانات استهلاك بعد.</td></tr>';
+        }
+      }
+
+      async function loadDashboard() {
+        const [d, pr, pl, sm] = await Promise.all([
+          api('GET', '/api/admin/dashboard?limit=100'),
+          api('GET', '/api/admin/payment-requests'),
+          api('GET', '/api/admin/plans'),
+          api('GET', '/api/admin/saas-metrics'),
+        ]);
+        dashData = d;
+        payReqData = pr.requests || [];
+        plansData = pl.plans || [];
+        saasMetricsData = sm || null;
+        renderAll();
+      }
+
+      $('adminLoginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        $('adminLoginErr').classList.add('hidden');
+        try {
+          const res = await api('POST', '/api/auth/login', { email: $('admEmail').value.trim(), password: $('admPass').value });
+          if (!res.user || res.user.role !== 'admin') {
+            throw new Error('هذا الحساب لا يملك صلاحية مدير المنصة (platform_admin).');
+          }
+          adminToken = res.token;
+          try { sessionStorage.setItem('mashroui_admin_token', adminToken); } catch {}
+          $('admIdentity').textContent = res.user.email;
+          $('adminLoginView').classList.add('hidden');
+          $('adminAppView').classList.remove('hidden');
+          await loadDashboard();
+        } catch (err) {
+          $('adminLoginErr').textContent = err.message;
+          $('adminLoginErr').classList.remove('hidden');
+        }
+      });
+
+      document.querySelectorAll('[data-sec]').forEach((b) => b.addEventListener('click', () => switchSec(b.dataset.sec)));
+      $('admSubSearch').addEventListener('input', renderAll);
+      $('admRefreshBtn').addEventListener('click', () => loadDashboard().then(() => toast('تم تحديث لوحة الإدارة')).catch((e) => toast(e.message)));
+      $('admLogoutBtn').addEventListener('click', () => {
+        adminToken = '';
+        try { sessionStorage.removeItem('mashroui_admin_token'); } catch {}
+        $('adminAppView').classList.add('hidden');
+        $('adminLoginView').classList.remove('hidden');
+      });
+
+      $('admCreateSubForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await api('POST', '/api/admin/subscriptions', {
+            projectName: $('newSubName').value.trim(),
+            phone: $('newSubPhone').value.trim(),
+            plan: $('newSubPlan').value,
+            days: Number($('newSubDays').value) || 30,
+          });
+          $('newSubName').value = '';
+          toast('تم إنشاء الاشتراك بنجاح');
+          await loadDashboard();
+        } catch (err) { toast(err.message); }
+      });
+
+      $('admGenVoucherForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const r = await api('POST', '/api/admin/vouchers', {
+            plan: $('vPlan').value,
+            days: Number($('vDays').value) || 30,
+            count: Number($('vCount').value) || 1,
+            note: $('vNote').value.trim(),
+          });
+          toast('تم توليد ' + (r.vouchers ? r.vouchers.length : 1) + ' كود تفعيل');
+          await loadDashboard();
+        } catch (err) { toast(err.message); }
+      });
+
+      $('admAnnForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await api('POST', '/api/admin/announcements', {
+            title: $('annTitle').value.trim(),
+            body: $('annBody').value.trim(),
+            tone: $('annTone').value,
+          });
+          $('annTitle').value = '';
+          $('annBody').value = '';
+          toast('تم نشر الإعلان للتجار');
+          await loadDashboard();
+        } catch (err) { toast(err.message); }
+      });
+
+      document.addEventListener('click', async (e) => {
+        const ren = e.target.closest('[data-renew]');
+        if (ren) {
+          try { await api('POST', '/api/admin/subscriptions/renew', { tenantId: ren.dataset.renew, days: 30 }); toast('تم التجديد +30 يوم'); await loadDashboard(); } catch (err) { toast(err.message); }
+          return;
+        }
+        const pl = e.target.closest('[data-plan]');
+        if (pl) {
+          try { await api('PATCH', `/api/admin/subscriptions/${pl.dataset.plan}/plan`, { plan: pl.dataset.nextPlan }); toast('تم تحديث الباقة'); await loadDashboard(); } catch (err) { toast(err.message); }
+          return;
+        }
+        const st = e.target.closest('[data-status]');
+        if (st) {
+          try { await api('PATCH', `/api/admin/subscriptions/${st.dataset.status}/status`, { status: st.dataset.nextSt }); toast('تم تغيير الحالة'); await loadDashboard(); } catch (err) { toast(err.message); }
+          return;
+        }
+        const cp = e.target.closest('[data-copy-code]');
+        if (cp) {
+          if (navigator.clipboard) navigator.clipboard.writeText(cp.dataset.copyCode).catch(() => {});
+          toast('تم نسخ الكود: ' + cp.dataset.copyCode);
+          return;
+        }
+        const rv = e.target.closest('[data-revoke]');
+        if (rv) {
+          try { await api('DELETE', `/api/admin/vouchers/${encodeURIComponent(rv.dataset.revoke)}`); toast('تم إلغاء الكود'); await loadDashboard(); } catch (err) { toast(err.message); }
+          return;
+        }
+        const ta = e.target.closest('[data-toggle-ann]');
+        if (ta) {
+          try { await api('PATCH', `/api/admin/announcements/${ta.dataset.toggleAnn}`, { active: ta.dataset.nextAct === 'true' }); toast('تم تحديث الإعلان'); await loadDashboard(); } catch (err) { toast(err.message); }
+          return;
+        }
+        const vp = e.target.closest('[data-verify-pay]');
+        if (vp) {
+          try {
+            const dec = vp.dataset.decision || 'approve';
+            await api('POST', `/api/admin/payment-requests/${encodeURIComponent(vp.dataset.verifyPay)}/verify`, { decision: dec, adminNote: dec === 'approve' ? 'تم التحقق والاعتماد من لوحة الإدارة' : 'تم الرفض من لوحة الإدارة' });
+            toast(dec === 'approve' ? 'تم اعتماد الدفع وتفعيل الاشتراك ✓' : 'تم رفض طلب الدفع');
+            await loadDashboard();
+          } catch (err) { toast(err.message); }
+        }
+      });
+
+      if ($('admPayFilter')) $('admPayFilter').addEventListener('change', renderAll);
+      document.addEventListener('submit', async (e) => {
+        const pf = e.target.closest('[data-plan-form]');
+        if (!pf) return;
+        e.preventDefault();
+        const planId = pf.dataset.planForm;
+        const fd = new FormData(pf);
+        try {
+          await api('PUT', `/api/admin/plans/${encodeURIComponent(planId)}`, {
+            configuredPriceLYD: Number(fd.get('price')),
+            pricingStatus: 'published',
+            defaultDays: Number(fd.get('defaultDays')),
+            limits: {
+              maxProducts: Number(fd.get('maxProducts')),
+              maxMonthlyOperations: Number(fd.get('maxMonthlyOperations')),
+              storefront: fd.get('storefront') === 'true',
+            },
+          });
+          toast(`تم حفظ إعدادات الباقة (${planId}) ✓`);
+          await loadDashboard();
+        } catch (err) { toast(err.message); }
+      });
+
+      // Auto-restore admin session if still valid
+      try {
+        const saved = sessionStorage.getItem('mashroui_admin_token');
+        if (saved) {
+          adminToken = saved;
+          loadDashboard().then(() => {
+            $('adminLoginView').classList.add('hidden');
+            $('adminAppView').classList.remove('hidden');
+          }).catch(() => { adminToken = ''; });
+        }
+      } catch {}
+    })();
+  </script>
+</body>
+</html>

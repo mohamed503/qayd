@@ -1,0 +1,462 @@
+{
+  "meta": {
+    "tool": "mashroui-live-diagnostics",
+    "mode": "read-only",
+    "executedAt": "2026-11-30T16:31:24.912Z",
+    "timezone": "Africa/Tripoli",
+    "appVersion": "5.0.0",
+    "runtime": {
+      "nodeVersion": "v24.22.0",
+      "npmVersion": "11.19.1",
+      "platform": "win32",
+      "arch": "x64",
+      "dotEnvDetected": false
+    },
+    "totalDurationMs": 400
+  },
+  "summary": {
+    "counts": {
+      "PASS": 2,
+      "FAIL": 0,
+      "WARNING": 2,
+      "NOT TESTED": 12,
+      "NOT VERIFIABLE": 0,
+      "SKIPPED": 0
+    },
+    "hasP0Blockers": false,
+    "hasFailures": false,
+    "issuesByPriority": {
+      "P0": [],
+      "P1": [
+        {
+          "id": "local_env_config",
+          "title": "اكتمال متغيرات البيئة المحلية (دون كشف القيم)",
+          "status": "WARNING",
+          "category": "Supabase Unconfigured",
+          "reason": "متغيرات Supabase غير مهيأة محلياً — لن تُنفّذ الفحوص الحية على Supabase"
+        }
+      ],
+      "P2": [
+        {
+          "id": "storage_mode_status",
+          "title": "حالة طبقة التخزين الفعّالة (Supabase / Local Disk)",
+          "status": "WARNING",
+          "category": "Local Fallback Mode",
+          "reason": "يعمل الخادم محلياً على القرص (local-disk) لعدم ضبط متغيرات Supabase"
+        }
+      ],
+      "P3": []
+    }
+  },
+  "migrations": [
+    {
+      "version": "001",
+      "fileName": "001_initial_schema.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "002",
+      "fileName": "002_rls_and_functions.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "003",
+      "fileName": "003_indexes_and_atomic_rpc.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "004",
+      "fileName": "004_transactional_snapshot_rpc.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "005",
+      "fileName": "005_complete_schema_and_atomic_sync.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "006",
+      "fileName": "006_security_hardening_rpc_rls_atomic_reset.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "007",
+      "fileName": "007_tenant_isolation_upsert_hardening.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "008",
+      "fileName": "008_speed_tier_s_indexes.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "009",
+      "fileName": "009_phase7_query_indexes.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "010",
+      "fileName": "010_audit_hardening_and_perf.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "011",
+      "fileName": "011_phase10_12_persistence_and_rls.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "012",
+      "fileName": "012_saas_plans_metering_and_manual_payments.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "013",
+      "fileName": "013_step58a_saas_persistence_and_scoped_idempotency.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "014",
+      "fileName": "014_step60_fix_saas_rpc_and_diagnostics.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "015",
+      "fileName": "015_step60_7_atomic_complete_system_state.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "016",
+      "fileName": "016_pro_variants_and_categories_engine.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "017",
+      "fileName": "017_pro_appointments_engine.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "018",
+      "fileName": "018_pro_repairs_warranty_engine.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "019",
+      "fileName": "019_granular_rbac_permissions.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "020",
+      "fileName": "020_coa_journal_batches_and_statements.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "021",
+      "fileName": "021_multi_branch_warehouse_and_transfers.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "022",
+      "fileName": "022_stock_audit_sessions.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    },
+    {
+      "version": "023",
+      "fileName": "023_pos_shifts_and_held_carts.sql",
+      "status": "NOT TESTED",
+      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+    }
+  ],
+  "checks": [
+    {
+      "id": "local_env_config",
+      "section": "1. الإعدادات المحلية",
+      "title": "اكتمال متغيرات البيئة المحلية (دون كشف القيم)",
+      "status": "WARNING",
+      "severity": "P1",
+      "category": "Supabase Unconfigured",
+      "reason": "متغيرات Supabase غير مهيأة محلياً — لن تُنفّذ الفحوص الحية على Supabase",
+      "evidence": "SUPABASE_URL: غير مهيأ/غير صالح | SUPABASE_ANON_KEY: غير مهيأ | SUPABASE_SERVICE_ROLE_KEY: غير مهيأ | GEMINI_API_KEY: غير مهيأ | SMTP: غير مهيأ (اختياري للاستعادة) | NODE_ENV: development | STORAGE_MODE: auto",
+      "durationMs": 1
+    },
+    {
+      "id": "local_migrations_files",
+      "section": "1. الإعدادات المحلية",
+      "title": "سلامة ملفات الترحيل المحلية (001–015) — لا تثبت التطبيق على السحابة",
+      "status": "PASS",
+      "severity": null,
+      "category": "PASS",
+      "reason": "",
+      "evidence": "عدد الملفات المحلية: 23 | آخر ملف: 023_pos_shifts_and_held_carts.sql",
+      "durationMs": 1
+    },
+    {
+      "id": "supabase_connection",
+      "section": "2. اتصال Supabase",
+      "title": "الوصول إلى Supabase REST API والتحقق من بيانات الاعتماد",
+      "status": "NOT TESTED",
+      "severity": null,
+      "category": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
+      "evidence": "لم يُرسل أي طلب خارجي",
+      "durationMs": 0
+    },
+    {
+      "id": "supabase_migrations",
+      "section": "3. الترحيلات (001–015)",
+      "title": "التحقق الدقيق من تطبيق كل ترحيل بالاسم والإصدار (001–015) في Supabase",
+      "status": "NOT TESTED",
+      "severity": null,
+      "category": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
+      "evidence": "لم يُرسل أي طلب خارجي",
+      "durationMs": 0
+    },
+    {
+      "id": "supabase_saas_tables",
+      "section": "4. الجداول والبنية",
+      "title": "التحقق من جداول وأعمدة SaaS الثمانية والجداول الأساسية (Read-Only)",
+      "status": "NOT TESTED",
+      "severity": null,
+      "category": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
+      "evidence": "لم يُرسل أي طلب خارجي",
+      "durationMs": 0
+    },
+    {
+      "id": "supabase_rpc_check",
+      "section": "5. دوال RPC",
+      "title": "التحقق الآمن من وجود وصلاحيات save_complete_system_state_atomic",
+      "status": "NOT TESTED",
+      "severity": null,
+      "category": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
+      "evidence": "لم يُرسل أي طلب خارجي",
+      "durationMs": 0
+    },
+    {
+      "id": "supabase_rls_enabled",
+      "section": "6. RLS وعزل المستأجرين",
+      "title": "6.1 التحقق من تفعيل RLS على الجداول الحساسة",
+      "status": "NOT TESTED",
+      "severity": null,
+      "category": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
+      "evidence": "لم يُرسل أي طلب خارجي",
+      "durationMs": 0
+    },
+    {
+      "id": "supabase_rls_policies",
+      "section": "6. RLS وعزل المستأجرين",
+      "title": "6.2 التحقق من وجود سياسات RLS المطلوبة",
+      "status": "NOT TESTED",
+      "severity": null,
+      "category": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
+      "evidence": "لم يُرسل أي طلب خارجي",
+      "durationMs": 0
+    },
+    {
+      "id": "supabase_rls_role_privileges",
+      "section": "6. RLS وعزل المستأجرين",
+      "title": "6.3 التحقق من صلاحيات الأدوار (anon / authenticated / service_role)",
+      "status": "NOT TESTED",
+      "severity": null,
+      "category": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
+      "evidence": "لم يُرسل أي طلب خارجي",
+      "durationMs": 0
+    },
+    {
+      "id": "supabase_rls_anon",
+      "section": "6. RLS وعزل المستأجرين",
+      "title": "6.4 اختبار سلوك الوصول غير المصادق عليه (anon) مع التحقق من وجود بيانات فعلية",
+      "status": "NOT TESTED",
+      "severity": null,
+      "category": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
+      "evidence": "لم يُرسل أي طلب خارجي",
+      "durationMs": 0
+    },
+    {
+      "id": "supabase_rls_tenant_isolation",
+      "section": "6. RLS وعزل المستأجرين",
+      "title": "6.5 اختبار عزل المستأجرين السلوكي (Tenant A vs Tenant B)",
+      "status": "NOT TESTED",
+      "severity": null,
+      "category": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
+      "evidence": "لم يُرسل أي طلب خارجي",
+      "durationMs": 0
+    },
+    {
+      "id": "supabase_rls_cross_tenant_protection",
+      "section": "6. RLS وعزل المستأجرين",
+      "title": "6.6 اختبار منع الوصول/التعديل غير المصرح به لبيانات المشاريع الأخرى (SELECT/INSERT/UPDATE/DELETE/RPC)",
+      "status": "NOT TESTED",
+      "severity": null,
+      "category": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
+      "evidence": "لم يُرسل أي طلب خارجي",
+      "durationMs": 0
+    },
+    {
+      "id": "gemini_live_check",
+      "section": "7. مزود الذكاء الاصطناعي (Gemini)",
+      "title": "اختبار اتصال حي صغير بمزود Gemini API",
+      "status": "NOT TESTED",
+      "severity": null,
+      "category": "NOT TESTED",
+      "reason": "GEMINI_API_KEY غير مهيأ أو قيمة افتراضية — المحرك التحليلي المحلي يعمل كبديل تلقائي",
+      "evidence": "Provider: gemini | Model: gemini-2.5-flash | Local Fallback: متاح",
+      "durationMs": 0
+    },
+    {
+      "id": "app_self_check_health",
+      "section": "8. فحص التطبيق والخادم",
+      "title": "بدء الخادم وفحص /api/health وعدم تسريب أسرار أو ادعاء اتصال غير متحقق",
+      "status": "PASS",
+      "severity": null,
+      "category": "PASS",
+      "reason": "",
+      "evidence": "HTTP 200 | version=5.0.0 | aiState=unconfigured | aiCloudConnected=false | secretsLeaked=false",
+      "durationMs": 41
+    },
+    {
+      "id": "storage_mode_status",
+      "section": "9. حالة التخزين",
+      "title": "حالة طبقة التخزين الفعّالة (Supabase / Local Disk)",
+      "status": "WARNING",
+      "severity": "P2",
+      "category": "Local Fallback Mode",
+      "reason": "يعمل الخادم محلياً على القرص (local-disk) لعدم ضبط متغيرات Supabase",
+      "evidence": "Active Mode: local-disk | Unified System RPC: save_complete_system_state_atomic | Local data/: يُنشأ عند التشغيل",
+      "durationMs": 1
+    },
+    {
+      "id": "browser_e2e_status",
+      "section": "10. اختبارات المتصفح (Selenium)",
+      "title": "جاهزية وحالة اختبار المتصفح الموحّد (Selenium 4+ — 11 سيناريو)",
+      "status": "NOT TESTED",
+      "severity": null,
+      "category": "NOT TESTED",
+      "reason": "أداة التشخيص تعمل بوضع Read-Only السريع ولا تُطلق متصفحاً — نفّذ npm run test:e2e على جهازك",
+      "evidence": "browser_e2e.py: موجود | requirements.txt: موجود | الأداة الموحدة: Selenium 4+",
+      "durationMs": 1
+    }
+  ],
+  "manualActions": [
+    {
+      "checkId": "local_env_config",
+      "title": "اكتمال متغيرات البيئة المحلية (دون كشف القيم)",
+      "action": "أنشئ ملف .env من .env.example وضع مفاتيح مشروع Supabase ثم أعد تشغيل npm run diagnose:live."
+    },
+    {
+      "checkId": "browser_e2e_status",
+      "title": "جاهزية وحالة اختبار المتصفح الموحّد (Selenium 4+ — 11 سيناريو)",
+      "action": "ثبّت المتطلبات عبر pip install -r requirements.txt ثم شغّل npm run test:e2e على جهازك."
+    }
+  ],
+  "untestedItems": [
+    {
+      "id": "supabase_connection",
+      "title": "الوصول إلى Supabase REST API والتحقق من بيانات الاعتماد",
+      "status": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+    },
+    {
+      "id": "supabase_migrations",
+      "title": "التحقق الدقيق من تطبيق كل ترحيل بالاسم والإصدار (001–015) في Supabase",
+      "status": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+    },
+    {
+      "id": "supabase_saas_tables",
+      "title": "التحقق من جداول وأعمدة SaaS الثمانية والجداول الأساسية (Read-Only)",
+      "status": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+    },
+    {
+      "id": "supabase_rpc_check",
+      "title": "التحقق الآمن من وجود وصلاحيات save_complete_system_state_atomic",
+      "status": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+    },
+    {
+      "id": "supabase_rls_enabled",
+      "title": "6.1 التحقق من تفعيل RLS على الجداول الحساسة",
+      "status": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+    },
+    {
+      "id": "supabase_rls_policies",
+      "title": "6.2 التحقق من وجود سياسات RLS المطلوبة",
+      "status": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+    },
+    {
+      "id": "supabase_rls_role_privileges",
+      "title": "6.3 التحقق من صلاحيات الأدوار (anon / authenticated / service_role)",
+      "status": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+    },
+    {
+      "id": "supabase_rls_anon",
+      "title": "6.4 اختبار سلوك الوصول غير المصادق عليه (anon) مع التحقق من وجود بيانات فعلية",
+      "status": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+    },
+    {
+      "id": "supabase_rls_tenant_isolation",
+      "title": "6.5 اختبار عزل المستأجرين السلوكي (Tenant A vs Tenant B)",
+      "status": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+    },
+    {
+      "id": "supabase_rls_cross_tenant_protection",
+      "title": "6.6 اختبار منع الوصول/التعديل غير المصرح به لبيانات المشاريع الأخرى (SELECT/INSERT/UPDATE/DELETE/RPC)",
+      "status": "NOT TESTED",
+      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+    },
+    {
+      "id": "gemini_live_check",
+      "title": "اختبار اتصال حي صغير بمزود Gemini API",
+      "status": "NOT TESTED",
+      "reason": "GEMINI_API_KEY غير مهيأ أو قيمة افتراضية — المحرك التحليلي المحلي يعمل كبديل تلقائي"
+    },
+    {
+      "id": "browser_e2e_status",
+      "title": "جاهزية وحالة اختبار المتصفح الموحّد (Selenium 4+ — 11 سيناريو)",
+      "status": "NOT TESTED",
+      "reason": "أداة التشخيص تعمل بوضع Read-Only السريع ولا تُطلق متصفحاً — نفّذ npm run test:e2e على جهازك"
+    }
+  ],
+  "sqlEditorReadOnlyQueries": [
+    "-- 0) فحص سجل الترحيلات الحقيقي بالاسم والإصدار (001–015)\nSELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version;",
+    "-- 1) فحص وجود الجداول الإلزامية (قراءة فقط — آمن تماماً)\nSELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('saas_plans','manual_payment_requests','tenant_usage_metrics','subscriptions','subscription_payments','audit_logs','activation_vouchers','platform_announcements') ORDER BY table_name;",
+    "-- 2) فحص أعمدة الإلغاء وidempotency في subscriptions و subscription_payments\nSELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' AND ((table_name = 'subscriptions' AND column_name IN ('cancel_at_period_end','auto_renew','cancelled_at')) OR (table_name = 'subscription_payments' AND column_name = 'idempotency_key')) ORDER BY table_name, column_name;",
+    "-- 3) فحص وجود الدالة الذرية الموحدة save_complete_system_state_atomic (Migration 015) وحماية service_role\nSELECT proname, pg_get_functiondef(oid) LIKE '%assert_service_role_caller(''save_complete_system_state_atomic'')%' AS migration_015_guarded, pg_get_functiondef(oid) LIKE '%pg_advisory_xact_lock%' AS has_advisory_lock FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'save_complete_system_state_atomic';",
+    "-- 4) فحص تفعيل RLS على جداول SaaS وعدد السياسات\nSELECT c.relname AS table_name, c.relrowsecurity AS rls_enabled, (SELECT count(*) FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname) AS policies_count FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname IN ('saas_plans','manual_payment_requests','tenant_usage_metrics','subscriptions','subscription_payments','projects') ORDER BY c.relname;"
+  ]
+}

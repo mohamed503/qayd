@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#EFF8F5" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#08120F" />
+  <title>مشروعي من بيتي v5 — العرض الكامل لكل التبويبات والمتجر والسلة (3 ثيمات × 3 شاشات)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Readex+Pro:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* =========================================================================
+       MOBILE-NATIVE + WCAG AA + ANIMATION-PERFORMANCE BASELINE
+       ========================================================================= */
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+    body {
+      margin: 0; padding: 0; min-height: 100dvh;
+      font-family: 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #101218; color: #F4F4F5; line-height: 1.5; overscroll-behavior: none;
+    }
+    h1, h2, h3, .font-display { font-family: 'Readex Pro', 'IBM Plex Sans Arabic', sans-serif; letter-spacing: -0.015em; margin: 0; }
+    button, a, [role="button"], [role="tab"] {
+      font-family: inherit; cursor: pointer; touch-action: manipulation;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    }
+    button:active { transform: scale(0.97); }
+    :focus-visible { outline: 2px solid var(--accent, #065F46); outline-offset: 2px; border-radius: 8px; }
+    .num { font-family: 'JetBrains Mono', 'IBM Plex Sans Arabic', monospace; font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; display: inline-block; }
+    .trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wrap-any { overflow-wrap: anywhere; }
+    .clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .ico { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    .ico-sm { width: 15px; height: 15px; }
+    @media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+
+    /* =========================================================================
+       STUDIO CHROME BAR
+       ========================================================================= */
+    .studio-bar {
+      position: sticky; top: 0; z-index: 100;
+      background: #0B0D12; color: #F4F4F5; border-bottom: 1px solid #222633;
+      padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .bar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .pill-btn {
+      background: #181B24; color: #D4D4D8; border: 1px solid #2C3140;
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; min-height: 35px;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: background-color 140ms ease-out, color 140ms ease-out, border-color 140ms ease-out, transform 110ms ease-out;
+    }
+    .pill-btn.active { background: #FFFFFF; color: #0B0D12; border-color: #FFFFFF; }
+    .vp-pill.active { background: #3B82F6; color: #FFFFFF; border-color: #3B82F6; }
+    @media (hover: hover) and (pointer: fine) {
+      .pill-btn:not(.active):hover { background: #252A38; color: #FFFFFF; }
+    }
+
+    .canvas-wrap {
+      padding: 14px 12px 40px; display: flex; flex-direction: column; align-items: center; gap: 12px;
+      min-height: calc(100dvh - 58px);
+      background: radial-gradient(circle at top, #1B202C 0%, #0E1016 100%);
+    }
+    .hint-strip {
+      width: 100%; max-width: 1240px; font-size: 12px; color: #A1A1AA;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .hint-strip strong { color: #FFFFFF; }
+
+    .device-frame { width: 100%; position: relative; transition: max-width 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .device-frame.vp-mobile {
+      max-width: 404px; border-radius: 42px; border: 8px solid #242834;
+      box-shadow: 0 28px 70px rgba(0,0,0,0.58), 0 0 0 1px rgba(255,255,255,0.08);
+      overflow: hidden; height: 820px; display: flex; flex-direction: column;
+    }
+    .device-frame.vp-tablet {
+      max-width: 850px; border-radius: 26px; border: 6px solid #242834;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.48), 0 0 0 1px rgba(255,255,255,0.08);
+      overflow: hidden; height: 780px;
+    }
+    .device-frame.vp-desktop {
+      max-width: 1250px; border-radius: 18px; border: 1px solid #2F3545;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+      overflow: hidden; height: 780px;
+    }
+    @media (max-width: 520px) {
+      .canvas-wrap { padding: 0; }
+      .hint-strip { padding: 8px 12px 0; }
+      .device-frame.vp-mobile { max-width: 100%; border: none; border-radius: 0; box-shadow: none; height: calc(100dvh - 108px); }
+    }
+
+    /* =========================================================================
+       3 THEMES (LIGHT + INDEPENDENT DARK MODE)
+       ========================================================================= */
+    .t-emerald {
+      --bg: #EFF8F5; --bg-solid: #EFF8F5; --surface: #FFFFFF; --surface-2: #E4F3ED; --bd: #D0E7DE;
+      --ink: #07291F; --ink-2: #244F42; --ink-3: #497165;
+      --accent: #065F46; --accent-ink: #FFFFFF; --accent-soft: #DCF5EC;
+      --hero-bg: linear-gradient(155deg, #064E3B 0%, #022C22 100%); --hero-ink: #FFFFFF;
+      --ok: #047857; --ok-bg: #D1FAE5; --warn: #B45309; --warn-bg: #FEF3C7; --err: #B91C1C; --err-bg: #FEE2E2;
+      --sb-bg: #04392B; --sb-ink: #ECFDF5; --sb-muted: #99D5C0;
+      --nav-bg: #04392B; --nav-ink: #99D5C0; --nav-active-bg: rgba(110, 231, 183, 0.22); --nav-active-ink: #FFFFFF;
+      --card-shadow: 0 8px 22px -12px rgba(4, 57, 43, 0.14); --inner-top: none;
+    }
+    .dark .t-emerald {
+      --bg: #08120F; --bg-solid: #08120F; --surface: #0F1F1A; --surface-2: #162B24; --bd: #213D34;
+      --ink: #ECFDF5; --ink-2: #C2E5D8; --ink-3: #84B3A2;
+      --accent: #34D399; --accent-ink: #022C22; --accent-soft: rgba(52, 211, 153, 0.15);
+      --hero-bg: linear-gradient(155deg, #064E3B 0%, #022C22 100%); --hero-ink: #FFFFFF;
+      --ok: #6EE7B7; --ok-bg: rgba(16, 185, 129, 0.16); --warn: #FCD34D; --warn-bg: rgba(245, 158, 11, 0.16); --err: #FCA5A5; --err-bg: rgba(239, 68, 68, 0.16);
+      --sb-bg: #071914; --sb-ink: #ECFDF5; --sb-muted: #84B3A2;
+      --nav-bg: #09261E; --nav-ink: #84B3A2; --nav-active-bg: rgba(52, 211, 153, 0.22); --nav-active-ink: #FFFFFF;
+      --card-shadow: none; --inner-top: inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+
+    .t-violet {
+      --bg: #EEF1F9; --bg-solid: #EEF1F9; --surface: #FFFFFF; --surface-2: #F4F6FC; --bd: #E2E7F4;
+      --ink: #141726; --ink-2: #3F4660; --ink-3: #646D8A;
+      --accent: #5B3DF5; --accent-ink: #FFFFFF; --accent-soft: #EFEBFD;
+      --hero-bg: linear-gradient(145deg, #5B3DF5 0%, #7B5CFF 100%); --hero-ink: #FFFFFF;
+      --ok: #059669; --ok-bg: #ECFDF5; --warn: #D97706; --warn-bg: #FFFBEB; --err: #DC2626; --err-bg: #FEF2F2;
+      --sb-bg: #FFFFFF; --sb-ink: #141726; --sb-muted: #646D8A;
+      --nav-bg: #FFFFFF; --nav-ink: #646D8A; --nav-active-bg: #EFEBFD; --nav-active-ink: #5B3DF5;
+      --card-shadow: 0 10px 26px -14px rgba(59, 44, 145, 0.16); --inner-top: none;
+    }
+    .dark .t-violet {
+      --bg: #0E1018; --bg-solid: #0E1018; --surface: #171A26; --surface-2: #1F2333; --bd: #2A3044;
+      --ink: #F4F6FC; --ink-2: #CFD5E8; --ink-3: #949EB8;
+      --accent: #8B73FF; --accent-ink: #0E1018; --accent-soft: rgba(139, 115, 255, 0.16);
+      --hero-bg: linear-gradient(145deg, #4328D6 0%, #6042F5 100%); --hero-ink: #FFFFFF;
+      --ok: #34D399; --ok-bg: rgba(16, 185, 129, 0.16); --warn: #FBBF24; --warn-bg: rgba(245, 158, 11, 0.16); --err: #F87171; --err-bg: rgba(239, 68, 68, 0.16);
+      --sb-bg: #131621; --sb-ink: #F4F6FC; --sb-muted: #949EB8;
+      --nav-bg: #171A26; --nav-ink: #949EB8; --nav-active-bg: rgba(139, 115, 255, 0.2); --nav-active-ink: #B7A8FF;
+      --card-shadow: none; --inner-top: inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+
+    .t-cloud {
+      --bg: linear-gradient(180deg, #DAE6F2 0%, #EDF2F7 42%, #F4F6F9 100%);
+      --bg-solid: #EDF2F7; --surface: #FFFFFF; --surface-2: #F1F5F9; --bd: #DCE4EE;
+      --ink: #0F1115; --ink-2: #333A48; --ink-3: #5B6475;
+      --accent: #0F1115; --accent-ink: #FFFFFF; --accent-soft: #E8EEF5;
+      --hero-bg: linear-gradient(135deg, rgba(255,255,255,0.96) 0%, rgba(245,249,255,0.9) 58%, rgba(255,232,222,0.72) 100%);
+      --hero-ink: #0F1115;
+      --ok: #047857; --ok-bg: #ECFDF5; --warn: #B45309; --warn-bg: #FFFBEB; --err: #B91C1C; --err-bg: #FEF2F2;
+      --sb-bg: rgba(255,255,255,0.94); --sb-ink: #0F1115; --sb-muted: #5B6475;
+      --nav-bg: #FFFFFF; --nav-ink: #64748B; --nav-active-bg: #F1F5F9; --nav-active-ink: #0F1115;
+      --card-shadow: 0 10px 28px -14px rgba(15, 23, 42, 0.12); --inner-top: inset 0 1px 0 rgba(255,255,255,0.9);
+    }
+    .dark .t-cloud {
+      --bg: linear-gradient(180deg, #111622 0%, #0C0F16 45%, #0A0C12 100%);
+      --bg-solid: #0C0F16; --surface: #151924; --surface-2: #1D2230; --bd: #282F42;
+      --ink: #F8FAFC; --ink-2: #CBD5E1; --ink-3: #94A3B8;
+      --accent: #F8FAFC; --accent-ink: #0C0F16; --accent-soft: rgba(248, 250, 252, 0.12);
+      --hero-bg: linear-gradient(135deg, #1D2333 0%, #191E2D 65%, #2B2028 100%);
+      --hero-ink: #F8FAFC;
+      --ok: #34D399; --ok-bg: rgba(16, 185, 129, 0.16); --warn: #FBBF24; --warn-bg: rgba(245, 158, 11, 0.16); --err: #F87171; --err-bg: rgba(239, 68, 68, 0.16);
+      --sb-bg: #121620; --sb-ink: #F8FAFC; --sb-muted: #94A3B8;
+      --nav-bg: #151924; --nav-ink: #94A3B8; --nav-active-bg: #23293A; --nav-active-ink: #FFFFFF;
+      --card-shadow: none; --inner-top: inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+
+    /* =========================================================================
+       APP SHELL & COMPONENTS
+       ========================================================================= */
+    .app-root { background: var(--bg); color: var(--ink); width: 100%; height: 100%; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+    .scroll-pane { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 92px; }
+    .card { background: var(--surface); border: 1px solid var(--bd); border-radius: 20px; box-shadow: var(--card-shadow), var(--inner-top); }
+    .soft { background: var(--surface-2); border: 1px solid var(--bd); border-radius: 14px; }
+    .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+    .b-dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; flex-shrink: 0; }
+    .b-ok { background: var(--ok-bg); color: var(--ok); }
+    .b-warn { background: var(--warn-bg); color: var(--warn); }
+    .b-err { background: var(--err-bg); color: var(--err); }
+    .b-acc { background: var(--accent-soft); color: var(--accent); }
+
+    .btn-main {
+      background: var(--accent); color: var(--accent-ink); border: none;
+      border-radius: 999px; padding: 8px 14px; font-size: 12px; font-weight: 700; min-height: 38px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: opacity 140ms ease-out, transform 100ms ease-out;
+    }
+    .btn-ghost {
+      background: var(--surface); color: var(--ink); border: 1px solid var(--bd);
+      border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: 700; min-height: 36px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: background-color 140ms ease-out, transform 100ms ease-out;
+    }
+
+    /* Segmented Sub-Tabs */
+    .sub-bar {
+      display: flex; gap: 4px; padding: 4px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--bd); overflow-x: auto;
+    }
+    .sub-btn {
+      flex: 1; white-space: nowrap; border: none; background: transparent; color: var(--ink-3);
+      padding: 8px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; min-height: 36px;
+      transition: background-color 140ms ease-out, color 140ms ease-out;
+    }
+    .sub-btn.active { background: var(--accent); color: var(--accent-ink); }
+
+    /* Bottom Nav (Mobile) */
+    .mob-nav-wrap {
+      position: absolute; bottom: 0; left: 0; right: 0; z-index: 30;
+      padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+      background: linear-gradient(180deg, transparent 0%, var(--bg-solid) 35%);
+    }
+    .mob-nav {
+      background: var(--nav-bg); border: 1px solid var(--bd); border-radius: 26px; padding: 5px;
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+      box-shadow: 0 12px 28px -8px rgba(0,0,0,0.25);
+    }
+    .t-emerald .mob-nav { border-color: rgba(255,255,255,0.1); border-radius: 999px; }
+    .m-tab {
+      border: none; background: transparent; color: var(--nav-ink); min-height: 46px; border-radius: 20px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      font-size: 10px; font-weight: 700;
+      transition: background-color 140ms ease-out, color 140ms ease-out;
+    }
+    .m-tab.active { background: var(--nav-active-bg); color: var(--nav-active-ink); }
+    .t-emerald .m-tab.active { border-radius: 999px; }
+
+    /* Wide Shell (Tablet & Desktop) */
+    .wide-shell { display: grid; height: 100%; overflow: hidden; }
+    .wide-shell.is-tablet { grid-template-columns: 74px minmax(0, 1fr); }
+    .wide-shell.is-desktop { grid-template-columns: 244px minmax(0, 1fr); }
+    .rail {
+      background: var(--sb-bg); color: var(--sb-ink); border-left: 1px solid var(--bd);
+      padding: 14px 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .t-emerald .rail { border-left-color: rgba(255,255,255,0.08); }
+    .rail-btn {
+      border: none; background: transparent; color: var(--sb-muted); min-height: 44px; border-radius: 14px;
+      padding: 8px 12px; display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; width: 100%; text-align: right;
+      transition: background-color 140ms ease-out, color 140ms ease-out;
+    }
+    .is-tablet .rail-btn { justify-content: center; padding: 8px; }
+    .rail-btn.active { background: var(--nav-active-bg); color: var(--nav-active-ink); }
+
+    /* Floating Cart Pill & Modal Sheet */
+    .cart-fab {
+      position: sticky; bottom: 10px; z-index: 25;
+      background: var(--accent); color: var(--accent-ink); border: none; border-radius: 999px;
+      padding: 11px 16px; width: 100%; font-size: 13px; font-weight: 700;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      box-shadow: 0 12px 26px -6px rgba(0,0,0,0.3);
+    }
+    .sheet-backdrop {
+      position: absolute; inset: 0; z-index: 60; background: rgba(0,0,0,0.52);
+      display: flex; align-items: flex-end; justify-content: center; padding: 12px;
+    }
+    .sheet-box {
+      background: var(--surface); color: var(--ink); border: 1px solid var(--bd);
+      border-radius: 24px; width: 100%; max-width: 460px; max-height: 85%; overflow-y: auto;
+      padding: 16px; display: flex; flex-direction: column; gap: 12px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.4);
+    }
+
+    /* Product Visual Banner (Clean CSS Illustration — No broken external URLs) */
+    .prod-thumb {
+      height: 112px; border-radius: 14px; position: relative; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .seg-meter { display: grid; grid-template-columns: 1.2fr 1.4fr 1fr; gap: 6px; height: 12px; }
+    .seg-m1 { border-radius: 999px; background: linear-gradient(90deg, #A3E635, #22C55E); }
+    .seg-m2 { border-radius: 999px; background: linear-gradient(90deg, #10B981, #059669); }
+    .seg-m3 { border-radius: 999px; background: repeating-linear-gradient(-45deg, var(--surface-2), var(--surface-2) 4px, var(--bd) 4px, var(--bd) 8px); }
+
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: right; font-size: 11px; font-weight: 700; color: var(--ink-3); padding: 10px 12px; background: var(--surface-2); border-bottom: 1px solid var(--bd); white-space: nowrap; }
+    td { padding: 10px 12px; border-bottom: 1px solid var(--bd); vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    .col-num { text-align: left; }
+    .field {
+      width: 100%; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--bd);
+      color: var(--ink); padding: 9px 12px; font-size: 13px; font-weight: 600; font-family: inherit;
+    }
+  </style>
+</head>
+<body>
+  <!-- TOP STUDIO SWITCHER -->
+  <div class="studio-bar" role="region" aria-label="التحكم بالعرض الكامل">
+    <div class="bar-group" role="tablist" aria-label="اختيار الثيم">
+      <button type="button" role="tab" class="pill-btn active" data-theme="emerald" aria-selected="true">الزمرد الملكي</button>
+      <button type="button" role="tab" class="pill-btn" data-theme="violet" aria-selected="false">نبض البنفسجي</button>
+      <button type="button" role="tab" class="pill-btn" data-theme="cloud" aria-selected="false">الصفاء السحابي</button>
+    </div>
+    <div class="bar-group" role="group" aria-label="مقاس الشاشة">
+      <button type="button" class="pill-btn vp-pill active" data-vp="mobile">جوال (390px)</button>
+      <button type="button" class="pill-btn vp-pill" data-vp="tablet">تابلت (820px)</button>
+      <button type="button" class="pill-btn vp-pill" data-vp="desktop">كمبيوتر (1280px)</button>
+      <button type="button" id="darkBtn" class="pill-btn">داكن / فاتح</button>
+    </div>
+  </div>
+
+  <div class="canvas-wrap">
+    <div class="hint-strip">
+      <div><strong>العرض التفاعلي الكامل:</strong> تنقّل بين كل التبويبات الخمسة (الرئيسية · العمليات · المالية · <strong>المتجر والسلة</strong> · التسويق والإعدادات) وجرّب الإضافة للسلة وحاسبة التسعير!</div>
+      <div id="activeLabel" style="color:#93C5FD; font-weight:700;"></div>
+    </div>
+    <div id="deviceFrame" class="device-frame vp-mobile">
+      <div id="appRoot" class="app-root t-emerald"></div>
+    </div>
+  </div>
+
+  <script>
+    const I = {
+      home: '<svg class="ico" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
+      ops: '<svg class="ico" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
+      finance: '<svg class="ico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>',
+      store: '<svg class="ico" viewBox="0 0 24 24"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M2 7h20"/></svg>',
+      growth: '<svg class="ico" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>',
+      cart: '<svg class="ico" viewBox="0 0 24 24"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>',
+      plus: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>',
+      minus: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>',
+      eye: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+      bell: '<svg class="ico" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+      x: '<svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+      spark: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>',
+      box: '<svg class="ico" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="3"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>',
+      users: '<svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>',
+      wallet: '<svg class="ico" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>',
+      check: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
+    };
+
+    const PRODUCTS = [
+      { id: 'p1', name: 'تورتة فستق حلبي 2 كغ', price: 145, cost: 68.5, cat: 'تورتات', desc: 'فستق حلبي محمّص + كريمة ماسكاربوني طبيعية', grad: 'linear-gradient(135deg, #065F46, #34D399)' },
+      { id: 'p2', name: 'بوكس معمول تمر فاخر (24 قطعة)', price: 55, cost: 22.0, cat: 'ضيافة', desc: 'سميد ناعم بالسمن الحيواني وتمر الواحات', grad: 'linear-gradient(135deg, #B45309, #F59E0B)' },
+      { id: 'p3', name: 'كيكة شوكولاتة بلجيكية', price: 95.5, cost: 41.25, cat: 'تورتات', desc: 'غاناش شوكولاتة 70% بطبقتين بندق', grad: 'linear-gradient(135deg, #4C1D95, #8B5CF6)' },
+      { id: 'p4', name: 'صينية مقروض ليبي تقليدي', price: 78, cost: 31.0, cat: 'ضيافة', desc: 'مقروض بالعسل الطبيعي والسمسم المحمّص', grad: 'linear-gradient(135deg, #9A3412, #FB923C)' },
+    ];
+
+    const ORDERS = [
+      { id: 'ORD-1042', customer: 'آمنة الشريف', items: 'تورتة فستق حلبي 2 كغ + معمول', status: 'مع المندوب', tone: 'acc', total: 185, paid: 50, rem: 135, date: 'اليوم · 14:20', courier: 'شركة السريع' },
+      { id: 'ORD-1041', customer: 'محمد بن علي', items: 'بوكس حلويات مناسبات (40 قطعة)', status: 'قيد التجهيز', tone: 'warn', total: 140, paid: 140, rem: 0, date: 'اليوم · 11:05', courier: 'استلام محلي' },
+      { id: 'ORD-1040', customer: 'نور الهدى', items: 'كيكة شوكولاتة بلجيكية', status: 'تم التسليم', tone: 'ok', total: 95.5, paid: 95.5, rem: 0, date: 'أمس · 19:30', courier: 'مندوب خاص' },
+      { id: 'ORD-1039', customer: 'فاطمة الزروق', items: 'صينية مقروض ليبي (مرتجع جزئي)', status: 'مرتجع', tone: 'err', total: 120, paid: 80, rem: 0, date: 'أمس · 16:10', courier: 'شركة السريع' },
+    ];
+
+    const STOCK = [
+      { id: 's1', name: 'فستق حلبي مقشّر', qty: 1.5, min: 3, unit: 'كغ', cost: 115 },
+      { id: 's2', name: 'زبدة حيوانية ممتازة', qty: 2.0, min: 4, unit: 'كغ', cost: 34 },
+      { id: 's3', name: 'دقيق فاخر للحلويات', qty: 22, min: 10, unit: 'كغ', cost: 4.5 },
+      { id: 's4', name: 'علب تغليف هدايا فاخرة', qty: 48, min: 20, unit: 'قطعة', cost: 3.25 },
+    ];
+
+    const CUSTOMERS = [
+      { name: 'آمنة الشريف', phone: '091-442-8810', orders: 9, spent: '1,420.000', seg: 'VIP', tone: 'ok', pts: 142 },
+      { name: 'محمد بن علي', phone: '092-771-3302', orders: 4, spent: '510.500', seg: 'متكرر', tone: 'acc', pts: 51 },
+      { name: 'نور الهدى', phone: '091-889-1204', orders: 1, spent: '95.500', seg: 'جديد', tone: 'warn', pts: 10 },
+    ];
+
+    const INVOICES = [
+      { no: 'INV-310', customer: 'آمنة الشريف', total: '185.000', paid: '50.000', rem: '135.000', status: 'جزئية', tone: 'warn' },
+      { no: 'INV-309', customer: 'نور الهدى', total: '95.500', paid: '95.500', rem: '0.000', status: 'مدفوعة', tone: 'ok' },
+      { no: 'INV-308', customer: 'فاطمة الزروق', total: '120.000', paid: '80.000', rem: '0.000', status: 'مرتجع جزئي', tone: 'err' },
+    ];
+
+    const NAV = [
+      ['home', 'الرئيسية', I.home],
+      ['ops', 'العمليات', I.ops],
+      ['finance', 'المالية', I.finance],
+      ['store', 'المتجر والسلة', I.store],
+      ['growth', 'التسويق والإعدادات', I.growth],
+    ];
+
+    let S = {
+      theme: 'emerald', vp: 'mobile', tab: 'store',
+      opsSub: 'orders', finSub: 'summary', storeSub: 'front', growthSub: 'ads',
+      hideBal: false, cartOpen: false, refundDelivery: false,
+      cart: { p1: 1, p2: 2 },
+      calcCost: 42, calcPack: 6, calcMargin: 45,
+      stock: STOCK.map((x) => ({ ...x })),
+    };
+
+    const fmt = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    const bal = (txt) => S.hideBal ? '•••••••' : txt;
+
+    function cartSummary() {
+      let count = 0, subtotal = 0;
+      const lines = [];
+      for (const p of PRODUCTS) {
+        const q = S.cart[p.id] || 0;
+        if (q > 0) { count += q; subtotal += q * p.price; lines.push({ ...p, qty: q, lineTotal: q * p.price }); }
+      }
+      const delivery = count > 0 ? 10 : 0;
+      return { count, subtotal, delivery, grand: subtotal + delivery, lines };
+    }
+
+    /* =========================================================================
+       TAB 1: COMMAND CENTER (HOME)
+       ========================================================================= */
+    function viewHome() {
+      const isMob = S.vp === 'mobile';
+      const isDesk = S.vp === 'desktop';
+      return `
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <!-- Hero Balance Card tailored to each theme -->
+          <div class="card" style="background:var(--hero-bg); color:var(--hero-ink); border:${S.theme === 'cloud' ? '1px solid var(--bd)' : 'none'}; padding:18px 16px; border-radius:24px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="min-width:0;">
+                <div style="font-size:11px; opacity:0.8;">مشروعي من بيتي v5 · تاجوراء</div>
+                <div class="trunc font-display" style="font-size:16px; font-weight:700;">حلويات ليلة</div>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <button type="button" data-eye="1" style="min-height:34px; padding:0 10px; border-radius:999px; border:1px solid ${S.theme === 'cloud' ? 'var(--bd)' : 'rgba(255,255,255,0.22)'}; background:${S.theme === 'cloud' ? 'var(--surface)' : 'rgba(255,255,255,0.12)'}; color:inherit; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:4px;">${I.eye}<span>${S.hideBal ? 'إظهار' : 'إخفاء'}</span></button>
+                <button type="button" style="width:36px; height:36px; border-radius:999px; border:1px solid ${S.theme === 'cloud' ? 'var(--bd)' : 'rgba(255,255,255,0.22)'}; background:${S.theme === 'cloud' ? 'var(--surface)' : 'rgba(255,255,255,0.12)'}; color:inherit; display:flex; align-items:center; justify-content:center;" aria-label="التنبيهات">${I.bell}</button>
+              </div>
+            </div>
+            <div style="margin-top:14px;">
+              <div style="font-size:11px; opacity:0.8;">الرصيد المتاح (د.ل)</div>
+              <div class="num" style="font-size:28px; font-weight:700; margin-top:2px;">${bal('9,640.500')} <span style="font-size:13px;">د.ل</span></div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px;">
+              <button type="button" data-go="ops" style="min-height:40px; border-radius:14px; border:none; background:${S.theme === 'emerald' ? '#A7F3D0' : S.theme === 'cloud' ? 'var(--accent)' : '#FFFFFF'}; color:${S.theme === 'emerald' ? '#022C22' : S.theme === 'cloud' ? 'var(--accent-ink)' : '#5B3DF5'}; font-size:12px; font-weight:700;">+ طلبية جديدة</button>
+              <button type="button" data-go="store" style="min-height:40px; border-radius:14px; border:1px solid ${S.theme === 'cloud' ? 'var(--bd)' : 'rgba(255,255,255,0.28)'}; background:${S.theme === 'cloud' ? 'var(--surface)' : 'rgba(255,255,255,0.1)'}; color:inherit; font-size:12px; font-weight:700;">فتح المتجر والسلة</button>
+            </div>
+          </div>
+
+          <!-- KPI Strip -->
+          <div style="display:grid; grid-template-columns:repeat(${isDesk ? 4 : 2}, minmax(0, 1fr)); gap:10px;">
+            ${[
+              ['مبيعات الشهر', bal('4,820.500 د.ل'), '+14.2%', 'ok'],
+              ['صافي الربح', bal('3,580.250 د.ل'), 'هامش 74%', 'ok'],
+              ['ذمم قيد التحصيل', bal('385.000 د.ل'), '3 فواتير', 'warn'],
+              ['تنبيهات المخزون', '2 صنف', 'تحتاج طلب', 'err'],
+            ].map(([l, v, d, t]) => `
+              <div class="card" style="padding:13px 14px;">
+                <div style="font-size:11px; color:var(--ink-3); font-weight:600;">${l}</div>
+                <div class="num" style="font-size:16px; font-weight:700; margin-top:4px;">${v}</div>
+                <span class="badge b-${t}" style="margin-top:6px;"><span class="b-dot"></span>${d}</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Daily Actions + Advisor -->
+          <div style="display:grid; grid-template-columns:${isMob ? '1fr' : '1.2fr 1fr'}; gap:12px;">
+            <div class="card" style="padding:14px 16px; display:flex; flex-direction:column; gap:8px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;"><strong style="font-size:14px;">ماذا أفعل اليوم؟</strong><span class="badge b-acc">3 أولويات</span></div>
+              ${[
+                ['تحصيل 135.000 د.ل متبقية من طلبية ORD-1042', 'ops'],
+                ['إعادة طلب «فستق حلبي مقشّر» (وصل 1.5 كغ)', 'ops'],
+                ['تفعيل سلة المتجر ومشاركة الرابط على واتساب', 'store'],
+              ].map(([txt, to]) => `
+                <button type="button" data-go="${to}" class="soft" style="padding:10px 12px; text-align:right; color:var(--ink); font-size:12px; font-weight:600; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                  <span>${txt}</span><span style="color:var(--accent); font-weight:700;">←</span>
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="card" style="padding:14px 16px; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+              <div style="display:flex; align-items:center; gap:8px;"><span style="color:var(--accent);">${I.spark}</span><strong style="font-size:14px;">مستشار مشروعي الذكي</strong></div>
+              <div class="soft" style="padding:11px 12px; font-size:12px; color:var(--ink-2);">
+                أعلى منتج ربحية هذا الأسبوع هو <strong>«تورتة فستق حلبي»</strong> بهامش <strong>52.7%</strong>. ننصح بإطلاق عرض ثنائي مع «بوكس معمول التمر» لرفع متوسط السلة.
+              </div>
+              <button type="button" data-go="growth" class="btn-main" style="width:100%;">إنشاء إعلان جاهز باللهجة الليبية</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       TAB 2: OPERATIONS (ORDERS · INVENTORY/BOM · CRM)
+       ========================================================================= */
+    function viewOps() {
+      const isDesk = S.vp === 'desktop';
+      return `
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+            <h1 style="font-size:18px; font-weight:700;">العمليات اليومية</h1>
+            <button type="button" class="btn-main">${I.plus}<span>طلبية جديدة</span></button>
+          </div>
+          <div class="sub-bar" role="tablist">
+            <button type="button" class="sub-btn ${S.opsSub==='orders'?'active':''}" data-sub="opsSub:orders">الطلبيات (${ORDERS.length})</button>
+            <button type="button" class="sub-btn ${S.opsSub==='stock'?'active':''}" data-sub="opsSub:stock">المخزون وBOM (${S.stock.length})</button>
+            <button type="button" class="sub-btn ${S.opsSub==='crm'?'active':''}" data-sub="opsSub:crm">العملاء CRM (${CUSTOMERS.length})</button>
+          </div>
+
+          ${S.opsSub === 'orders' ? (isDesk ? `
+            <div class="card" style="overflow:hidden;">
+              <div class="tbl-wrap">
+                <table>
+                  <thead><tr><th>العميل والطلبية</th><th>المندوب</th><th>الحالة</th><th class="col-num">الإجمالي</th><th class="col-num">المتبقي</th></tr></thead>
+                  <tbody>
+                    ${ORDERS.map((o) => `
+                      <tr>
+                        <td><div style="font-weight:700;">${o.customer}</div><div style="font-size:11px; color:var(--ink-3);"><span class="num">${o.id}</span> · ${o.items}</div></td>
+                        <td style="font-size:12px; color:var(--ink-2);">${o.courier}</td>
+                        <td><span class="badge b-${o.tone}"><span class="b-dot"></span>${o.status}</span></td>
+                        <td class="col-num"><span class="num" style="font-weight:700;">${fmt(o.total)}</span></td>
+                        <td class="col-num"><span class="num" style="font-weight:700; color:${o.rem>0?'var(--accent)':'var(--ink-3)'};">${fmt(o.rem)}</span></td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : `
+            <div style="display:grid; grid-template-columns:${S.vp==='tablet'?'1fr 1fr':'1fr'}; gap:10px;">
+              ${ORDERS.map((o) => `
+                <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:9px;">
+                  <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                    <div style="min-width:0; flex:1;"><div class="trunc" style="font-size:14px; font-weight:700;">${o.customer}</div><div class="clamp-2" style="font-size:12px; color:var(--ink-3);">${o.items}</div></div>
+                    <span class="badge b-${o.tone}"><span class="b-dot"></span>${o.status}</span>
+                  </div>
+                  ${S.theme === 'emerald' ? `<div class="seg-meter"><div class="seg-m1"></div><div class="seg-m2"></div><div class="seg-m3"></div></div>` : ''}
+                  <div class="soft" style="padding:8px 10px; font-size:11px; color:var(--ink-3); display:flex; justify-content:space-between;">
+                    <span>${o.date}</span><span>${o.courier}</span>
+                  </div>
+                  <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px;">
+                    <span style="color:var(--ink-3);">الإجمالي <strong class="num" style="color:var(--ink);">${fmt(o.total)} د.ل</strong></span>
+                    <strong style="color:${o.rem>0?'var(--accent)':'var(--ok)'};">${o.rem>0 ? `متبقي <span class="num">${fmt(o.rem)}</span> د.ل` : 'مدفوعة بالكامل'}</strong>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `) : S.opsSub === 'stock' ? `
+            <div style="display:grid; grid-template-columns:${S.vp==='mobile'?'1fr':'1fr 1fr'}; gap:10px;">
+              ${S.stock.map((it) => {
+                const low = it.qty <= it.min;
+                return `
+                  <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                      <div><div style="font-size:14px; font-weight:700;">${it.name}</div><div style="font-size:11px; color:var(--ink-3);">التكلفة: <span class="num">${fmt(it.cost)}</span> د.ل / ${it.unit}</div></div>
+                      <span class="badge ${low?'b-err':'b-ok'}"><span class="b-dot"></span>${low?'منخفض':'متوفر'}</span>
+                    </div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                      <div style="font-size:12px; color:var(--ink-3);">الرصيد: <strong class="num" style="font-size:16px; color:var(--ink);">${it.qty}</strong> ${it.unit} (الحد ${it.min})</div>
+                      <div style="display:flex; gap:6px;">
+                        <button type="button" data-stk="${it.id}:-1" class="btn-ghost" style="width:36px; height:36px; padding:0;" aria-label="إنقاص">${I.minus}</button>
+                        <button type="button" data-stk="${it.id}:1" class="btn-main" style="width:36px; height:36px; padding:0;" aria-label="زيادة">${I.plus}</button>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <div style="display:grid; grid-template-columns:${S.vp==='mobile'?'1fr':'repeat(3,1fr)'}; gap:10px;">
+              ${CUSTOMERS.map((c) => `
+                <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:8px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong style="font-size:14px;">${c.name}</strong>
+                    <span class="badge b-${c.tone}">${c.seg}</span>
+                  </div>
+                  <div class="num" style="font-size:12px; color:var(--ink-3); text-align:right;">${c.phone}</div>
+                  <div class="soft" style="padding:8px 10px; display:flex; justify-content:space-between; font-size:11px;">
+                    <span>${c.orders} طلبيات</span>
+                    <strong class="num">${c.spent} د.ل</strong>
+                    <span>${c.pts} نقطة</span>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       TAB 3: FINANCE & ACCOUNTING
+       ========================================================================= */
+    function viewFinance() {
+      return `
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h1 style="font-size:18px; font-weight:700;">المالية والمحاسبة</h1>
+            <button type="button" class="btn-ghost">تصدير CSV</button>
+          </div>
+          <div class="sub-bar" role="tablist">
+            <button type="button" class="sub-btn ${S.finSub==='summary'?'active':''}" data-sub="finSub:summary">الملخص والتحليل</button>
+            <button type="button" class="sub-btn ${S.finSub==='invoices'?'active':''}" data-sub="finSub:invoices">الفواتير (${INVOICES.length})</button>
+            <button type="button" class="sub-btn ${S.finSub==='ledger'?'active':''}" data-sub="finSub:ledger">المصاريف والديون</button>
+          </div>
+
+          ${S.finSub === 'summary' ? `
+            <div style="display:grid; grid-template-columns:${S.vp==='mobile'?'1fr':'1.2fr 1fr'}; gap:12px;">
+              <div class="card" style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <div><div style="font-size:11px; color:var(--ink-3);">صافي الربح الشهري</div><div class="num" style="font-size:24px; font-weight:700; color:var(--ok);">${bal('3,580.250')} د.ل</div></div>
+                  <span class="badge b-ok">هامش 74%</span>
+                </div>
+                <div class="seg-meter"><div class="seg-m1"></div><div class="seg-m2"></div><div class="seg-m3"></div></div>
+                <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--ink-3);">
+                  <span>نقد متاح 64%</span><span>ذمم 24%</span><span>التزامات 12%</span>
+                </div>
+              </div>
+
+              <div class="card" style="padding:16px; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;"><strong style="font-size:13px;">تطوّر المبيعات الأسبوعية</strong><span class="badge b-acc num">الذروة 1,420</span></div>
+                <div style="display:grid; grid-template-columns:repeat(7,1fr); align-items:end; gap:6px; height:72px;">
+                  ${[38,52,44,68,100,60,48].map((h,i) => `<div style="height:${h}%; border-radius:6px; background:${i===4?'var(--accent)':'var(--surface-2)'}; border:1px solid var(--bd);"></div>`).join('')}
+                </div>
+              </div>
+            </div>
+          ` : S.finSub === 'invoices' ? `
+            <div class="card" style="overflow:hidden;">
+              <div class="tbl-wrap">
+                <table>
+                  <thead><tr><th>الفاتورة</th><th>العميل</th><th>الحالة</th><th class="col-num">الإجمالي</th><th class="col-num">المتبقي</th></tr></thead>
+                  <tbody>
+                    ${INVOICES.map((inv) => `
+                      <tr>
+                        <td class="num" style="font-weight:700;">${inv.no}</td>
+                        <td style="font-weight:600;">${inv.customer}</td>
+                        <td><span class="badge b-${inv.tone}"><span class="b-dot"></span>${inv.status}</span></td>
+                        <td class="col-num num">${bal(inv.total)}</td>
+                        <td class="col-num num" style="font-weight:700; color:${inv.rem!=='0.000'?'var(--accent)':'var(--ink-3)'};">${bal(inv.rem)}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : `
+            <div class="card" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+              <strong style="font-size:14px;">أحدث المصاريف والالتزامات</strong>
+              ${[
+                ['شراء خامات (فستق وزبدة)', 'مواد خام', '-460.000 د.ل', 'err'],
+                ['توصيل طلبيات الأسبوع', 'توصيل', '-85.000 د.ل', 'warn'],
+                ['رصيد مستحق لمورد العلب', 'التزامات', '120.000 د.ل', 'warn'],
+              ].map(([t, c, v, tone]) => `
+                <div class="soft" style="padding:10px 12px; display:flex; justify-content:space-between; align-items:center;">
+                  <div><div style="font-size:13px; font-weight:700;">${t}</div><div style="font-size:11px; color:var(--ink-3);">${c}</div></div>
+                  <strong class="num" style="color:var(--${tone});">${bal(v)}</strong>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       TAB 4: STOREFRONT + LIVE INTERACTIVE CART + PRICING CALCULATOR
+       ========================================================================= */
+    function viewStore() {
+      const c = cartSummary();
+      const totalUnitCost = Number(S.calcCost) + Number(S.calcPack);
+      const sellPrice = totalUnitCost / Math.max(0.1, 1 - Number(S.calcMargin) / 100);
+      const unitProfit = sellPrice - totalUnitCost;
+      const cols = S.vp === 'desktop' ? 2 : S.vp === 'tablet' ? 2 : 1;
+
+      return `
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+            <div>
+              <h1 style="font-size:18px; font-weight:700;">المتجر والسلة والتسعير</h1>
+              <div style="font-size:11px; color:var(--ink-3);">جرّب إضافة المنتجات للسلة (+) وافتح سلة الطلبية بالأسفل</div>
+            </div>
+            <button type="button" data-open-cart="1" class="btn-main">
+              ${I.cart}<span>السلة (<span class="num">${c.count}</span>) · <span class="num">${fmt(c.grand)}</span> د.ل</span>
+            </button>
+          </div>
+
+          <div class="sub-bar" role="tablist">
+            <button type="button" class="sub-btn ${S.storeSub==='front'?'active':''}" data-sub="storeSub:front">واجهة المتجر والسلة</button>
+            <button type="button" class="sub-btn ${S.storeSub==='pricing'?'active':''}" data-sub="storeSub:pricing">حاسبة التسعير الدقيق</button>
+            <button type="button" class="sub-btn ${S.storeSub==='manage'?'active':''}" data-sub="storeSub:manage">المنتجات والوصفات (BOM)</button>
+          </div>
+
+          ${S.storeSub === 'front' ? `
+            <div style="display:grid; grid-template-columns:repeat(${cols}, minmax(0, 1fr)); gap:12px;">
+              ${PRODUCTS.map((p) => {
+                const qty = S.cart[p.id] || 0;
+                const marginPct = Math.round(((p.price - p.cost) / p.price) * 100);
+                return `
+                  <article class="card" style="padding:12px; display:flex; flex-direction:column; gap:10px;">
+                    <div class="prod-thumb" style="background:${p.grad};">
+                      <span style="position:absolute; top:10px; right:10px; padding:3px 9px; border-radius:999px; background:rgba(0,0,0,0.38); color:#FFF; font-size:10px; font-weight:700;">${p.cat}</span>
+                      <span style="position:absolute; top:10px; left:10px; padding:3px 9px; border-radius:999px; background:rgba(255,255,255,0.92); color:#111; font-size:10px; font-weight:700;">هامش ${marginPct}%</span>
+                      <div style="color:rgba(255,255,255,0.9); transform:scale(1.8);">${I.store}</div>
+                    </div>
+                    <div style="flex:1; min-width:0;">
+                      <div style="font-size:14px; font-weight:700;">${p.name}</div>
+                      <div class="clamp-2" style="font-size:11px; color:var(--ink-3); margin-top:2px;">${p.desc}</div>
+                    </div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:6px; border-top:1px solid var(--bd);">
+                      <div>
+                        <div class="num" style="font-size:16px; font-weight:700; color:var(--accent);">${fmt(p.price)} <span style="font-size:11px;">د.ل</span></div>
+                        <div style="font-size:10px; color:var(--ink-3);">تكلفة BOM: <span class="num">${fmt(p.cost)}</span></div>
+                      </div>
+                      ${qty > 0 ? `
+                        <div style="display:inline-flex; align-items:center; gap:6px; background:var(--surface-2); border:1px solid var(--bd); border-radius:999px; padding:3px;">
+                          <button type="button" data-cart="${p.id}:-1" style="width:32px; height:32px; border-radius:999px; border:none; background:var(--surface); color:var(--ink); display:flex; align-items:center; justify-content:center;" aria-label="إنقاص">${I.minus}</button>
+                          <span class="num" style="font-size:13px; font-weight:700; min-width:20px; text-align:center;">${qty}</span>
+                          <button type="button" data-cart="${p.id}:1" style="width:32px; height:32px; border-radius:999px; border:none; background:var(--accent); color:var(--accent-ink); display:flex; align-items:center; justify-content:center;" aria-label="زيادة">${I.plus}</button>
+                        </div>
+                      ` : `
+                        <button type="button" data-cart="${p.id}:1" class="btn-main" style="min-height:36px; padding:0 14px;">${I.plus}<span>أضف للسلة</span></button>
+                      `}
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+
+            ${c.count > 0 ? `
+              <button type="button" data-open-cart="1" class="cart-fab">
+                <span style="display:flex; align-items:center; gap:8px;">${I.cart}<span>مراجعة السلة وتأكيد الطلبية (<span class="num">${c.count}</span> منتجات)</span></span>
+                <span class="num">${fmt(c.grand)} د.ل</span>
+              </button>
+            ` : ''}
+          ` : S.storeSub === 'pricing' ? `
+            <div class="card" style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+              <strong style="font-size:14px;">حاسبة التسعير الدقيق (دقة 3 خانات د.ل)</strong>
+              <div style="display:grid; grid-template-columns:${S.vp==='mobile'?'1fr':'repeat(3,1fr)'}; gap:10px;">
+                <label style="font-size:11px; font-weight:700; color:var(--ink-3);">تكلفة المواد (د.ل)<input class="field num" type="number" data-calc="calcCost" value="${S.calcCost}" style="margin-top:4px; text-align:right;" /></label>
+                <label style="font-size:11px; font-weight:700; color:var(--ink-3);">التغليف والتشغيل (د.ل)<input class="field num" type="number" data-calc="calcPack" value="${S.calcPack}" style="margin-top:4px; text-align:right;" /></label>
+                <label style="font-size:11px; font-weight:700; color:var(--ink-3);">هامش الربح المستهدف (%)<input class="field num" type="number" data-calc="calcMargin" value="${S.calcMargin}" min="5" max="85" style="margin-top:4px; text-align:right;" /></label>
+              </div>
+              <div class="soft" style="padding:14px; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center;">
+                <div><div style="font-size:11px; color:var(--ink-3);">التكلفة الكلية</div><div class="num" style="font-size:15px; font-weight:700;">${fmt(totalUnitCost)}</div></div>
+                <div><div style="font-size:11px; color:var(--ink-3);">سعر البيع المقترح</div><div class="num" style="font-size:17px; font-weight:700; color:var(--accent);">${fmt(sellPrice)}</div></div>
+                <div><div style="font-size:11px; color:var(--ink-3);">الربح الصافي/قطعة</div><div class="num" style="font-size:15px; font-weight:700; color:var(--ok);">${fmt(unitProfit)}</div></div>
+              </div>
+            </div>
+          ` : `
+            <div class="card" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+              <strong style="font-size:14px;">المنتجات المرتبطة بوصفات المخزون (BOM)</strong>
+              ${PRODUCTS.map((p) => `
+                <div class="soft" style="padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <div><div style="font-size:13px; font-weight:700;">${p.name}</div><div style="font-size:11px; color:var(--ink-3);">التكلفة المحسوبة من الوصفة: <span class="num">${fmt(p.cost)}</span> د.ل</div></div>
+                  <strong class="num" style="color:var(--accent);">${fmt(p.price)} د.ل</strong>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       TAB 5: GROWTH, ACADEMY & IN-APP THEME SETTINGS
+       ========================================================================= */
+    function viewGrowth() {
+      return `
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <h1 style="font-size:18px; font-weight:700;">التسويق والأكاديمية والإعدادات</h1>
+          <div class="sub-bar" role="tablist">
+            <button type="button" class="sub-btn ${S.growthSub==='ads'?'active':''}" data-sub="growthSub:ads">التسويق والإعلانات</button>
+            <button type="button" class="sub-btn ${S.growthSub==='academy'?'active':''}" data-sub="growthSub:academy">الأكاديمية والتحديات</button>
+            <button type="button" class="sub-btn ${S.growthSub==='settings'?'active':''}" data-sub="growthSub:settings">الثيمات والإعدادات</button>
+          </div>
+
+          ${S.growthSub === 'ads' ? `
+            <div class="card" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;"><strong style="font-size:14px;">مولّد إعلان ليبي ذكي</strong><span class="badge b-ok">ROAS 4.8x</span></div>
+              <div class="soft" style="padding:12px; font-size:12px; line-height:1.7;">
+                «تورتة فستق حلبي طازجة كل يوم من <strong>حلويات ليلة</strong>! توصيل سريع داخل طرابلس وتاجوراء، اطلبها الآن مباشرة من متجرنا بـ <strong>145.000 د.ل</strong> فقط.»
+              </div>
+              <button type="button" class="btn-main">نسخ الإعلان لفيسبوك وواتساب</button>
+            </div>
+          ` : S.growthSub === 'academy' ? `
+            <div class="card" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;"><strong style="font-size:14px;">تحدي النمو — المستوى 1</strong><span class="badge b-acc">66% مكتمل</span></div>
+              ${[
+                ['ضبط وصفات المكونات (BOM) لأول 3 منتجات', true],
+                ['تسجيل أول 5 طلبيات ومتابعة التحصيل', true],
+                ['مشاركة رابط المتجر والسلة مع 10 زبائن', false],
+              ].map(([txt, done]) => `
+                <div class="soft" style="padding:10px 12px; display:flex; align-items:center; gap:8px; font-size:12px;">
+                  <span class="badge ${done?'b-ok':'b-warn'}">${done?I.check:'قيد التنفيذ'}</span>
+                  <span style="${done?'text-decoration:line-through; opacity:0.75;':''}">${txt}</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <div class="card" style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+              <strong style="font-size:14px;">تخصيص المظهر داخل التطبيق (3 ثيمات مدمجة)</strong>
+              <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px;">
+                ${[
+                  ['emerald', 'الزمرد الملكي', '#065F46'],
+                  ['violet', 'نبض البنفسجي', '#5B3DF5'],
+                  ['cloud', 'الصفاء السحابي', '#0F1115'],
+                ].map(([id, lbl, col]) => `
+                  <button type="button" data-inapp-theme="${id}" class="soft" style="padding:12px 8px; display:flex; flex-direction:column; align-items:center; gap:6px; border:${S.theme===id?'2px solid var(--accent)':'1px solid var(--bd)'}; color:var(--ink); font-size:11px; font-weight:700;">
+                    <span style="width:26px; height:26px; border-radius:999px; background:${col}; display:inline-block;"></span>
+                    <span>${lbl}</span>
+                  </button>
+                `).join('')}
+              </div>
+              <div class="soft" style="padding:11px 12px; display:flex; justify-content:space-between; align-items:center; font-size:12px;">
+                <span>استرجاع رسوم التوصيل عند المرتجع (STEP 18B)</span>
+                <button type="button" data-toggle-del="1" class="badge ${S.refundDelivery?'b-ok':'b-warn'}" style="border:none; min-height:30px; padding:0 12px;">${S.refundDelivery?'مفعّل':'معطّل'}</button>
+              </div>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       LIVE SHOPPING CART CHECKOUT SHEET
+       ========================================================================= */
+    function renderCartSheet() {
+      if (!S.cartOpen) return '';
+      const c = cartSummary();
+      return `
+        <div class="sheet-backdrop" data-close-cart="1" role="dialog" aria-modal="true" aria-label="سلة الطلبية">
+          <div class="sheet-box" onclick="event.stopPropagation()">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:15px;">سلة الطلبية (${c.count} منتجات)</strong>
+              <button type="button" data-close-cart="1" class="btn-ghost" style="width:36px; height:36px; padding:0;" aria-label="إغلاق">${I.x}</button>
+            </div>
+            ${c.lines.length === 0 ? `<div style="padding:20px; text-align:center; font-size:12px; color:var(--ink-3);">السلة فارغة — أضف منتجات من المتجر.</div>` : `
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                ${c.lines.map((l) => `
+                  <div class="soft" style="padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <div style="min-width:0; flex:1;">
+                      <div class="trunc" style="font-size:13px; font-weight:700;">${l.name}</div>
+                      <div style="font-size:11px; color:var(--ink-3);"><span class="num">${l.qty}</span> × <span class="num">${fmt(l.price)}</span> د.ل</div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                      <strong class="num" style="font-size:13px;">${fmt(l.lineTotal)}</strong>
+                      <button type="button" data-cart="${l.id}:-1" class="btn-ghost" style="width:30px; height:30px; padding:0;">${I.minus}</button>
+                      <button type="button" data-cart="${l.id}:1" class="btn-main" style="width:30px; height:30px; padding:0;">${I.plus}</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+              <div class="soft" style="padding:12px; display:flex; flex-direction:column; gap:6px; font-size:12px;">
+                <div style="display:flex; justify-content:space-between;"><span style="color:var(--ink-3);">المجموع الفرعي</span><strong class="num">${fmt(c.subtotal)} د.ل</strong></div>
+                <div style="display:flex; justify-content:space-between;"><span style="color:var(--ink-3);">رسوم التوصيل</span><strong class="num">${fmt(c.delivery)} د.ل</strong></div>
+                <div style="display:flex; justify-content:space-between; padding-top:6px; border-top:1px solid var(--bd); font-size:14px;"><strong>الإجمالي النهائي</strong><strong class="num" style="color:var(--accent);">${fmt(c.grand)} د.ل</strong></div>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button type="button" data-close-cart="1" class="btn-main">تأكيد وحفظ الطلبية</button>
+                <button type="button" data-close-cart="1" style="min-height:38px; border-radius:999px; border:none; background:#15803D; color:#FFF; font-size:12px; font-weight:700;">إرسال عبر واتساب</button>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function currentTabHTML() {
+      if (S.tab === 'home') return viewHome();
+      if (S.tab === 'ops') return viewOps();
+      if (S.tab === 'finance') return viewFinance();
+      if (S.tab === 'store') return viewStore();
+      return viewGrowth();
+    }
+
+    function render() {
+      const themeNames = { emerald: 'الزمرد الملكي', violet: 'نبض البنفسجي', cloud: 'الصفاء السحابي' };
+      const vpNames = { mobile: 'جوال 390px', tablet: 'تابلت 820px', desktop: 'كمبيوتر 1280px' };
+      document.getElementById('activeLabel').textContent = `${themeNames[S.theme]} · ${vpNames[S.vp]}`;
+
+      document.getElementById('deviceFrame').className = `device-frame vp-${S.vp}`;
+      const root = document.getElementById('appRoot');
+      root.className = `app-root t-${S.theme}`;
+
+      const content = currentTabHTML();
+      if (S.vp === 'mobile') {
+        root.innerHTML = `
+          <div class="scroll-pane" style="padding:14px 14px 92px;">${content}</div>
+          <div class="mob-nav-wrap">
+            <nav class="mob-nav" aria-label="التنقل السفلي">
+              ${NAV.map(([id, lbl, ic]) => `
+                <button type="button" class="m-tab ${S.tab===id?'active':''}" data-tab="${id}">${ic}<span>${lbl.split(' ')[0]}</span></button>
+              `).join('')}
+            </nav>
+          </div>
+          ${renderCartSheet()}
+        `;
+      } else {
+        const isDesk = S.vp === 'desktop';
+        root.innerHTML = `
+          <div class="wide-shell ${isDesk?'is-desktop':'is-tablet'}">
+            <aside class="rail" aria-label="القائمة الجانبية">
+              <div style="display:flex; align-items:center; justify-content:${isDesk?'flex-start':'center'}; gap:10px; padding:4px 6px 12px; border-bottom:1px solid ${S.theme==='emerald'?'rgba(255,255,255,0.1)':'var(--bd)'};">
+                <div style="width:36px; height:36px; border-radius:12px; background:${S.theme==='emerald'?'#10B981':'var(--accent)'}; color:${S.theme==='emerald'?'#022C22':'var(--accent-ink)'}; display:flex; align-items:center; justify-content:center; font-weight:700; flex-shrink:0;">م</div>
+                ${isDesk ? `<div style="min-width:0;"><div class="trunc" style="font-size:13px; font-weight:700;">حلويات ليلة</div><div style="font-size:11px; opacity:0.75;">${themeNames[S.theme]}</div></div>` : ''}
+              </div>
+              <nav style="display:flex; flex-direction:column; gap:4px; flex:1;">
+                ${NAV.map(([id, lbl, ic]) => `
+                  <button type="button" class="rail-btn ${S.tab===id?'active':''}" data-tab="${id}" title="${lbl}" aria-label="${lbl}">${ic}${isDesk?`<span>${lbl}</span>`:''}</button>
+                `).join('')}
+              </nav>
+            </aside>
+            <div style="padding:18px; overflow-y:auto; overscroll-behavior:contain; min-width:0;">${content}</div>
+          </div>
+          ${renderCartSheet()}
+        `;
+      }
+
+      document.querySelectorAll('[data-theme]').forEach((x) => {
+        const a = x.dataset.theme === S.theme;
+        x.classList.toggle('active', a); x.setAttribute('aria-selected', String(a));
+      });
+    }
+
+    document.querySelectorAll('[data-theme]').forEach((b) => b.addEventListener('click', () => { S.theme = b.dataset.theme; render(); }));
+    document.querySelectorAll('[data-vp]').forEach((b) => b.addEventListener('click', () => {
+      S.vp = b.dataset.vp;
+      document.querySelectorAll('[data-vp]').forEach((x) => x.classList.toggle('active', x.dataset.vp === S.vp));
+      render();
+    }));
+    document.getElementById('darkBtn').addEventListener('click', () => document.documentElement.classList.toggle('dark'));
+
+    document.getElementById('appRoot').addEventListener('click', (e) => {
+      const tb = e.target.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; render(); return; }
+      const go = e.target.closest('[data-go]'); if (go) { S.tab = go.dataset.go; render(); return; }
+      const sub = e.target.closest('[data-sub]'); if (sub) { const [k, v] = sub.dataset.sub.split(':'); S[k] = v; render(); return; }
+      const cartBtn = e.target.closest('[data-cart]');
+      if (cartBtn) {
+        const [id, d] = cartBtn.dataset.cart.split(':');
+        const next = Math.max(0, (S.cart[id] || 0) + Number(d));
+        if (next === 0) delete S.cart[id]; else S.cart[id] = next;
+        render(); return;
+      }
+      const stk = e.target.closest('[data-stk]');
+      if (stk) {
+        const [id, d] = stk.dataset.stk.split(':');
+        const it = S.stock.find((x) => x.id === id);
+        if (it) it.qty = Math.max(0, Math.round((it.qty + Number(d)) * 10) / 10);
+        render(); return;
+      }
+      if (e.target.closest('[data-open-cart]')) { S.cartOpen = true; render(); return; }
+      if (e.target.closest('[data-close-cart]')) { S.cartOpen = false; render(); return; }
+      if (e.target.closest('[data-eye]')) { S.hideBal = !S.hideBal; render(); return; }
+      const th = e.target.closest('[data-inapp-theme]'); if (th) { S.theme = th.dataset.inappTheme; render(); return; }
+      if (e.target.closest('[data-toggle-del]')) { S.refundDelivery = !S.refundDelivery; render(); return; }
+    });
+
+    document.getElementById('appRoot').addEventListener('input', (e) => {
+      const c = e.target.closest('[data-calc]');
+      if (c) { S[c.dataset.calc] = Number(e.target.value) || 0; render(); }
+    });
+
+    render();
+  </script>
+</body>
+</html>

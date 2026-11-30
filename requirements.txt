@@ -1,0 +1,11 @@
+# Mashroui Min Beiti V5 — Unified Browser E2E Requirements (Selenium 4+)
+# - Python 3.9+ required
+# - Google Chrome or Chromium required
+# - ChromeDriver is managed automatically by Selenium Manager (built into Selenium 4.6+)
+#   or can be overridden via CHROME_BIN and CHROMEDRIVER_PATH environment variables.
+#
+# Install:
+#   Windows (CMD/PowerShell): python -m pip install -r requirements.txt
+#   Linux / macOS:            python3 -m pip install -r requirements.txt
+selenium==4.27.1
+urllib3==2.2.3

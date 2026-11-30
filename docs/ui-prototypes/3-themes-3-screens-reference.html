@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#EEF1F9" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0D0F14" />
+  <title>مشروعي من بيتي v5 — 3 ثيمات × 3 شاشات (جوال + تابلت + كمبيوتر)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Readex+Pro:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* =========================================================================
+       MOBILE-NATIVE + WCAG AA + ANIMATION-PERFORMANCE BASELINE
+       ========================================================================= */
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      -webkit-tap-highlight-color: transparent;
+      -webkit-text-size-adjust: 100%;
+      overscroll-behavior: none;
+    }
+    body {
+      margin: 0; padding: 0; min-height: 100dvh;
+      font-family: 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #12141A; color: #F4F4F5;
+      line-height: 1.5; overscroll-behavior: none;
+    }
+    h1, h2, h3, .font-display { font-family: 'Readex Pro', 'IBM Plex Sans Arabic', sans-serif; letter-spacing: -0.015em; margin: 0; }
+    button, a, [role="button"], [role="tab"] {
+      font-family: inherit; cursor: pointer;
+      touch-action: manipulation;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    }
+    button:active { transform: scale(0.97); }
+    :focus-visible { outline: 2px solid var(--accent, #5B3DF5); outline-offset: 2px; border-radius: 8px; }
+    .num { font-family: 'JetBrains Mono', 'IBM Plex Sans Arabic', monospace; font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; display: inline-block; }
+    .trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wrap-any { overflow-wrap: anywhere; }
+    .clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .ico { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    .ico-sm { width: 15px; height: 15px; }
+
+    @media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+
+    /* =========================================================================
+       STUDIO CHROME BAR
+       ========================================================================= */
+    .studio-bar {
+      position: sticky; top: 0; z-index: 100;
+      background: #0D0F14; color: #F4F4F5;
+      border-bottom: 1px solid #242834;
+      padding: 10px 14px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .bar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .pill-btn {
+      background: #1A1D26; color: #D4D4D8; border: 1px solid #2D3240;
+      padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      min-height: 36px; display: inline-flex; align-items: center; gap: 6px;
+      transition: background-color 140ms ease-out, color 140ms ease-out, border-color 140ms ease-out, transform 110ms ease-out;
+    }
+    .pill-btn.active { background: #FFFFFF; color: #0D0F14; border-color: #FFFFFF; }
+    .vp-pill.active { background: #3B82F6; color: #FFFFFF; border-color: #3B82F6; }
+    @media (hover: hover) and (pointer: fine) {
+      .pill-btn:not(.active):hover { background: #262B38; color: #FFFFFF; }
+    }
+
+    /* Break-UI Toggle */
+    .break-bar {
+      position: fixed; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%);
+      z-index: 110; background: #181B22; border: 1px solid #353B4A; border-radius: 999px;
+      padding: 4px; display: inline-flex; gap: 4px; box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+    }
+    .bk-btn {
+      border: none; background: transparent; color: #A1A1AA;
+      padding: 6px 12px; border-radius: 999px; font-size: 11px; font-weight: 700; min-height: 32px;
+    }
+    .bk-btn.active { background: #FFFFFF; color: #111215; }
+
+    /* =========================================================================
+       CANVAS & DEVICE FRAMES
+       ========================================================================= */
+    .canvas-wrap {
+      padding: 16px 14px 82px;
+      display: flex; flex-direction: column; align-items: center; gap: 16px;
+      min-height: calc(100dvh - 58px);
+      background: radial-gradient(circle at top, #1D212C 0%, #101218 100%);
+    }
+    .meta-strip {
+      width: 100%; max-width: 1260px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 12px; color: #A1A1AA;
+    }
+    .meta-strip strong { color: #FFFFFF; font-size: 14px; margin-left: 8px; }
+    .section-label {
+      font-size: 12px; font-weight: 700; color: #CBD5E1; margin-bottom: 8px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .section-pill { font-size: 10px; padding: 2px 8px; border-radius: 999px; background: #262B38; color: #93C5FD; }
+
+    .device-frame { width: 100%; position: relative; }
+    .device-frame.vp-mobile {
+      max-width: 396px; border-radius: 40px; border: 8px solid #232732;
+      box-shadow: 0 26px 65px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.08);
+      overflow: hidden; height: 780px; display: flex; flex-direction: column;
+    }
+    .device-frame.vp-tablet {
+      max-width: 830px; border-radius: 26px; border: 6px solid #232732;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.48), 0 0 0 1px rgba(255,255,255,0.08);
+      overflow: hidden; min-height: 680px;
+    }
+    .device-frame.vp-desktop {
+      max-width: 1240px; border-radius: 18px; border: 1px solid #2F3444;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+      overflow: hidden; min-height: 680px;
+    }
+    .all-grid {
+      width: 100%; max-width: 1260px;
+      display: flex; flex-direction: column; align-items: center; gap: 28px;
+    }
+    .all-top-row {
+      width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 22px;
+    }
+
+    @media (max-width: 520px) {
+      .canvas-wrap { padding: 0 0 70px; }
+      .meta-strip { padding: 10px 14px 0; }
+      .device-frame.vp-mobile { max-width: 100%; border: none; border-radius: 0; box-shadow: none; height: auto; min-height: calc(100dvh - 120px); }
+    }
+
+    /* =========================================================================
+       THEME 1: VIOLET PULSE (صورة 1)
+       ========================================================================= */
+    .t-violet {
+      --bg: #EEF1F9; --bg-solid: #EEF1F9; --surface: #FFFFFF; --surface-2: #F4F6FC; --bd: #E2E7F4;
+      --ink: #141726; --ink-2: #3F4660; --ink-3: #646D8A;
+      --accent: #5B3DF5; --accent-soft: #EFEBFD;
+      --hero-bg: linear-gradient(145deg, #5B3DF5 0%, #7B5CFF 100%); --hero-ink: #FFFFFF;
+      --ok: #059669; --ok-bg: #ECFDF5; --warn: #D97706; --warn-bg: #FFFBEB; --err: #DC2626; --err-bg: #FEF2F2;
+      --sb-bg: #FFFFFF; --sb-ink: #141726; --sb-muted: #646D8A;
+      --nav-bg: #FFFFFF; --nav-ink: #646D8A; --nav-active-bg: #EFEBFD; --nav-active-ink: #5B3DF5;
+      --card-shadow: 0 10px 26px -14px rgba(59, 44, 145, 0.16); --inner-top: none;
+    }
+    .dark .t-violet {
+      --bg: #0E1018; --bg-solid: #0E1018; --surface: #171A26; --surface-2: #1F2333; --bd: #2A3044;
+      --ink: #F4F6FC; --ink-2: #CFD5E8; --ink-3: #949EB8;
+      --accent: #8B73FF; --accent-soft: rgba(139, 115, 255, 0.16);
+      --hero-bg: linear-gradient(145deg, #4328D6 0%, #6042F5 100%); --hero-ink: #FFFFFF;
+      --ok: #34D399; --ok-bg: rgba(16, 185, 129, 0.16); --warn: #FBBF24; --warn-bg: rgba(245, 158, 11, 0.16); --err: #F87171; --err-bg: rgba(239, 68, 68, 0.16);
+      --sb-bg: #131621; --sb-ink: #F4F6FC; --sb-muted: #949EB8;
+      --nav-bg: #171A26; --nav-ink: #949EB8; --nav-active-bg: rgba(139, 115, 255, 0.2); --nav-active-ink: #B7A8FF;
+      --card-shadow: none; --inner-top: inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+
+    /* =========================================================================
+       THEME 2: EMERALD VAULT (صورة 2)
+       ========================================================================= */
+    .t-emerald {
+      --bg: #EFF8F5; --bg-solid: #EFF8F5; --surface: #FFFFFF; --surface-2: #E5F4EE; --bd: #D2E8DF;
+      --ink: #07291F; --ink-2: #244F42; --ink-3: #497165;
+      --accent: #065F46; --accent-soft: #DCF5EC;
+      --hero-bg: linear-gradient(155deg, #064E3B 0%, #022C22 100%); --hero-ink: #FFFFFF;
+      --ok: #047857; --ok-bg: #D1FAE5; --warn: #B45309; --warn-bg: #FEF3C7; --err: #B91C1C; --err-bg: #FEE2E2;
+      --sb-bg: #04392B; --sb-ink: #ECFDF5; --sb-muted: #99D5C0;
+      --nav-bg: #04392B; --nav-ink: #99D5C0; --nav-active-bg: rgba(110, 231, 183, 0.22); --nav-active-ink: #FFFFFF;
+      --card-shadow: 0 8px 22px -12px rgba(4, 57, 43, 0.14); --inner-top: none;
+    }
+    .dark .t-emerald {
+      --bg: #08120F; --bg-solid: #08120F; --surface: #0F1F1A; --surface-2: #162B24; --bd: #213D34;
+      --ink: #ECFDF5; --ink-2: #C2E5D8; --ink-3: #84B3A2;
+      --accent: #34D399; --accent-soft: rgba(52, 211, 153, 0.15);
+      --hero-bg: linear-gradient(155deg, #064E3B 0%, #022C22 100%); --hero-ink: #FFFFFF;
+      --ok: #6EE7B7; --ok-bg: rgba(16, 185, 129, 0.16); --warn: #FCD34D; --warn-bg: rgba(245, 158, 11, 0.16); --err: #FCA5A5; --err-bg: rgba(239, 68, 68, 0.16);
+      --sb-bg: #071914; --sb-ink: #ECFDF5; --sb-muted: #84B3A2;
+      --nav-bg: #09261E; --nav-ink: #84B3A2; --nav-active-bg: rgba(52, 211, 153, 0.22); --nav-active-ink: #FFFFFF;
+      --card-shadow: none; --inner-top: inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+
+    /* =========================================================================
+       THEME 3: CLOUD GLASS (صورة 3 Zenvest)
+       ========================================================================= */
+    .t-cloud {
+      --bg: linear-gradient(180deg, #DAE6F2 0%, #EDF2F7 42%, #F4F6F9 100%);
+      --bg-solid: #EDF2F7; --surface: #FFFFFF; --surface-2: #F1F5F9; --bd: #DCE4EE;
+      --ink: #0F1115; --ink-2: #333A48; --ink-3: #5B6475;
+      --accent: #0F1115; --accent-soft: #E8EEF5;
+      --hero-bg: linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(245,249,255,0.88) 58%, rgba(255,232,222,0.72) 100%);
+      --hero-ink: #0F1115;
+      --ok: #047857; --ok-bg: #ECFDF5; --warn: #B45309; --warn-bg: #FFFBEB; --err: #B91C1C; --err-bg: #FEF2F2;
+      --sb-bg: rgba(255,255,255,0.92); --sb-ink: #0F1115; --sb-muted: #5B6475;
+      --nav-bg: #FFFFFF; --nav-ink: #64748B; --nav-active-bg: #F1F5F9; --nav-active-ink: #0F1115;
+      --card-shadow: 0 10px 28px -14px rgba(15, 23, 42, 0.12); --inner-top: inset 0 1px 0 rgba(255,255,255,0.9);
+    }
+    .dark .t-cloud {
+      --bg: linear-gradient(180deg, #111622 0%, #0C0F16 45%, #0A0C12 100%);
+      --bg-solid: #0C0F16; --surface: #151924; --surface-2: #1D2230; --bd: #282F42;
+      --ink: #F8FAFC; --ink-2: #CBD5E1; --ink-3: #94A3B8;
+      --accent: #F8FAFC; --accent-soft: rgba(248, 250, 252, 0.12);
+      --hero-bg: linear-gradient(135deg, #1D2333 0%, #191E2D 65%, #2B2028 100%);
+      --hero-ink: #F8FAFC;
+      --ok: #34D399; --ok-bg: rgba(16, 185, 129, 0.16); --warn: #FBBF24; --warn-bg: rgba(245, 158, 11, 0.16); --err: #F87171; --err-bg: rgba(239, 68, 68, 0.16);
+      --sb-bg: #121620; --sb-ink: #F8FAFC; --sb-muted: #949EB8;
+      --nav-bg: #151924; --nav-ink: #94A3B8; --nav-active-bg: #23293A; --nav-active-ink: #FFFFFF;
+      --card-shadow: none; --inner-top: inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+
+    /* =========================================================================
+       SHARED INNER PRIMITIVES
+       ========================================================================= */
+    .app-root { background: var(--bg); color: var(--ink); width: 100%; height: 100%; display: flex; flex-direction: column; position: relative; }
+    .scroll-pane { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 84px; }
+    .card { background: var(--surface); border: 1px solid var(--bd); border-radius: 20px; box-shadow: var(--card-shadow), var(--inner-top); }
+    .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+    .b-dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; flex-shrink: 0; }
+    .b-ok { background: var(--ok-bg); color: var(--ok); }
+    .b-warn { background: var(--warn-bg); color: var(--warn); }
+    .b-err { background: var(--err-bg); color: var(--err); }
+    .b-acc { background: var(--accent-soft); color: var(--accent); }
+
+    .mob-nav-wrap {
+      position: sticky; bottom: 0; left: 0; right: 0; z-index: 20;
+      padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+      background: linear-gradient(180deg, transparent 0%, var(--bg-solid) 30%);
+    }
+    .mob-nav {
+      background: var(--nav-bg); border: 1px solid var(--bd); border-radius: 26px; padding: 6px;
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+      box-shadow: 0 12px 28px -8px rgba(0,0,0,0.22);
+    }
+    .t-emerald .mob-nav { border-color: rgba(255,255,255,0.1); border-radius: 999px; padding: 6px 8px; }
+    .m-tab {
+      border: none; background: transparent; color: var(--nav-ink);
+      min-height: 46px; border-radius: 20px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      font-size: 10px; font-weight: 700;
+      transition: background-color 140ms ease-out, color 140ms ease-out, transform 100ms ease-out;
+    }
+    .m-tab.active { background: var(--nav-active-bg); color: var(--nav-active-ink); }
+    .t-emerald .m-tab.active { border-radius: 999px; }
+
+    .wide-shell { display: grid; min-height: 680px; height: 100%; }
+    .wide-shell.is-tablet { grid-template-columns: 74px minmax(0, 1fr); }
+    .wide-shell.is-desktop { grid-template-columns: 242px minmax(0, 1fr); }
+    .rail {
+      background: var(--sb-bg); color: var(--sb-ink); border-left: 1px solid var(--bd);
+      padding: 14px 10px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .t-emerald .rail { border-left-color: rgba(255,255,255,0.08); }
+    .rail-btn {
+      border: none; background: transparent; color: var(--sb-muted);
+      min-height: 44px; border-radius: 14px; padding: 8px 12px;
+      display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; width: 100%; text-align: right;
+      transition: background-color 140ms ease-out, color 140ms ease-out, transform 100ms ease-out;
+    }
+    .is-tablet .rail-btn { justify-content: center; padding: 8px; }
+    .rail-btn.active { background: var(--nav-active-bg); color: var(--nav-active-ink); }
+
+    .q-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .q-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .q-tile {
+      background: var(--surface); border: 1px solid var(--bd); border-radius: 18px;
+      padding: 12px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+      min-height: 74px; text-align: center; box-shadow: var(--card-shadow), var(--inner-top);
+      color: var(--ink); font-size: 11px; font-weight: 700;
+    }
+
+    .seg-meter { display: grid; grid-template-columns: 1.2fr 1.4fr 1fr; gap: 6px; height: 13px; }
+    .seg-m1 { border-radius: 999px; background: linear-gradient(90deg, #A3E635, #22C55E); }
+    .seg-m2 { border-radius: 999px; background: linear-gradient(90deg, #10B981, #059669); }
+    .seg-m3 { border-radius: 999px; background: repeating-linear-gradient(-45deg, var(--surface-2), var(--surface-2) 4px, var(--bd) 4px, var(--bd) 8px); }
+
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: right; font-size: 11px; font-weight: 700; color: var(--ink-3); padding: 10px 14px; background: var(--surface-2); border-bottom: 1px solid var(--bd); white-space: nowrap; }
+    td { padding: 11px 14px; border-bottom: 1px solid var(--bd); vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    .col-num { text-align: left; }
+
+    .tx-row { display: flex; align-items: flex-start; gap: 11px; padding: 11px 0; border-bottom: 1px solid var(--bd); }
+    .tx-row:last-child { border-bottom: none; }
+    .tx-ico { width: 40px; height: 40px; border-radius: 13px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  </style>
+</head>
+<body>
+  <div class="studio-bar" role="region" aria-label="أدوات معاينة الثيمات والشاشات">
+    <div class="bar-group" role="tablist" aria-label="اختيار الثيم">
+      <button type="button" role="tab" class="pill-btn active" data-theme="violet" aria-selected="true">1. نبض البنفسجي (صورة 1)</button>
+      <button type="button" role="tab" class="pill-btn" data-theme="emerald" aria-selected="false">2. الزمرد الملكي (صورة 2)</button>
+      <button type="button" role="tab" class="pill-btn" data-theme="cloud" aria-selected="false">3. الصفاء السحابي (صورة 3)</button>
+    </div>
+
+    <div class="bar-group" role="group" aria-label="مقاس الشاشة">
+      <button type="button" class="pill-btn vp-pill active" data-vp="all">الشاشات الثلاث معاً</button>
+      <button type="button" class="pill-btn vp-pill" data-vp="mobile">جوال (390px)</button>
+      <button type="button" class="pill-btn vp-pill" data-vp="tablet">تابلت (820px)</button>
+      <button type="button" class="pill-btn vp-pill" data-vp="desktop">كمبيوتر (1280px)</button>
+      <button type="button" id="darkBtn" class="pill-btn">داكن / فاتح</button>
+    </div>
+  </div>
+
+  <div class="canvas-wrap">
+    <div id="metaStrip" class="meta-strip"></div>
+    <div id="stageArea" style="width:100%; display:flex; flex-direction:column; align-items:center;"></div>
+  </div>
+
+  <div class="break-bar" role="group" aria-label="اختبار بيانات الواجهة">
+    <button type="button" class="bk-btn active" data-ds="demo">بيانات عادية</button>
+    <button type="button" class="bk-btn" data-ds="worst">أسوأ حالة (Break-UI)</button>
+    <button type="button" class="bk-btn" data-ds="empty">حالة فارغة</button>
+  </div>
+
+  <script>
+    const I = {
+      home: '<svg class="ico" viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
+      orders: '<svg class="ico" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
+      chart: '<svg class="ico" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>',
+      store: '<svg class="ico" viewBox="0 0 24 24"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M2 7h20"/></svg>',
+      user: '<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>',
+      wallet: '<svg class="ico" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>',
+      bell: '<svg class="ico" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+      plus: '<svg class="ico" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>',
+      eye: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+      arrowUp: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M7 17 17 7"/><path d="M7 7h10v10"/></svg>',
+      arrowDown: '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M17 7 7 17"/><path d="M17 17H7V7"/></svg>',
+      box: '<svg class="ico" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="3"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>',
+      users: '<svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+      tag: '<svg class="ico" viewBox="0 0 24 24"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg>',
+      file: '<svg class="ico" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>',
+    };
+
+    const DATA = {
+      demo: {
+        owner: 'سارة الفيتوري', project: 'حلويات ليلة — تاجوراء',
+        balance: '9,640.500', sales: '4,820.500', expenses: '1,240.250', profit: '3,580.250', margin: '74%', receivables: '385.000', lowStock: '2 صنف',
+        orders: [
+          { id: 'ORD-1042', customer: 'آمنة الشريف', desc: 'تورتة فستق حلبي 2 كغ + علبة معمول', status: 'مع المندوب', tone: 'acc', amount: '+185.000', rem: '135.000', date: 'اليوم · 14:20', icoBg: '#EFEBFD', icoInk: '#5B3DF5' },
+          { id: 'ORD-1041', customer: 'محمد بن علي', desc: 'بوكس حلويات مناسبات (40 قطعة)', status: 'قيد التجهيز', tone: 'warn', amount: '+140.000', rem: '0.000', date: 'اليوم · 11:05', icoBg: '#FEF3C7', icoInk: '#B45309' },
+          { id: 'ORD-1040', customer: 'نور الهدى', desc: 'كيكة شوكولاتة بلجيكية فاخرة', status: 'تم التسليم', tone: 'ok', amount: '+95.500', rem: '0.000', date: 'أمس · 19:30', icoBg: '#D1FAE5', icoInk: '#047857' },
+          { id: 'ORD-1039', customer: 'فاطمة الزروق', desc: 'مرتجع جزئي — طقم مقروض', status: 'مرتجع', tone: 'err', amount: '-40.000', rem: '0.000', date: 'أمس · 16:10', icoBg: '#FEE2E2', icoInk: '#B91C1C' },
+        ],
+        bars: [
+          { label: 'اليوم', pct: 48, color: 'var(--accent)' },
+          { label: 'الأسبوع', pct: 78, color: 'var(--ok)' },
+          { label: 'الشهر', pct: 64, color: 'var(--accent)' },
+        ],
+      },
+      worst: {
+        owner: 'عبدالرحمن مصطفى إبراهيم الفيتوري', project: 'مؤسسة الحلويات والمخبوزات المنزلية الفاخرة للتموين — فرع طرابلس وتاجوراء',
+        balance: '1,248,950.750', sales: '982,410.500', expenses: '412,880.250', profit: '-18,420.125', margin: '-4.2%', receivables: '94,105.000', lowStock: '1 صنف حرج',
+        orders: [
+          { id: 'ORD-2026-0098412', customer: 'عبدالرحمن مصطفى إبراهيم الشيباني (شركات ومناسبات كبرى)', desc: 'تورتة زفاف 5 طوابق بالفستق الحلبي + 250 علبة ضيافة — procurement@northwind-libya-holdings.example.com', status: 'مع المندوب للتسليم', tone: 'acc', amount: '+14,850.750', rem: '12,350.750', date: '2026-11-26', icoBg: '#EFEBFD', icoInk: '#5B3DF5' },
+          { id: 'ORD-1', customer: 'م', desc: 'طلبية سريعة بدون عنوان توصيل', status: 'قيد التجهيز', tone: 'warn', amount: '+0.500', rem: '0.500', date: '2026-11-26', icoBg: '#FEF3C7', icoInk: '#B45309' },
+          { id: 'ORD-1039', customer: 'فاطمة الزروق', desc: 'مرتجع كامل للمبلغ', status: 'مرتجع', tone: 'err', amount: '-999,999.999', rem: '0.000', date: '2026-11-24', icoBg: '#FEE2E2', icoInk: '#B91C1C' },
+        ],
+        bars: [
+          { label: 'اليوم', pct: 95, color: 'var(--accent)' },
+          { label: 'الأسبوع', pct: 18, color: 'var(--err)' },
+          { label: 'الشهر', pct: 100, color: 'var(--ok)' },
+        ],
+      },
+      empty: {
+        owner: 'سارة الفيتوري', project: 'مشروعي الجديد',
+        balance: '0.000', sales: '0.000', expenses: '0.000', profit: '0.000', margin: '0%', receivables: '0.000', lowStock: '0 أصناف',
+        orders: [],
+        bars: [
+          { label: 'اليوم', pct: 4, color: 'var(--bd)' },
+          { label: 'الأسبوع', pct: 4, color: 'var(--bd)' },
+          { label: 'الشهر', pct: 4, color: 'var(--bd)' },
+        ],
+      },
+    };
+
+    const META = {
+      violet: { title: 'ثيم 1 — نبض البنفسجي (صورة 1)', desc: 'مصمّم بالكامل لـ 3 شاشات: جوال (بطاقة بنفسجية متداخلة + 2×2 + شريط سفلي) · تابلت (شريط أيقونات + شبكة تحليلية) · كمبيوتر (سايدبار كامل + 3 بطاقات علوية + جدول).' },
+      emerald: { title: 'ثيم 2 — الزمرد الملكي (صورة 2)', desc: 'مصمّم بالكامل لـ 3 شاشات: جوال (هيرو زمردي + ورقة نعناعية + 4×2 + شريط سفلي زمردي) · تابلت (سايدبار زمردي نحيف + بطاقات مقطّعة) · كمبيوتر (سايدبار زمردي كامل + ملخص الدفع والسيولة + جدول).' },
+      cloud: { title: 'ثيم 3 — الصفاء السحابي (صورة 3 Zenvest)', desc: 'مصمّم بالكامل لـ 3 شاشات: جوال (بطاقة لؤلؤية + زر إخفاء الرصيد + مخطط بفقاعة سوداء) · تابلت (سايدبار زجاجي نحيف + تحليلات مزدوجة) · كمبيوتر (سايدبار زجاجي + 3 بطاقات Zenvest + جدول حركات).' },
+    };
+
+    const NAV_ITEMS = [
+      ['home', 'الرئيسية', I.home],
+      ['orders', 'الطلبيات', I.orders],
+      ['analytics', 'التحليل', I.chart],
+      ['store', 'المتجر', I.store],
+      ['account', 'الحساب', I.user],
+    ];
+
+    let state = { theme: 'violet', vp: 'all', ds: 'demo', tab: 'home', hideBal: false };
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    const bal = (v) => state.hideBal ? '•••••••' : v;
+
+    function emptyBlock() {
+      return `
+        <div style="padding:26px 16px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:8px;">
+          <div style="width:42px; height:42px; border-radius:14px; background:var(--surface-2); border:1px solid var(--bd); display:flex; align-items:center; justify-content:center; color:var(--ink-3);">${I.orders}</div>
+          <div style="font-size:13px; font-weight:700;">لا توجد طلبيات مسجّلة بعد</div>
+          <div style="font-size:11px; color:var(--ink-3); max-width:260px;">أضف أول طلبية ليحسب النظام الربح والمخزون والفاتورة تلقائياً.</div>
+        </div>
+      `;
+    }
+
+    function ordersTable(d) {
+      if (d.orders.length === 0) return emptyBlock();
+      return `
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>العميل والطلبية</th><th>الحالة</th><th class="col-num">المبلغ</th><th class="col-num">المتبقي</th></tr></thead>
+            <tbody>
+              ${d.orders.map((o) => `
+                <tr>
+                  <td style="max-width:260px;">
+                    <div class="trunc" style="font-weight:700;" title="${esc(o.customer)}">${esc(o.customer)}</div>
+                    <div class="trunc wrap-any" style="font-size:11px; color:var(--ink-3);" title="${esc(o.desc)}"><span class="num">${esc(o.id)}</span> · ${esc(o.desc)}</div>
+                  </td>
+                  <td><span class="badge b-${o.tone}"><span class="b-dot"></span>${esc(o.status)}</span></td>
+                  <td class="col-num"><span class="num" style="font-weight:700;">${esc(bal(o.amount))}</span></td>
+                  <td class="col-num"><span class="num" style="font-weight:700; color:${o.rem !== '0.000' ? 'var(--accent)' : 'var(--ink-3)'};">${esc(bal(o.rem))}</span></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function sidebarHTML(d, mode, badgeText) {
+      const isDesk = mode === 'desktop';
+      return `
+        <aside class="rail" aria-label="القائمة الجانبية">
+          <div style="display:flex; align-items:center; justify-content:${isDesk ? 'flex-start' : 'center'}; gap:10px; padding:4px 6px 12px; border-bottom:1px solid ${state.theme === 'emerald' ? 'rgba(255,255,255,0.1)' : 'var(--bd)'};">
+            <div style="width:36px; height:36px; border-radius:12px; background:${state.theme === 'emerald' ? '#10B981' : 'var(--accent)'}; color:${state.theme === 'emerald' ? '#022C22' : 'var(--surface)'}; display:flex; align-items:center; justify-content:center; font-weight:700; flex-shrink:0;">م</div>
+            ${isDesk ? `<div style="min-width:0;"><div class="trunc" style="font-size:13px; font-weight:700;" title="${esc(d.project)}">${esc(d.project)}</div><div style="font-size:11px; opacity:0.75;">${badgeText}</div></div>` : ''}
+          </div>
+          <nav style="display:flex; flex-direction:column; gap:4px;">
+            ${NAV_ITEMS.map(([id, lbl, ic]) => `
+              <button type="button" class="rail-btn ${state.tab === id ? 'active' : ''}" data-mtab="${id}" title="${lbl}" aria-label="${lbl}">
+                ${ic}${isDesk ? `<span>${lbl}</span>` : ''}
+              </button>
+            `).join('')}
+          </nav>
+        </aside>
+      `;
+    }
+
+    function mobileBottomNav() {
+      return `
+        <div class="mob-nav-wrap">
+          <nav class="mob-nav" aria-label="التنقل السفلي">
+            ${NAV_ITEMS.map(([id, lbl, ic]) => `
+              <button type="button" class="m-tab ${state.tab === id ? 'active' : ''}" data-mtab="${id}">
+                ${ic}<span>${lbl}</span>
+              </button>
+            `).join('')}
+          </nav>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       THEME 1 (VIOLET PULSE): MOBILE + TABLET + DESKTOP
+       ========================================================================= */
+    function violetMobile(d) {
+      return `
+        <div class="scroll-pane">
+          <div style="background:var(--hero-bg); color:var(--hero-ink); padding:18px 16px 54px; border-radius:0 0 28px 28px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="min-width:0;"><div style="font-size:11px; opacity:0.85;">التحليل المالي</div><div class="trunc" style="font-size:14px; font-weight:700;" title="${esc(d.project)}">${esc(d.project)}</div></div>
+              <button type="button" style="width:38px; height:38px; border-radius:12px; border:none; background:rgba(255,255,255,0.18); color:#FFF; display:flex; align-items:center; justify-content:center;" aria-label="التنبيهات">${I.bell}</button>
+            </div>
+            <div style="text-align:center; margin-top:12px;">
+              <div style="font-size:11px; opacity:0.85;">الرصيد المتاح</div>
+              <div class="num" style="font-size:28px; font-weight:700;">${esc(d.balance)} <span style="font-size:13px;">د.ل</span></div>
+            </div>
+          </div>
+          <div style="padding:0 14px; margin-top:-36px; display:flex; flex-direction:column; gap:14px;">
+            <div class="card" style="padding:14px 16px; display:grid; grid-template-columns:1fr 1fr; gap:10px; text-align:center;">
+              <div style="border-left:1px solid var(--bd); padding-left:8px;"><div style="font-size:11px; color:var(--ink-3);">المصاريف</div><div class="num" style="font-size:15px; font-weight:700; color:var(--err);">${esc(d.expenses)}</div></div>
+              <div><div style="font-size:11px; color:var(--ink-3);">المبيعات</div><div class="num" style="font-size:15px; font-weight:700; color:var(--accent);">${esc(d.sales)}</div></div>
+            </div>
+            <div class="q-grid-2">
+              <button type="button" class="q-tile"><span style="color:var(--accent);">${I.orders}</span><span>الطلبيات (${d.orders.length})</span></button>
+              <button type="button" class="q-tile"><span style="color:var(--ok);">${I.wallet}</span><span>تحصيل دفعة</span></button>
+              <button type="button" class="q-tile"><span style="color:var(--warn);">${I.box}</span><span>المخزون (${esc(d.lowStock)})</span></button>
+              <button type="button" class="q-tile"><span style="color:var(--accent);">${I.chart}</span><span>التحليل المالي</span></button>
+            </div>
+            <div class="card" style="padding:14px 16px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><strong style="font-size:13px;">أحدث الطلبيات</strong><span style="font-size:11px; color:var(--accent); font-weight:700;">عرض الكل</span></div>
+              ${d.orders.length === 0 ? emptyBlock() : d.orders.map((o) => `
+                <div class="tx-row">
+                  <div class="tx-ico" style="background:${o.icoBg}; color:${o.icoInk};">${I.orders}</div>
+                  <div style="min-width:0; flex:1;"><div class="trunc" style="font-size:13px; font-weight:700;">${esc(o.customer)}</div><div class="clamp-2 wrap-any" style="font-size:11px; color:var(--ink-3);">${esc(o.desc)}</div></div>
+                  <div style="text-align:left; flex-shrink:0;"><div class="num" style="font-size:13px; font-weight:700;">${esc(o.amount)}</div><div style="font-size:10px; color:var(--ink-3);">${esc(o.status)}</div></div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+        ${mobileBottomNav()}
+      `;
+    }
+
+    function violetWide(d, mode) {
+      const isDesk = mode === 'desktop';
+      return `
+        <div class="wide-shell ${isDesk ? 'is-desktop' : 'is-tablet'}">
+          ${sidebarHTML(d, mode, 'ثيم نبض البنفسجي')}
+          <div style="padding:18px; overflow-y:auto; display:flex; flex-direction:column; gap:14px; min-width:0;">
+            <!-- Top Violet Signature Row -->
+            <div style="display:grid; grid-template-columns:${isDesk ? '1.25fr 1fr 1fr' : '1.2fr 1fr'}; gap:14px;">
+              <div class="card" style="background:var(--hero-bg); color:#FFF; padding:18px; border:none; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;"><span style="font-size:12px; opacity:0.85;">بطاقة الرصيد المالي</span><span style="font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(255,255,255,0.2);">LYD</span></div>
+                <div class="num" style="font-size:26px; font-weight:700;">${esc(d.balance)} د.ل</div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.2); font-size:12px;">
+                  <div><div style="opacity:0.8; font-size:11px;">المبيعات</div><strong class="num">${esc(d.sales)}</strong></div>
+                  <div><div style="opacity:0.8; font-size:11px;">المصاريف</div><strong class="num">${esc(d.expenses)}</strong></div>
+                </div>
+              </div>
+              <div class="q-grid-2">
+                <button type="button" class="q-tile"><span style="color:var(--accent);">${I.orders}</span><span>طلبية جديدة</span></button>
+                <button type="button" class="q-tile"><span style="color:var(--ok);">${I.wallet}</span><span>تحصيل دفعة</span></button>
+                <button type="button" class="q-tile"><span style="color:var(--warn);">${I.box}</span><span>المخزون</span></button>
+                <button type="button" class="q-tile"><span style="color:var(--accent);">${I.chart}</span><span>التقارير</span></button>
+              </div>
+              ${isDesk ? `
+                <div class="card" style="padding:16px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+                  <svg width="86" height="86" viewBox="0 0 36 36"><circle cx="18" cy="18" r="14" fill="none" stroke="var(--surface-2)" stroke-width="4"/><circle cx="18" cy="18" r="14" fill="none" stroke="var(--accent)" stroke-width="4" stroke-dasharray="62 100" stroke-linecap="round" transform="rotate(-90 18 18)"/><circle cx="18" cy="18" r="14" fill="none" stroke="var(--ok)" stroke-width="4" stroke-dasharray="22 100" stroke-dashoffset="-64" stroke-linecap="round" transform="rotate(-90 18 18)"/></svg>
+                  <div style="min-width:0; flex:1;"><div style="font-size:11px; color:var(--ink-3);">صافي الربح</div><div class="num" style="font-size:18px; font-weight:700;">${esc(d.profit)}</div><span class="badge b-ok" style="margin-top:6px;">هامش ${esc(d.margin)}</span></div>
+                </div>
+              ` : ''}
+            </div>
+
+            <!-- Bottom Row: Orders Table + Progress Bars -->
+            <div style="display:grid; grid-template-columns:${isDesk ? '1.65fr 1fr' : '1fr'}; gap:14px; align-items:start;">
+              <section class="card" style="overflow:hidden;">
+                <div style="padding:14px 16px; border-bottom:1px solid var(--bd); display:flex; justify-content:space-between; align-items:center;"><strong style="font-size:14px;">سجل الطلبيات</strong><span class="badge b-acc">${d.orders.length} طلبية</span></div>
+                ${ordersTable(d)}
+              </section>
+              <aside class="card" style="padding:16px; display:flex; flex-direction:column; gap:10px;">
+                <strong style="font-size:14px;">تحليل الأداء الدوري</strong>
+                ${d.bars.map((b) => `
+                  <div style="display:flex; align-items:center; gap:10px; font-size:12px;">
+                    <span style="width:50px; color:var(--ink-3); font-weight:600;">${b.label}</span>
+                    <div style="flex:1; height:8px; border-radius:999px; background:var(--surface-2); overflow:hidden;"><div style="width:${b.pct}%; height:100%; border-radius:999px; background:${b.color};"></div></div>
+                    <span class="num" style="font-size:11px; font-weight:700; width:34px; text-align:left;">${b.pct}%</span>
+                  </div>
+                `).join('')}
+              </aside>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       THEME 2 (EMERALD VAULT): MOBILE + TABLET + DESKTOP
+       ========================================================================= */
+    function emeraldMobile(d) {
+      return `
+        <div class="scroll-pane">
+          <div style="background:var(--hero-bg); color:var(--hero-ink); padding:18px 16px 34px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="display:flex; align-items:center; gap:9px; min-width:0;">
+                <div style="width:34px; height:34px; border-radius:11px; background:#10B981; color:#022C22; display:flex; align-items:center; justify-content:center; font-weight:700; flex-shrink:0;">م</div>
+                <div style="min-width:0;"><div style="font-size:11px; opacity:0.8;">مرحباً بك،</div><div class="trunc" style="font-size:13px; font-weight:700;">${esc(d.owner)}</div></div>
+              </div>
+              <button type="button" style="width:38px; height:38px; border-radius:999px; border:1px solid rgba(255,255,255,0.18); background:rgba(255,255,255,0.08); color:#FFF; display:flex; align-items:center; justify-content:center;" aria-label="التنبيهات">${I.bell}</button>
+            </div>
+            <div style="margin-top:14px;">
+              <div style="font-size:11px; opacity:0.8;">الرصيد المتاح (د.ل)</div>
+              <div class="num" style="font-size:28px; font-weight:700;">${esc(d.balance)}</div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px;">
+              <button type="button" style="min-height:42px; border-radius:14px; border:none; background:#A7F3D0; color:#022C22; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:6px;">${I.arrowUp}<span>طلبية جديدة</span></button>
+              <button type="button" style="min-height:42px; border-radius:14px; border:1px solid rgba(255,255,255,0.22); background:rgba(255,255,255,0.08); color:#FFF; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:6px;">${I.arrowDown}<span>تحصيل دفعة</span></button>
+            </div>
+          </div>
+          <div style="background:var(--bg); border-radius:26px 26px 0 0; margin-top:-18px; padding:16px 14px; display:flex; flex-direction:column; gap:14px;">
+            <div>
+              <div style="font-size:13px; font-weight:700; margin-bottom:8px;">الأقسام السريعة</div>
+              <div class="q-grid-4">
+                ${[['الطلبيات', I.orders], ['الفواتير', I.file], ['المخزون', I.box], ['العملاء', I.users], ['المتجر', I.store], ['التسعير', I.tag], ['المالية', I.wallet], ['التحليل', I.chart]].map(([l, ic]) => `
+                  <button type="button" style="background:var(--surface); border:1px solid var(--bd); border-radius:16px; padding:9px 4px; min-height:64px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; color:var(--ink); font-size:10px; font-weight:700;"><span style="color:var(--accent);">${ic}</span><span>${l}</span></button>
+                `).join('')}
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;"><strong style="font-size:13px;">تقدّم الطلبيات والتحصيل</strong><span class="badge b-ok">${d.orders.length} طلبية</span></div>
+              ${d.orders.length === 0 ? `<div class="card">${emptyBlock()}</div>` : d.orders.slice(0, 3).map((o) => `
+                <div class="card" style="padding:13px 14px; display:flex; flex-direction:column; gap:8px;">
+                  <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                    <div style="min-width:0; flex:1;"><div class="trunc" style="font-size:13px; font-weight:700;">${esc(o.customer)}</div><div class="trunc wrap-any" style="font-size:11px; color:var(--ink-3);">${esc(o.desc)}</div></div>
+                    <span class="badge b-${o.tone}">${esc(o.status)}</span>
+                  </div>
+                  <div class="seg-meter"><div class="seg-m1"></div><div class="seg-m2"></div><div class="seg-m3"></div></div>
+                  <div style="display:flex; justify-content:space-between; font-size:11px;">
+                    <span style="color:var(--ink-3);">الإجمالي <strong class="num" style="color:var(--ink);">${esc(o.amount)}</strong></span>
+                    <span style="padding:2px 8px; border-radius:999px; background:#04392B; color:#FFF; font-weight:700;">متبقي <span class="num">${esc(o.rem)}</span></span>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+        ${mobileBottomNav()}
+      `;
+    }
+
+    function emeraldWide(d, mode) {
+      const isDesk = mode === 'desktop';
+      return `
+        <div class="wide-shell ${isDesk ? 'is-desktop' : 'is-tablet'}">
+          ${sidebarHTML(d, mode, 'ثيم الزمرد الملكي')}
+          <div style="padding:18px; overflow-y:auto; display:flex; flex-direction:column; gap:14px; min-width:0;">
+            <!-- Deep Emerald Banner + Payment Breakdown Card (Image 2 Screen 1 & 3) -->
+            <div style="display:grid; grid-template-columns:${isDesk ? '1.35fr 1fr' : '1fr'}; gap:14px;">
+              <div class="card" style="background:var(--hero-bg); color:#FFF; border:none; padding:20px; display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+                  <div><div style="font-size:12px; opacity:0.8;">الرصيد المتاح — ${esc(d.project)}</div><div class="num" style="font-size:30px; font-weight:700; margin-top:4px;">${esc(d.balance)} <span style="font-size:14px;">د.ل</span></div></div>
+                  <span style="padding:4px 10px; border-radius:999px; background:rgba(255,255,255,0.14); font-size:11px; font-weight:700;">هامش ${esc(d.margin)}</span>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                  <button type="button" style="min-height:40px; padding:0 18px; border-radius:12px; border:none; background:#A7F3D0; color:#022C22; font-size:12px; font-weight:700; display:inline-flex; align-items:center; gap:6px;">${I.arrowUp}<span>طلبية جديدة</span></button>
+                  <button type="button" style="min-height:40px; padding:0 18px; border-radius:12px; border:1px solid rgba(255,255,255,0.25); background:rgba(255,255,255,0.08); color:#FFF; font-size:12px; font-weight:700; display:inline-flex; align-items:center; gap:6px;">${I.arrowDown}<span>تحصيل دفعة</span></button>
+                </div>
+              </div>
+
+              <div class="card" style="padding:16px; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+                <div style="font-size:13px; font-weight:700;">ملخص التحصيل والسيولة</div>
+                <div style="display:flex; flex-direction:column; gap:7px; font-size:12px;">
+                  <div style="display:flex; justify-content:space-between;"><span style="color:var(--ink-3);">مبيعات الشهر</span><strong class="num">${esc(d.sales)} د.ل</strong></div>
+                  <div style="display:flex; justify-content:space-between;"><span style="color:var(--ink-3);">المصاريف</span><strong class="num" style="color:var(--err);">${esc(d.expenses)} د.ل</strong></div>
+                  <div style="display:flex; justify-content:space-between; padding-top:6px; border-top:1px solid var(--bd);"><span style="font-weight:700;">صافي الربح</span><strong class="num" style="color:var(--ok);">${esc(d.profit)} د.ل</strong></div>
+                </div>
+                <div class="seg-meter"><div class="seg-m1"></div><div class="seg-m2"></div><div class="seg-m3"></div></div>
+              </div>
+            </div>
+
+            <!-- Category Strip -->
+            <div style="display:grid; grid-template-columns:repeat(${isDesk ? 8 : 4}, minmax(0, 1fr)); gap:8px;">
+              ${[['الطلبيات', I.orders], ['الفواتير', I.file], ['المخزون', I.box], ['العملاء', I.users], ['المتجر', I.store], ['التسعير', I.tag], ['المالية', I.wallet], ['التحليل', I.chart]].map(([l, ic]) => `
+                <button type="button" style="background:var(--surface); border:1px solid var(--bd); border-radius:14px; padding:10px 6px; display:flex; flex-direction:column; align-items:center; gap:5px; color:var(--ink); font-size:11px; font-weight:700;"><span style="color:var(--accent);">${ic}</span><span>${l}</span></button>
+              `).join('')}
+            </div>
+
+            <!-- Orders Section (Segmented Cards on Tablet, Clean Table on Desktop) -->
+            ${isDesk ? `
+              <section class="card" style="overflow:hidden;">
+                <div style="padding:14px 16px; border-bottom:1px solid var(--bd); display:flex; justify-content:space-between; align-items:center;"><strong style="font-size:14px;">الطلبيات والتحصيل</strong><span class="badge b-ok">${d.orders.length} طلبية</span></div>
+                ${ordersTable(d)}
+              </section>
+            ` : `
+              <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px;">
+                ${d.orders.length === 0 ? `<div class="card" style="grid-column:1/-1;">${emptyBlock()}</div>` : d.orders.map((o) => `
+                  <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:8px;">
+                    <div style="display:flex; justify-content:space-between; gap:8px;"><strong class="trunc" style="font-size:13px;">${esc(o.customer)}</strong><span class="badge b-${o.tone}">${esc(o.status)}</span></div>
+                    <div class="clamp-2 wrap-any" style="font-size:11px; color:var(--ink-3);">${esc(o.desc)}</div>
+                    <div class="seg-meter"><div class="seg-m1"></div><div class="seg-m2"></div><div class="seg-m3"></div></div>
+                    <div style="display:flex; justify-content:space-between; font-size:11px;"><span class="num" style="font-weight:700;">${esc(o.amount)}</span><span style="padding:2px 8px; border-radius:999px; background:#04392B; color:#FFF; font-weight:700;">متبقي <span class="num">${esc(o.rem)}</span></span></div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    /* =========================================================================
+       THEME 3 (CLOUD GLASS / ZENVEST): MOBILE + TABLET + DESKTOP
+       ========================================================================= */
+    function cloudMobile(d) {
+      return `
+        <div class="scroll-pane">
+          <div style="padding:16px 14px 0; display:flex; flex-direction:column; gap:14px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="min-width:0;"><div style="font-size:11px; color:var(--ink-3);">الملخص المالي</div><div class="trunc font-display" style="font-size:18px; font-weight:700;">${esc(d.project)}</div></div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <button type="button" style="width:38px; height:38px; border-radius:999px; border:1px solid var(--bd); background:var(--surface); color:var(--ink); display:flex; align-items:center; justify-content:center;" aria-label="التنبيهات">${I.bell}</button>
+                <div style="width:38px; height:38px; border-radius:999px; background:var(--accent); color:var(--surface); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700;">س</div>
+              </div>
+            </div>
+            <div class="card" style="background:var(--hero-bg); color:var(--hero-ink); padding:18px 16px; border-radius:24px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--surface); border:1px solid var(--bd);">LYD · دينار ليبي</span>
+                <button type="button" data-eye="1" style="border:none; background:transparent; color:var(--ink-2); display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:600; min-height:32px;">${I.eye}<span>${state.hideBal ? 'إظهار' : 'إخفاء'}</span></button>
+              </div>
+              <div style="margin-top:12px;"><div style="font-size:11px; color:var(--ink-3);">الرصيد المتاح</div><div class="num" style="font-size:28px; font-weight:700;">${esc(bal(d.balance))} <span style="font-size:13px; color:var(--ink-3);">د.ل</span></div></div>
+              <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--ink-3); margin-top:12px; padding-top:10px; border-top:1px solid var(--bd);">
+                <span>المبيعات <strong class="num" style="color:var(--ink);">${esc(bal(d.sales))}</strong></span>
+                <span>الربح <strong class="num" style="color:var(--ok);">${esc(bal(d.profit))}</strong></span>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <button type="button" style="flex:1; min-height:42px; border-radius:999px; border:1px solid var(--bd); background:var(--surface); color:var(--ink); font-size:12px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:5px;">${I.arrowUp}<span>طلبية</span></button>
+              <button type="button" style="flex:1; min-height:42px; border-radius:999px; border:1px solid var(--bd); background:var(--surface); color:var(--ink); font-size:12px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:5px;">${I.arrowDown}<span>تحصيل</span></button>
+              <button type="button" style="width:44px; height:44px; border-radius:999px; border:none; background:var(--accent); color:var(--surface); display:flex; align-items:center; justify-content:center; flex-shrink:0;" aria-label="إضافة">${I.plus}</button>
+            </div>
+            <div class="card" style="padding:14px 16px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <div><div style="font-size:11px; color:var(--ink-3);">دخل الأسبوع</div><div class="num" style="font-size:16px; font-weight:700;">${esc(bal(d.sales))} د.ل</div></div>
+                <span style="padding:3px 9px; border-radius:999px; background:var(--accent); color:var(--surface); font-size:10px; font-weight:700;" class="num">الذروة 1,420</span>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(7,1fr); align-items:end; gap:6px; height:50px;">
+                ${[35,50,42,65,100,58,46].map((h,i) => `<div style="height:${h}%; border-radius:6px; background:${i===4?'var(--accent)':'var(--surface-2)'}; border:1px solid var(--bd);"></div>`).join('')}
+              </div>
+            </div>
+            <div class="card" style="padding:14px 16px; border-radius:24px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;"><strong style="font-size:14px;">أحدث الحركات</strong><span style="font-size:11px; color:var(--ink-3);">${d.orders.length} سجل</span></div>
+              ${d.orders.length === 0 ? emptyBlock() : d.orders.map((o) => `
+                <div class="tx-row">
+                  <div class="tx-ico" style="background:var(--surface-2); color:var(--ink); border:1px solid var(--bd);">${I.orders}</div>
+                  <div style="min-width:0; flex:1;"><div class="trunc" style="font-size:13px; font-weight:700;">${esc(o.customer)}</div><div class="trunc wrap-any" style="font-size:11px; color:var(--ink-3);">${esc(o.date)} · ${esc(o.desc)}</div></div>
+                  <div style="text-align:left; flex-shrink:0;"><div class="num" style="font-size:13px; font-weight:700; color:${o.tone==='err'?'var(--err)':'var(--ok)'};">${esc(bal(o.amount))}</div><div style="font-size:10px; color:var(--ink-3);">${esc(o.status)}</div></div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+        ${mobileBottomNav()}
+      `;
+    }
+
+    function cloudWide(d, mode) {
+      const isDesk = mode === 'desktop';
+      return `
+        <div class="wide-shell ${isDesk ? 'is-desktop' : 'is-tablet'}">
+          ${sidebarHTML(d, mode, 'ثيم الصفاء السحابي')}
+          <div style="padding:18px; overflow-y:auto; display:flex; flex-direction:column; gap:14px; min-width:0;">
+            <!-- Zenvest Frosted Top Cards (2 cols on tablet, 3 cols on desktop) -->
+            <div style="display:grid; grid-template-columns:${isDesk ? '1.25fr 1fr 1fr' : '1.15fr 1fr'}; gap:14px;">
+              <div class="card" style="background:var(--hero-bg); color:var(--hero-ink); padding:18px; border-radius:22px; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span style="font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--surface); border:1px solid var(--bd);">LYD · دينار ليبي</span>
+                  <button type="button" data-eye="1" style="border:none; background:transparent; color:var(--ink-2); display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:600;">${I.eye}<span>${state.hideBal ? 'إظهار' : 'إخفاء'}</span></button>
+                </div>
+                <div><div style="font-size:11px; color:var(--ink-3);">الرصيد المتاح</div><div class="num" style="font-size:26px; font-weight:700;">${esc(bal(d.balance))} د.ل</div></div>
+                <div style="display:flex; gap:8px;">
+                  <button type="button" style="flex:1; min-height:36px; border-radius:999px; border:none; background:var(--accent); color:var(--surface); font-size:12px; font-weight:700;">+ طلبية جديدة</button>
+                  <button type="button" style="flex:1; min-height:36px; border-radius:999px; border:1px solid var(--bd); background:var(--surface); color:var(--ink); font-size:12px; font-weight:700;">تحصيل دفعة</button>
+                </div>
+              </div>
+
+              <div class="card" style="padding:16px; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <div><div style="font-size:11px; color:var(--ink-3);">الدخل الأسبوعي</div><div class="num" style="font-size:20px; font-weight:700;">${esc(bal(d.sales))}</div></div>
+                  <span style="padding:3px 9px; border-radius:999px; background:var(--accent); color:var(--surface); font-size:10px; font-weight:700;" class="num">+14.2%</span>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(7,1fr); align-items:end; gap:6px; height:64px;">
+                  ${[35,50,42,65,100,58,46].map((h,i) => `<div style="height:${h}%; border-radius:6px; background:${i===4?'var(--accent)':'var(--surface-2)'}; border:1px solid var(--bd);"></div>`).join('')}
+                </div>
+              </div>
+
+              ${isDesk ? `
+                <div class="card" style="padding:16px; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <div><div style="font-size:11px; color:var(--ink-3);">المصاريف والربح</div><div class="num" style="font-size:20px; font-weight:700; color:var(--ok);">${esc(bal(d.profit))}</div></div>
+                    <span class="badge b-warn">ذمم ${esc(bal(d.receivables))}</span>
+                  </div>
+                  <svg viewBox="0 0 220 56" style="width:100%; height:56px;">
+                    <path d="M0,44 C30,10 60,52 95,22 C130,-4 165,48 220,16" fill="none" stroke="var(--accent)" stroke-width="2.2"/>
+                    <path d="M0,30 C40,54 75,8 120,38 C155,54 185,14 220,32" fill="none" stroke="var(--ink-3)" stroke-width="1.3" stroke-dasharray="3 3"/>
+                  </svg>
+                </div>
+              ` : ''}
+            </div>
+
+            <section class="card" style="overflow:hidden; border-radius:22px;">
+              <div style="padding:14px 16px; border-bottom:1px solid var(--bd); display:flex; justify-content:space-between; align-items:center;"><strong style="font-size:14px;">أحدث الحركات والطلبيات</strong><span style="font-size:11px; color:var(--ink-3);">${d.orders.length} سجل</span></div>
+              ${ordersTable(d)}
+            </section>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderViewport(theme, vp, d) {
+      let inner = '';
+      if (vp === 'mobile') {
+        inner = theme === 'violet' ? violetMobile(d) : theme === 'emerald' ? emeraldMobile(d) : cloudMobile(d);
+      } else {
+        inner = theme === 'violet' ? violetWide(d, vp) : theme === 'emerald' ? emeraldWide(d, vp) : cloudWide(d, vp);
+      }
+      return `<div class="device-frame vp-${vp}"><div class="app-root t-${theme}">${inner}</div></div>`;
+    }
+
+    function render() {
+      const m = META[state.theme];
+      const d = DATA[state.ds];
+      document.getElementById('metaStrip').innerHTML = `<div><strong>${m.title}</strong><span>${m.desc}</span></div>`;
+      const area = document.getElementById('stageArea');
+      if (state.vp === 'all') {
+        area.innerHTML = `
+          <div class="all-grid">
+            <div class="all-top-row">
+              <div>
+                <div class="section-label"><span>1. شاشة الجوال (الأصل)</span><span class="section-pill">390px · شريط سفلي</span></div>
+                ${renderViewport(state.theme, 'mobile', d)}
+              </div>
+              <div style="flex:1; min-width:320px; max-width:830px;">
+                <div class="section-label"><span>2. شاشة التابلت</span><span class="section-pill">820px · شريط أيقونات جانبي</span></div>
+                ${renderViewport(state.theme, 'tablet', d)}
+              </div>
+            </div>
+            <div style="width:100%; display:flex; flex-direction:column; align-items:center;">
+              <div class="section-label" style="width:100%; max-width:1240px;"><span>3. شاشة الكمبيوتر</span><span class="section-pill">1280px · سايدبار كامل + جداول + تحليلات</span></div>
+              ${renderViewport(state.theme, 'desktop', d)}
+            </div>
+          </div>
+        `;
+      } else {
+        area.innerHTML = renderViewport(state.theme, state.vp, d);
+      }
+    }
+
+    document.querySelectorAll('[data-theme]').forEach((b) => b.addEventListener('click', () => {
+      state.theme = b.dataset.theme;
+      document.querySelectorAll('[data-theme]').forEach((x) => { const a = x.dataset.theme === state.theme; x.classList.toggle('active', a); x.setAttribute('aria-selected', String(a)); });
+      render();
+    }));
+    document.querySelectorAll('[data-vp]').forEach((b) => b.addEventListener('click', () => {
+      state.vp = b.dataset.vp;
+      document.querySelectorAll('[data-vp]').forEach((x) => x.classList.toggle('active', x.dataset.vp === state.vp));
+      render();
+    }));
+    document.querySelectorAll('[data-ds]').forEach((b) => b.addEventListener('click', () => {
+      state.ds = b.dataset.ds;
+      document.querySelectorAll('[data-ds]').forEach((x) => x.classList.toggle('active', x.dataset.ds === state.ds));
+      render();
+    }));
+    document.getElementById('darkBtn').addEventListener('click', () => document.documentElement.classList.toggle('dark'));
+    document.getElementById('stageArea').addEventListener('click', (e) => {
+      const mt = e.target.closest('[data-mtab]');
+      if (mt) { state.tab = mt.dataset.mtab; render(); return; }
+      if (e.target.closest('[data-eye]')) { state.hideBal = !state.hideBal; render(); }
+    });
+
+    render();
+  </script>
+</body>
+</html>

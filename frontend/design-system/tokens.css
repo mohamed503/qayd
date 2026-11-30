@@ -1,0 +1,773 @@
+/* ==========================================================================
+   QAYD (قيد) / Mashroui Min Beiti V5 — Design System Foundations (DS-06)
+   Canonical Tokens Only (--ds-*) — Zero Visual Drift vs STEP 115D Baseline
+   Injected offline via `node frontend/build-standalone.js` into
+   `<style id="qayd-design-tokens">` for byte-for-byte standalone parity.
+   ========================================================================== */
+
+:root {
+  /* --- Layer 1A: Color Primitives --- */
+  --ds-p-white: #FFFFFF;
+  --ds-p-black: #000000;
+  --ds-p-cream: #F6F3EA;
+  --ds-p-gold-500: #C9A24A;
+  --ds-p-gold-400: #D9B86A;
+
+  --ds-p-emerald-50: #EFF8F5;
+  --ds-p-emerald-100: #E4F3ED;
+  --ds-p-emerald-150: #DCF5EC;
+  --ds-p-emerald-200: #D0E7DE;
+  --ds-p-emerald-400: #34D399;
+  --ds-p-emerald-500: #10B981;
+  --ds-p-emerald-700: #065F46;
+  --ds-p-emerald-800: #044E3A;
+  --ds-p-emerald-900: #04392B;
+  --ds-p-emerald-950: #022C22;
+
+  --ds-p-violet-50: #EEF1F9;
+  --ds-p-violet-100: #F4F6FC;
+  --ds-p-violet-150: #EFEBFD;
+  --ds-p-violet-200: #E2E7F4;
+  --ds-p-violet-300: #A594FF;
+  --ds-p-violet-500: #7357FA;
+  --ds-p-violet-600: #5B3DF5;
+  --ds-p-violet-700: #4628D8;
+
+  --ds-p-cloud-50: #F4F6F9;
+  --ds-p-cloud-100: #F1F5F9;
+  --ds-p-cloud-150: #EDF2F7;
+  --ds-p-cloud-200: #DCE4EE;
+  --ds-p-cloud-900: #0F1115;
+  --ds-p-cloud-950: #0C0F16;
+
+  --ds-p-ok-700: #047857;
+  --ds-p-ok-400: #34D399;
+  --ds-p-warn-700: #B45309;
+  --ds-p-warn-400: #FBBF24;
+  --ds-p-danger-700: #B91C1C;
+  --ds-p-danger-400: #F87171;
+  --ds-p-info-700: #1D4ED8;
+  --ds-p-info-400: #60A5FA;
+
+  /* --- Layer 1B: Typography, Spacing, Radius, Motion, Breakpoints --- */
+  --ds-font-sans: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  --ds-font-display: 'Readex Pro', 'IBM Plex Sans Arabic', sans-serif;
+  --ds-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --ds-text-xs: 0.75rem;
+  --ds-text-sm: 0.875rem;
+  --ds-text-base: 1rem;
+  --ds-text-lg: 1.125rem;
+  --ds-text-xl: 1.25rem;
+  --ds-text-2xl: 1.5rem;
+  --ds-text-3xl: 1.875rem;
+
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-8: 32px;
+  --ds-space-10: 40px;
+  --ds-space-12: 48px;
+
+  --ds-radius-xs: 6px;
+  --ds-radius-sm: 10px;
+  --ds-radius-md: 14px;
+  --ds-radius-lg: 18px;
+  --ds-radius-xl: 24px;
+  --ds-radius-2xl: 28px;
+  --ds-radius-pill: 9999px;
+
+  --ds-duration-fast: 140ms;
+  --ds-duration-base: 220ms;
+  --ds-duration-slow: 320ms;
+  --ds-ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --ds-bp-sm: 640px;
+  --ds-bp-md: 768px;
+  --ds-bp-lg: 1024px;
+
+  --ds-overlay: rgba(15, 23, 42, 0.55);
+  --ds-shadow-elevated: 0 18px 40px -16px rgba(15, 23, 42, 0.24);
+  --ds-focus-ring: 0 0 0 3px color-mix(in srgb, var(--ds-accent) 28%, transparent);
+}
+
+/* --- Theme 1 (Default): Royal Emerald (t-emerald) Light --- */
+:root, html.t-emerald {
+  --ds-bg: #EFF8F5;
+  --ds-bg-solid: #EFF8F5;
+  --ds-surface: #FFFFFF;
+  --ds-surface-subtle: #E4F3ED;
+  --ds-surface-elevated: #FFFFFF;
+  --ds-text-primary: #07291F;
+  --ds-text-secondary: #244F42;
+  --ds-text-muted: #497165;
+  --ds-border: #D0E7DE;
+  --ds-divider: rgba(7, 41, 31, 0.08);
+  --ds-accent: #065F46;
+  --ds-accent-fg: #FFFFFF;
+  --ds-accent-strong: #044E3A;
+  --ds-accent-subtle: #DCF5EC;
+  --ds-hero-bg: linear-gradient(155deg, #064E3B 0%, #022C22 100%);
+  --ds-hero-fg: #FFFFFF;
+  --ds-sb-bg: #04392B;
+  --ds-sb-fg: #ECFDF5;
+  --ds-sb-muted: #99D5C0;
+  --ds-nav-bg: #04392B;
+  --ds-nav-fg: #99D5C0;
+  --ds-nav-active-bg: rgba(110, 231, 183, 0.22);
+  --ds-nav-active-fg: #FFFFFF;
+  --ds-ok: #047857;
+  --ds-ok-bg: #D1FAE5;
+  --ds-warn: #B45309;
+  --ds-warn-bg: #FEF3C7;
+  --ds-danger: #B91C1C;
+  --ds-danger-bg: #FEE2E2;
+  --ds-info: #1D4ED8;
+  --ds-info-bg: #DBEAFE;
+  --ds-shadow-card: 0 8px 22px -12px rgba(4, 57, 43, 0.14);
+  --ds-inner-top: none;
+  /* QAYD Adaptive Brand & Mobile Header (STEP 113) */
+  --ds-logo-sb-primary: #F6F3EA;
+  --ds-logo-sb-accent: #C9A24A;
+  --ds-logo-primary: #0B3D2E;
+  --ds-logo-accent: #C9A24A;
+  --ds-mob-hdr-bg: #06261C;
+  --ds-mob-hdr-fg: #F6F3EA;
+  --ds-mob-hdr-border: rgba(201, 162, 74, 0.22);
+  --ds-mob-hdr-btn-bg: rgba(255, 255, 255, 0.09);
+  --ds-mob-hdr-btn-border: rgba(201, 162, 74, 0.24);
+}
+
+/* --- Theme 1: Royal Emerald (t-emerald) Dark --- */
+html.dark.t-emerald {
+  --ds-bg: #08120F;
+  --ds-bg-solid: #08120F;
+  --ds-surface: #0F1F1A;
+  --ds-surface-subtle: #162B24;
+  --ds-surface-elevated: #142822;
+  --ds-text-primary: #ECFDF5;
+  --ds-text-secondary: #C2E5D8;
+  --ds-text-muted: #84B3A2;
+  --ds-border: #213D34;
+  --ds-divider: rgba(236, 253, 245, 0.08);
+  --ds-accent: #34D399;
+  --ds-accent-fg: #022C22;
+  --ds-accent-strong: #10B981;
+  --ds-accent-subtle: rgba(52, 211, 153, 0.16);
+  --ds-hero-bg: linear-gradient(155deg, #064E3B 0%, #022C22 100%);
+  --ds-hero-fg: #FFFFFF;
+  --ds-sb-bg: #071914;
+  --ds-nav-bg: #09261E;
+  --ds-shadow-card: none;
+  --ds-inner-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --ds-logo-sb-primary: #F6F3EA;
+  --ds-logo-sb-accent: #D9B86A;
+  --ds-logo-primary: #F6F3EA;
+  --ds-logo-accent: #D9B86A;
+  --ds-mob-hdr-bg: rgba(5, 19, 14, 0.94);
+  --ds-mob-hdr-fg: #F6F3EA;
+  --ds-mob-hdr-border: rgba(217, 184, 106, 0.18);
+}
+
+/* --- Theme 2: Violet Pulse (t-violet) Light --- */
+html.t-violet {
+  --ds-bg: #EEF1F9;
+  --ds-bg-solid: #EEF1F9;
+  --ds-surface: #FFFFFF;
+  --ds-surface-subtle: #F4F6FC;
+  --ds-surface-elevated: #FFFFFF;
+  --ds-text-primary: #141726;
+  --ds-text-secondary: #3F4660;
+  --ds-text-muted: #646D8A;
+  --ds-border: #E2E7F4;
+  --ds-divider: rgba(20, 23, 38, 0.08);
+  --ds-accent: #5B3DF5;
+  --ds-accent-fg: #FFFFFF;
+  --ds-accent-strong: #4628D8;
+  --ds-accent-subtle: #EFEBFD;
+  --ds-hero-bg: linear-gradient(145deg, #5B3DF5 0%, #6845FA 100%);
+  --ds-hero-fg: #FFFFFF;
+  --ds-sb-bg: #FFFFFF;
+  --ds-sb-fg: #141726;
+  --ds-sb-muted: #646D8A;
+  --ds-nav-bg: #FFFFFF;
+  --ds-nav-fg: #646D8A;
+  --ds-nav-active-bg: #EFEBFD;
+  --ds-nav-active-fg: #5B3DF5;
+  --ds-ok: #047857;
+  --ds-ok-bg: #ECFDF5;
+  --ds-warn: #B45309;
+  --ds-warn-bg: #FFFBEB;
+  --ds-danger: #B91C1C;
+  --ds-danger-bg: #FEF2F2;
+  --ds-info: #1D4ED8;
+  --ds-info-bg: #EFF6FF;
+  --ds-shadow-card: 0 10px 26px -14px rgba(59, 44, 145, 0.16);
+  --ds-inner-top: none;
+  --ds-logo-sb-primary: #5B3DF5;
+  --ds-logo-sb-accent: #10B981;
+  --ds-logo-primary: #5B3DF5;
+  --ds-logo-accent: #10B981;
+  --ds-mob-hdr-bg: rgba(242, 244, 252, 0.88);
+  --ds-mob-hdr-fg: #141729;
+  --ds-mob-hdr-border: rgba(91, 61, 245, 0.12);
+  --ds-mob-hdr-btn-bg: #FFFFFF;
+  --ds-mob-hdr-btn-border: #E3E7F5;
+}
+
+/* --- Theme 2: Violet Pulse (t-violet) Dark --- */
+html.dark.t-violet {
+  --ds-bg: #0E1018;
+  --ds-bg-solid: #0E1018;
+  --ds-surface: #171A26;
+  --ds-surface-subtle: #1F2333;
+  --ds-surface-elevated: #1D2130;
+  --ds-text-primary: #F4F6FC;
+  --ds-text-secondary: #CFD5E8;
+  --ds-text-muted: #949EB8;
+  --ds-border: #2A3044;
+  --ds-divider: rgba(244, 246, 252, 0.08);
+  --ds-accent: #A594FF;
+  --ds-accent-fg: #0E1018;
+  --ds-accent-strong: #7357FA;
+  --ds-accent-subtle: rgba(139, 115, 255, 0.16);
+  --ds-hero-bg: linear-gradient(145deg, #4328D6 0%, #6042F5 100%);
+  --ds-hero-fg: #FFFFFF;
+  --ds-sb-bg: #131621;
+  --ds-sb-fg: #F4F6FC;
+  --ds-sb-muted: #949EB8;
+  --ds-nav-bg: #171A26;
+  --ds-nav-fg: #949EB8;
+  --ds-nav-active-bg: rgba(139, 115, 255, 0.2);
+  --ds-nav-active-fg: #B7A8FF;
+  --ds-shadow-card: none;
+  --ds-inner-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --ds-logo-sb-primary: #F4F6FC;
+  --ds-logo-sb-accent: #A594FF;
+  --ds-logo-primary: #F4F6FC;
+  --ds-logo-accent: #A594FF;
+  --ds-mob-hdr-bg: rgba(15, 18, 30, 0.92);
+  --ds-mob-hdr-fg: #F4F6FC;
+  --ds-mob-hdr-border: #252B42;
+  --ds-mob-hdr-btn-bg: #1D2235;
+  --ds-mob-hdr-btn-border: #2D3450;
+}
+
+/* --- Theme 3: Cloud Clarity (t-cloud) Light --- */
+html.t-cloud {
+  --ds-bg: linear-gradient(180deg, #DAE6F2 0%, #EDF2F7 42%, #F4F6F9 100%);
+  --ds-bg-solid: #EDF2F7;
+  --ds-surface: #FFFFFF;
+  --ds-surface-subtle: #F1F5F9;
+  --ds-surface-elevated: #FFFFFF;
+  --ds-text-primary: #0F1115;
+  --ds-text-secondary: #333A48;
+  --ds-text-muted: #5B6475;
+  --ds-border: #DCE4EE;
+  --ds-divider: rgba(15, 17, 21, 0.08);
+  --ds-accent: #0F1115;
+  --ds-accent-fg: #FFFFFF;
+  --ds-accent-strong: #000000;
+  --ds-accent-subtle: #E8EEF5;
+  --ds-hero-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(245, 249, 255, 0.9) 58%, rgba(255, 232, 222, 0.72) 100%);
+  --ds-hero-fg: #0F1115;
+  --ds-sb-bg: rgba(255, 255, 255, 0.94);
+  --ds-sb-fg: #0F1115;
+  --ds-sb-muted: #5B6475;
+  --ds-nav-bg: #FFFFFF;
+  --ds-nav-fg: #64748B;
+  --ds-nav-active-bg: #F1F5F9;
+  --ds-nav-active-fg: #0F1115;
+  --ds-ok: #047857;
+  --ds-ok-bg: #ECFDF5;
+  --ds-warn: #B45309;
+  --ds-warn-bg: #FFFBEB;
+  --ds-danger: #B91C1C;
+  --ds-danger-bg: #FEF2F2;
+  --ds-info: #1D4ED8;
+  --ds-info-bg: #EFF6FF;
+  --ds-shadow-card: 0 10px 28px -14px rgba(15, 23, 42, 0.12);
+  --ds-inner-top: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --ds-logo-sb-primary: #0F1115;
+  --ds-logo-sb-accent: #6366F1;
+  --ds-logo-primary: #0F1115;
+  --ds-logo-accent: #6366F1;
+  --ds-mob-hdr-bg: rgba(235, 243, 250, 0.82);
+  --ds-mob-hdr-fg: #0F1115;
+  --ds-mob-hdr-border: transparent;
+  --ds-mob-hdr-btn-bg: rgba(255, 255, 255, 0.82);
+  --ds-mob-hdr-btn-border: rgba(255, 255, 255, 0.94);
+}
+
+/* --- Theme 3: Cloud Clarity (t-cloud) Dark --- */
+html.dark.t-cloud {
+  --ds-bg: linear-gradient(180deg, #111622 0%, #0C0F16 45%, #0A0C12 100%);
+  --ds-bg-solid: #0C0F16;
+  --ds-surface: #151924;
+  --ds-surface-subtle: #1D2230;
+  --ds-surface-elevated: #1B202E;
+  --ds-text-primary: #F8FAFC;
+  --ds-text-secondary: #CBD5E1;
+  --ds-text-muted: #94A3B8;
+  --ds-border: #282F42;
+  --ds-divider: rgba(248, 250, 252, 0.08);
+  --ds-accent: #F8FAFC;
+  --ds-accent-fg: #0C0F16;
+  --ds-accent-strong: #E2E8F0;
+  --ds-accent-subtle: rgba(248, 250, 252, 0.14);
+  --ds-hero-bg: linear-gradient(135deg, #1D2333 0%, #191E2D 65%, #2B2028 100%);
+  --ds-hero-fg: #F8FAFC;
+  --ds-sb-bg: #121620;
+  --ds-sb-fg: #F8FAFC;
+  --ds-sb-muted: #94A3B8;
+  --ds-nav-bg: #151924;
+  --ds-nav-fg: #94A3B8;
+  --ds-nav-active-bg: #23293A;
+  --ds-nav-active-fg: #FFFFFF;
+  --ds-shadow-card: none;
+  --ds-inner-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --ds-logo-sb-primary: #F8FAFC;
+  --ds-logo-sb-accent: #818CF8;
+  --ds-logo-primary: #F8FAFC;
+  --ds-logo-accent: #818CF8;
+  --ds-mob-hdr-bg: rgba(14, 18, 28, 0.88);
+  --ds-mob-hdr-fg: #F8FAFC;
+  --ds-mob-hdr-border: transparent;
+  --ds-mob-hdr-btn-bg: rgba(255, 255, 255, 0.08);
+  --ds-mob-hdr-btn-border: rgba(255, 255, 255, 0.14);
+}
+
+/* --- Shared Dark Semantic Status & Overlay --- */
+html.dark {
+  --ds-ok: #34D399;
+  --ds-ok-bg: rgba(52, 211, 153, 0.16);
+  --ds-warn: #FBBF24;
+  --ds-warn-bg: rgba(251, 191, 36, 0.16);
+  --ds-danger: #F87171;
+  --ds-danger-bg: rgba(248, 113, 113, 0.16);
+  --ds-info: #60A5FA;
+  --ds-info-bg: rgba(96, 165, 250, 0.16);
+  --ds-overlay: rgba(2, 6, 23, 0.72);
+}
+
+/* ==========================================================================
+   DS-07: Transitional Compatibility Aliases (Legacy / Spec Names -> --ds-*)
+   - Strictly preserves meaning across all 3 themes x Light/Dark via dynamic var()
+   - Closes all 6 previously undefined var() references in frontend/index.html
+   - Intentionally excludes --sunset (different semantic role in t-cloud Light)
+   ========================================================================== */
+:root {
+  --surface-2: var(--ds-surface-subtle);
+  --soft: var(--ds-surface-subtle);
+  --bd: var(--ds-border);
+  --ink-3: var(--ds-text-muted);
+  --text: var(--ds-text-primary);
+  --accent-soft: var(--ds-accent-subtle);
+  --hero-bg: var(--ds-hero-bg);
+  --bad: var(--ds-danger);
+  --shadow: var(--ds-shadow-card);
+}
+
+/* ==========================================================================
+   DS-08: Typography & Numeric Role Contracts (No Font Replacement)
+   ========================================================================== */
+.ds-heading { font-family: var(--ds-font-display); letter-spacing: -0.015em; }
+.ds-body { font-family: var(--ds-font-sans); }
+.ds-label { font-family: var(--ds-font-sans); font-size: var(--ds-text-xs); font-weight: 600; color: var(--ds-text-muted); }
+.ds-code, .ds-sku, .ds-barcode {
+  font-family: var(--ds-font-mono);
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+  display: inline-block;
+}
+
+/* ==========================================================================
+   DS-09: Elevation Scale & Card Radius Token Extension
+   ========================================================================== */
+:root {
+  --ds-radius-card: 22px;
+  --ds-elev-0: none;
+  --ds-elev-1: var(--ds-shadow-card);
+  --ds-elev-2: 0 12px 28px -14px rgba(15, 23, 42, 0.18);
+  --ds-elev-3: var(--ds-shadow-elevated);
+}
+html.dark {
+  --ds-elev-1: none;
+  --ds-elev-2: 0 12px 28px -12px rgba(2, 6, 23, 0.45);
+  --ds-elev-3: 0 20px 44px -16px rgba(2, 6, 23, 0.65);
+}
+
+/* ==========================================================================
+   DS-11: Buttons, Icon Buttons & Semantic Badges Contract
+   - Strict Accent vs Semantic Status separation (--ds-ok != --ds-accent)
+   - Enforces :disabled, [aria-disabled="true"], [aria-busy="true"], :focus-visible
+   ========================================================================== */
+button:disabled,
+.btn:disabled,
+.btn-primary:disabled,
+.btn-ghost:disabled,
+.btn-circle:disabled,
+.pv-btn:disabled,
+.pos-v12-btn:disabled,
+[role="button"][aria-disabled="true"],
+button[aria-disabled="true"] {
+  opacity: 0.48 !important;
+  cursor: not-allowed !important;
+  pointer-events: none;
+  filter: saturate(0.75);
+  transform: none !important;
+}
+button[aria-busy="true"],
+.btn[aria-busy="true"],
+.btn.is-loading {
+  opacity: 0.72;
+  cursor: progress;
+  pointer-events: none;
+}
+button:focus-visible,
+.btn:focus-visible,
+.btn-primary:focus-visible,
+.btn-ghost:focus-visible,
+.btn-circle:focus-visible,
+.pv-btn:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+  box-shadow: var(--ds-focus-ring);
+}
+.ds-btn-danger {
+  background: var(--ds-danger-bg);
+  color: var(--ds-danger);
+  border: 1px solid color-mix(in srgb, var(--ds-danger) 30%, transparent);
+}
+.ds-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  padding: 3px 10px;
+  border-radius: var(--ds-radius-pill);
+  font-size: var(--ds-text-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ds-badge-ok { background: var(--ds-ok-bg); color: var(--ds-ok); }
+.ds-badge-warn { background: var(--ds-warn-bg); color: var(--ds-warn); }
+.ds-badge-danger { background: var(--ds-danger-bg); color: var(--ds-danger); }
+.ds-badge-info { background: var(--ds-info-bg); color: var(--ds-info); }
+.ds-badge-neutral { background: var(--ds-surface-subtle); color: var(--ds-text-secondary); }
+@media (pointer: coarse) {
+  .btn, .btn-primary, .btn-ghost, .btn-circle { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button, .btn, .btn-primary, .btn-ghost, .btn-circle, .pv-btn { transition: none !important; transform: none !important; }
+}
+
+/* ==========================================================================
+   DS-12: Form Controls Contract (Input, Select, Textarea, Checkbox, Radio, Search)
+   - Visual & A11y states only; zero business-validation logic changes
+   ========================================================================== */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+.field:focus-visible,
+.qayd-sb-search:focus-visible {
+  outline: none;
+  border-color: var(--ds-accent);
+  box-shadow: var(--ds-focus-ring);
+}
+input:disabled,
+select:disabled,
+textarea:disabled,
+.field:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+input[readonly],
+textarea[readonly] {
+  background-color: var(--ds-surface-subtle);
+  cursor: default;
+}
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"],
+.field.is-invalid {
+  border-color: var(--ds-danger) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-danger) 20%, transparent);
+}
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--ds-accent);
+  cursor: pointer;
+}
+input[type="email"],
+input[type="tel"],
+input[type="url"],
+input[inputmode="decimal"],
+input[inputmode="numeric"] {
+  direction: ltr;
+  text-align: right;
+  unicode-bidi: plaintext;
+}
+.ds-field-hint {
+  font-size: var(--ds-text-xs);
+  color: var(--ds-text-muted);
+  margin-top: var(--ds-space-1);
+}
+.ds-field-error {
+  font-size: var(--ds-text-xs);
+  color: var(--ds-danger);
+  font-weight: 600;
+  margin-top: var(--ds-space-1);
+}
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  select,
+  textarea,
+  .field {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}
+
+/* ==========================================================================
+   DS-13: Tables, Filters & Pagination Contract
+   - Preserves all existing table sorting/filtering/selection JS hooks
+   - Protects financial numeric cells (td.num/th.num) and touch scrolling
+   ========================================================================== */
+.ds-table-wrap,
+.qayd-coa-wrap,
+.pv-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+table td,
+table th {
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+td.num,
+th.num {
+  display: table-cell !important;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: right;
+  white-space: nowrap;
+}
+.ds-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+.ds-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+  padding-top: var(--ds-space-3);
+}
+.ds-table-empty {
+  text-align: center;
+  padding: var(--ds-space-6) var(--ds-space-4);
+  color: var(--ds-text-muted);
+  font-size: var(--ds-text-sm);
+}
+@media (hover: hover) and (pointer: fine) {
+  .qayd-coa-wrap tbody tr:hover,
+  .pv-table tbody tr:hover,
+  .ds-table-wrap tbody tr:hover {
+    background-color: color-mix(in srgb, var(--ds-surface-subtle) 65%, transparent);
+  }
+}
+
+/* ==========================================================================
+   DS-14: Dialogs, Drawers, Toasts, Empty & Loading States Contract
+   - Preserves all existing dialog/button handlers and form state
+   ========================================================================== */
+[role="dialog"] > div,
+[role="alertdialog"] > div {
+  box-shadow: var(--ds-elev-3);
+}
+[role="dialog"]:focus-visible,
+[role="alertdialog"]:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+.toast[role="status"],
+.toast[role="alert"] {
+  box-shadow: var(--ds-elev-3);
+}
+.ds-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-2);
+  padding: var(--ds-space-8) var(--ds-space-4);
+  text-align: center;
+  border: 1px dashed var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  color: var(--ds-text-muted);
+}
+.ds-empty-title {
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-base);
+  font-weight: 700;
+  color: var(--ds-text-primary);
+}
+.ds-empty-desc {
+  font-size: var(--ds-text-sm);
+  color: var(--ds-text-muted);
+  max-width: 38ch;
+}
+.ds-skeleton {
+  background: linear-gradient(90deg, var(--ds-surface-subtle) 25%, var(--ds-border) 50%, var(--ds-surface-subtle) 75%);
+  background-size: 200% 100%;
+  border-radius: var(--ds-radius-sm);
+  animation: ds-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes ds-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [role="dialog"],
+  [role="alertdialog"],
+  .drawer-box,
+  .qayd-sb-backdrop,
+  .toast,
+  .skeleton,
+  .ds-skeleton {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   DS-15: Main Application Shell Hardening (QAYD Shell, Sidebar, Topbar, Tabs & Theme Switcher)
+   - Preserves all 3 per-theme compositions (t-emerald, t-violet, t-cloud) in Light & Dark
+   - Zero changes to navigation JS, RBAC, or data-loading behavior
+   ========================================================================== */
+.qayd-sb-grp-btn:focus-visible,
+.nav-item:focus-visible,
+.m-nav-btn:focus-visible,
+.seg-btn:focus-visible,
+.theme-dot-btn:focus-visible,
+#qaydMobMenuBtn:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+  box-shadow: var(--ds-focus-ring);
+}
+.seg-bar {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+@media (pointer: coarse) {
+  .m-nav-btn { min-height: 46px; }
+  .qayd-sb-grp-btn { min-height: 44px; }
+  .seg-btn { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seg-bar { scroll-behavior: auto; }
+  .qayd-sb-chevron,
+  .qayd-sb-grp-btn,
+  .m-nav-btn,
+  .theme-dot-btn {
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   DS-16: Accounting & Finance Patterns Hardening
+   - Covers COA Tree, Vouchers/FIFO, Journal Entries, Journal Book/SHA-256,
+     Multi-Currency Balances, Accounting Settings, and Pro Vouchers (.pv-*)
+   - Zero changes to accounting formulas, currency precision, posting, or RBAC
+   ========================================================================== */
+#qaydCoaTreeCard,
+#qaydVouchersCard,
+#qaydJournalEntryCard,
+#qaydJournalBookCard,
+#qaydBalancesCard,
+#qaydAccountingSettingsCard {
+  scroll-margin-top: var(--ds-space-4);
+}
+#qaydCoaTreeCard .qayd-coa-cur-pill,
+#qaydVouchersCard .num,
+#qaydJournalEntryCard .num,
+#qaydJournalBookCard .num,
+#qaydBalancesCard .num,
+.pv-sum-row .num,
+.pv-sum-total .num {
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+#qaydCoaTreeCard button:focus-visible,
+.pv-type-btn:focus-visible,
+.pv-tab:focus-visible,
+.pv-cell-input:focus-visible,
+.pv-input:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+  box-shadow: var(--ds-focus-ring);
+}
+.pv-badge-ok {
+  background-color: var(--ds-ok-bg);
+  color: var(--ds-ok);
+  border-color: color-mix(in srgb, var(--ds-ok) 35%, transparent);
+}
+.pv-badge-warn {
+  background-color: var(--ds-warn-bg);
+  color: var(--ds-warn);
+  border-color: color-mix(in srgb, var(--ds-warn) 35%, transparent);
+}
+.pv-badge-err {
+  background-color: var(--ds-danger-bg);
+  color: var(--ds-danger);
+  border-color: color-mix(in srgb, var(--ds-danger) 35%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .qayd-coa-arrow { transition: none !important; }
+}
+
+/* ==========================================================================
+   DS-17: POS Workspace Hardening (PRO POS V12)
+   - Preserves specialized 2-column RTL layout, dark totals console, 3-theme
+     #posCheckoutBtn, keyboard shortcuts, checkout/WAC/Idempotency/Offline POS
+   ========================================================================== */
+.pos-v12-card:focus-visible,
+.pos-v12-numbtn:focus-visible,
+.pos-v12-pill:focus-visible,
+.pos-v12-input:focus-visible,
+.pos-v12-disc-btn:focus-visible,
+#posCheckoutBtn:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+  box-shadow: var(--ds-focus-ring);
+}
+.pos-v12-num,
+.pos-v12-calc-screen,
+.pos-v12-totals .num {
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+@media (pointer: coarse) {
+  .pos-v12-numbtn { min-height: 46px; }
+  .pos-v12-pill { min-height: 40px; }
+  #posCheckoutBtn { min-height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pos-v12-card,
+  .pos-v12-numbtn,
+  .pos-v12-pill,
+  #posCheckoutBtn {
+    transition: none !important;
+    transform: none !important;
+  }
+}

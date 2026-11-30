@@ -1,0 +1,31 @@
+{
+  "name": "mashroui-min-beiti-platform",
+  "version": "5.0.0",
+  "description": "منصة مشروعي من بيتي — نظام ذكي متكامل لإدارة وتنمية المشاريع الصغيرة والمنزلية في ليبيا",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test tests/platform.test.js tests/integration_e2e.test.js tests/v3_behavioral_integration.test.js tests/v4_complete_behavioral.test.js tests/v5_security_and_hardening.test.js tests/live_diagnostics.test.js tests/atomic_persistence.test.js tests/pro_variants.test.js tests/pro_appointments.test.js tests/pro_repairs.test.js tests/rbac_core.test.js tests/p0_rbac_inventory.test.js tests/p0_rbac_orders_finance.test.js tests/p0_rbac_partners_treasury.test.js tests/p0_accounting_stock.test.js tests/wac_formula_unit.test.js tests/coa_double_entry.test.js tests/multi_warehouse_transfers.test.js tests/p0_accounting_valuation.test.js tests/statements_courier.test.js tests/statements_supplier.test.js tests/currencies_dynamic.test.js tests/statements_customer.test.js tests/reports_hub.test.js tests/stock_audit.test.js tests/variants_lifecycle.test.js tests/barcode_docs.test.js tests/pos_shifts.test.js tests/pro_variants_all_sectors.test.js tests/pro_invoices_vouchers.test.js tests/search_engine_step107.test.js tests/advisor_queries.test.js tests/accounting_vouchers_step112.test.js tests/qayd_shell_step113.test.js tests/accounting_audit_step112_r1.test.js tests/accounting_audit_step112_r2.test.js tests/accounting_audit_step112_r3.test.js tests/accounting_audit_step112_r4.test.js tests/qayd_coa_ui_step114a.test.js tests/qayd_vouchers_ui_step114b.test.js tests/qayd_journal_entry_ui_step114c.test.js tests/qayd_journal_book_ui_step114d.test.js tests/qayd_partners_ui_step115a.test.js tests/qayd_stock_adj_ui_step115b.test.js tests/qayd_guide_academy_ui_step115c.test.js tests/qayd_theme_charts_step115d.test.js tests/design_system_tokens_ds07.test.js tests/design_system_typography_ds08.test.js tests/design_system_scale_ds09.test.js tests/design_system_buttons_badges_ds11.test.js tests/design_system_forms_ds12.test.js tests/design_system_tables_ds13.test.js tests/design_system_overlays_ds14.test.js tests/design_system_shell_ds15.test.js tests/design_system_accounting_ds16.test.js tests/design_system_pos_ds17.test.js tests/design_system_storefront_ds18.test.js tests/design_system_admin_ds19.test.js tests/design_system_landing_ds20.test.js",
+    "test:supabase-live": "RUN_LIVE_SUPABASE_TESTS=1 node --test tests/live_supabase_integration.test.js",
+    "test:ai-live": "RUN_LIVE_AI_TESTS=1 node --test tests/live_ai_integration.test.js",
+    "test:e2e": "python3 tests/browser_e2e.py",
+    "build:standalone": "node frontend/build-standalone.js",
+    "release:gate": "node scripts/release-gate.js",
+    "diagnose:live": "node scripts/live-diagnostics.js",
+    "test:rls-live": "node --test tests/live_rls_tenant_isolation.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "libya",
+    "sme",
+    "erp",
+    "crm",
+    "pos",
+    "arabic",
+    "rtl",
+    "supabase"
+  ],
+  "license": "PROPRIETARY"
+}

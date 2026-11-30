@@ -1,0 +1,14 @@
+# البيئة والبيانات المحلية
+.env
+.env.*
+!.env.example
+data/
+node_modules/
+*.log
+.DS_Store
+
+# النسخ الاحتياطية وأرشيف التدقيق المحلي (تبقى محلياً ولا تُرفع للسحابة)
+.remediation_backups/
+review/
+tests/
+docs/

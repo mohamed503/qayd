@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-mode="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>مشروعي من بيتي — نظّم مشروعك وزيد أرباحك في ليبيا</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Readex+Pro:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ============================================================
+       VIOLET LIGHT THEME (Default — matches frontend/index.html t-violet)
+       ============================================================ */
+    :root, html[data-mode="light"] {
+      --page-bg: #F6F7FC;
+      --surface: #FFFFFF;
+      --surface-soft: #F3F0FF;
+      --tint-1: #EFEBFD;
+      --tint-card: #F3F0FF;
+      --ink: #141726;
+      --ink-2: #3F4660;
+      --muted: #646D8A;
+      --border: #E4E8F5;
+      --accent: #5B3DF5;
+      --accent-2: #7C5CFF;
+      --accent-deep: #4328D6;
+      --accent-grad: linear-gradient(135deg, #5B3DF5 0%, #7C5CFF 100%);
+      --nav-bg: rgba(255, 255, 255, 0.92);
+      --hero-bg:
+        radial-gradient(ellipse 68% 58% at 15% 18%, rgba(124, 92, 255, 0.28) 0%, transparent 62%),
+        radial-gradient(ellipse 55% 55% at 88% 24%, rgba(91, 61, 245, 0.16) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 62% 88%, rgba(167, 139, 250, 0.24) 0%, transparent 65%),
+        linear-gradient(165deg, #F8F6FF 0%, #ECE7FF 48%, #DFD6FF 100%);
+      --grid-dot: rgba(91, 61, 245, 0.11);
+      --ring-glow: rgba(91, 61, 245, 0.16);
+      --wave-back: rgba(124, 92, 255, 0.34);
+      --wave-front: #5B3DF5;
+      --footer-grad: linear-gradient(180deg, #5B3DF5 0%, #4328D6 100%);
+      --shadow-soft: 0 12px 30px -16px rgba(70, 40, 216, 0.18);
+      --shadow-float: 0 22px 46px -18px rgba(70, 40, 216, 0.26);
+      --phone-bezel: #151828;
+      --btn-dark-bg: #141726;
+      --btn-dark-ink: #FFFFFF;
+      --eyebrow-bg: rgba(255, 255, 255, 0.88);
+      --ok: #047857;
+    }
+
+    /* ============================================================
+       VIOLET DARK THEME (matches frontend/index.html dark.t-violet)
+       ============================================================ */
+    html[data-mode="dark"] {
+      --page-bg: #0E1018;
+      --surface: #171A26;
+      --surface-soft: #1F2335;
+      --tint-1: rgba(139, 115, 255, 0.16);
+      --tint-card: #1D2032;
+      --ink: #F4F6FC;
+      --ink-2: #CFD5E8;
+      --muted: #949EB8;
+      --border: #2A3044;
+      --accent: #A594FF;
+      --accent-2: #8B73FF;
+      --accent-deep: #5B3DF5;
+      --accent-grad: linear-gradient(135deg, #5B3DF5 0%, #7C5CFF 100%);
+      --nav-bg: rgba(14, 16, 24, 0.88);
+      --hero-bg:
+        radial-gradient(ellipse 68% 58% at 15% 18%, rgba(124, 92, 255, 0.26) 0%, transparent 62%),
+        radial-gradient(ellipse 55% 55% at 88% 24%, rgba(91, 61, 245, 0.22) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 62% 88%, rgba(165, 148, 255, 0.14) 0%, transparent 65%),
+        linear-gradient(165deg, #111320 0%, #16192B 52%, #1C1E35 100%);
+      --grid-dot: rgba(165, 148, 255, 0.12);
+      --ring-glow: rgba(165, 148, 255, 0.16);
+      --wave-back: rgba(124, 92, 255, 0.28);
+      --wave-front: #4328D6;
+      --footer-grad: linear-gradient(180deg, #4328D6 0%, #2B1894 100%);
+      --shadow-soft: 0 12px 30px -16px rgba(0, 0, 0, 0.55);
+      --shadow-float: 0 24px 50px -18px rgba(0, 0, 0, 0.72);
+      --phone-bezel: #090B12;
+      --btn-dark-bg: #FFFFFF;
+      --btn-dark-ink: #141726;
+      --eyebrow-bg: rgba(23, 26, 38, 0.86);
+      --ok: #34D399;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; overflow-x: hidden; }
+    body {
+      margin: 0;
+      font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+      background: var(--page-bg);
+      color: var(--ink);
+      line-height: 1.65;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+    h1, h2, h3, h4 {
+      font-family: 'Readex Pro', 'IBM Plex Sans Arabic', sans-serif;
+      letter-spacing: -0.015em;
+      margin: 0;
+      line-height: 1.28;
+    }
+    p { margin: 0; }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; cursor: pointer; border: none; background: transparent; color: inherit; }
+    .num { font-family: 'JetBrains Mono', 'IBM Plex Sans Arabic', monospace; font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; display: inline-block; }
+    .container { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+    /* ================= NAVBAR ================= */
+    .nav-wrap {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--nav-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; height: 70px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.04rem; flex-shrink: 0; }
+    .brand-circle {
+      width: 38px; height: 38px; border-radius: 12px;
+      background: var(--accent-grad); color: #FFF;
+      display: grid; place-items: center;
+      box-shadow: 0 8px 18px -6px rgba(91, 61, 245, 0.55);
+      flex-shrink: 0;
+    }
+    .nav-links { display: flex; align-items: center; gap: 24px; font-size: 0.9rem; font-weight: 500; color: var(--ink-2); }
+    .nav-links a:hover { color: var(--accent); }
+    .nav-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    /* Single Icon Light / Dark Toggle (matches main app button) */
+    .theme-icon-btn {
+      width: 42px; height: 42px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--ink-2); display: grid; place-items: center; flex-shrink: 0;
+      transition: border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+    }
+    .theme-icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .theme-icon-btn:active { transform: scale(0.95); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 18px; border-radius: 12px; font-weight: 600; font-size: 0.88rem;
+      min-height: 44px; white-space: nowrap;
+      transition: transform 0.15s ease, filter 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: var(--accent-grad); color: #FFF;
+      box-shadow: 0 10px 22px -10px rgba(91, 61, 245, 0.7);
+    }
+    .btn-primary:hover { filter: brightness(1.07); transform: translateY(-1px); }
+    .btn-dark {
+      background: var(--btn-dark-bg); color: var(--btn-dark-ink);
+      box-shadow: 0 12px 24px -12px rgba(20, 23, 38, 0.45);
+    }
+    .btn-dark:hover { opacity: 0.92; transform: translateY(-1px); }
+    .btn-outline {
+      background: var(--surface); color: var(--ink);
+      border: 1px solid var(--border);
+    }
+    .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-lg { padding: 13px 24px; font-size: 0.95rem; min-height: 48px; border-radius: 14px; }
+
+    /* ================= HERO ================= */
+    .hero-wrap {
+      background: var(--hero-bg);
+      padding: 64px 0 108px;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero-wrap::before {
+      content: ''; position: absolute; inset: 0; pointer-events: none;
+      background-image: radial-gradient(var(--grid-dot) 1.25px, transparent 1.25px);
+      background-size: 26px 26px;
+      mask-image: linear-gradient(180deg, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.18) 85%, transparent 100%);
+      -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.18) 85%, transparent 100%);
+    }
+    .hero-ring { position: absolute; border-radius: 50%; pointer-events: none; border: 1.5px solid var(--ring-glow); }
+    .hero-ring.r1 { width: 520px; height: 520px; top: -120px; left: -90px; }
+    .hero-ring.r2 { width: 340px; height: 340px; top: 30px; left: 40px; border-style: dashed; }
+    .hero-ring.r3 { width: 260px; height: 260px; bottom: -80px; right: -60px; background: var(--tint-1); opacity: 0.55; }
+    .hero-glow-arc { position: absolute; bottom: -1px; left: 0; right: 0; height: 48px; pointer-events: none; }
+
+    .hero-grid {
+      display: grid; grid-template-columns: 1.02fr 0.98fr; gap: 40px; align-items: center;
+      position: relative; z-index: 2;
+    }
+    .eyebrow-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      background: var(--eyebrow-bg);
+      border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+      color: var(--accent); font-size: 0.78rem; font-weight: 700;
+      margin-bottom: 18px;
+    }
+    .eyebrow-pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .hero h1 { font-size: clamp(2rem, 3.8vw, 3.05rem); margin-bottom: 16px; }
+    .hero h1 .hl { color: var(--accent); display: block; margin-top: 6px; }
+    .hero-sub { font-size: 1rem; color: var(--ink-2); max-width: 500px; margin-bottom: 26px; }
+    .hero-btns { display: flex; flex-wrap: wrap; gap: 12px; }
+
+    /* ================= TALL 9:19.5 SMARTPHONES ================= */
+    .devices-stage {
+      position: relative; height: 456px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .phone {
+      width: 212px; height: 424px;
+      background: var(--surface); border: 7px solid var(--phone-bezel);
+      border-radius: 36px; padding: 12px 13px 16px;
+      box-shadow: 0 28px 54px -20px rgba(0, 0, 0, 0.36);
+      display: flex; flex-direction: column; justify-content: space-between;
+      position: relative; flex-shrink: 0;
+    }
+    .phone-island { width: 68px; height: 14px; border-radius: 999px; background: var(--phone-bezel); margin: 0 auto 10px; }
+    .phone-home-bar { width: 72px; height: 4px; border-radius: 999px; background: rgba(148, 158, 184, 0.35); margin: 10px auto 0; }
+    .phone-back {
+      width: 196px; height: 392px; position: absolute; left: 50%;
+      transform: translateX(-142px) translateY(-14px) rotate(-2deg); z-index: 1;
+    }
+    .phone-front { position: relative; transform: translateX(48px) translateY(10px); z-index: 2; }
+    .p-status-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.68rem; color: var(--muted); margin-bottom: 8px; }
+    .ring-box {
+      width: 122px; height: 122px; border-radius: 50%; margin: 8px auto 14px;
+      background: conic-gradient(var(--accent) 0 78%, var(--tint-1) 78% 100%);
+      display: grid; place-items: center;
+    }
+    .ring-inner {
+      width: 94px; height: 94px; border-radius: 50%; background: var(--surface);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    }
+    .p-card {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 10px; border-radius: 11px; background: var(--tint-card);
+      font-size: 0.72rem; margin-bottom: 7px; color: var(--ink);
+    }
+    .p-check {
+      width: 17px; height: 17px; border-radius: 50%; background: var(--accent-grad); color: #FFF;
+      font-size: 0.62rem; display: grid; place-items: center; flex-shrink: 0;
+    }
+    .p-cta-mini {
+      width: 100%; padding: 8px; border-radius: 11px; background: var(--accent-grad); color: #FFF;
+      font-size: 0.74rem; font-weight: 700; text-align: center; margin-top: 6px;
+    }
+    .watch-card {
+      position: absolute; bottom: 24px; left: 50%; transform: translateX(-18px); z-index: 3;
+      width: 136px; background: #141726; color: #FFF; border-radius: 26px; padding: 13px 11px;
+      border: 4px solid #2D334D; box-shadow: 0 20px 38px -12px rgba(0, 0, 0, 0.5); text-align: center;
+    }
+    .watch-pill {
+      display: inline-block; margin-top: 7px; background: #5B3DF5; color: #FFF;
+      padding: 3px 10px; border-radius: 999px; font-size: 0.68rem; font-weight: 700;
+    }
+
+    /* ================= FLOATING STATS BAR ================= */
+    .stats-bar-wrap { margin-top: -46px; position: relative; z-index: 10; margin-bottom: 52px; }
+    .stats-bar {
+      max-width: 720px; margin: 0 auto; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px; padding: 20px 24px; box-shadow: var(--shadow-float);
+      display: grid; grid-template-columns: repeat(3, 1fr); text-align: center;
+    }
+    .stat-item { padding: 0 14px; border-left: 1px solid var(--border); }
+    .stat-item:last-child { border-left: none; }
+    .stat-val { font-size: 1.3rem; font-weight: 700; color: var(--ink); }
+    .stat-lbl { font-size: 0.8rem; color: var(--muted); margin-top: 3px; }
+
+    /* ================= SECTIONS ================= */
+    .section { padding: 56px 0; }
+    .sec-head { text-align: center; max-width: 650px; margin: 0 auto 38px; }
+    .sec-head h2 { font-size: clamp(1.5rem, 2.7vw, 2.1rem); margin-bottom: 10px; }
+    .sec-head h2 span { color: var(--accent); }
+    .sec-head p { font-size: 0.94rem; color: var(--muted); }
+
+    /* 4 Feature Cards */
+    .feat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+    .feat-card {
+      border-radius: 22px; padding: 24px 20px; border: 1px solid var(--border);
+      box-shadow: var(--shadow-soft); background: var(--surface);
+    }
+    .feat-card.tinted { background: var(--tint-card); border-color: color-mix(in srgb, var(--accent) 22%, transparent); }
+    .feat-icon {
+      width: 46px; height: 46px; border-radius: 14px; background: var(--accent-grad); color: #FFF;
+      display: grid; place-items: center; margin-bottom: 16px;
+      box-shadow: 0 8px 16px -6px rgba(91, 61, 245, 0.5);
+    }
+    .feat-card h3 { font-size: 1rem; margin-bottom: 8px; }
+    .feat-card p { font-size: 0.84rem; color: var(--muted); }
+
+    /* ================= BENEFITS + TALL PHONE ================= */
+    .benefits-panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 30px; padding: 44px 34px; box-shadow: var(--shadow-soft);
+    }
+    .benefits-grid { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 36px; align-items: center; margin-top: 26px; }
+    .stagger-list { display: flex; flex-direction: column; gap: 15px; }
+    .stagger-item {
+      display: flex; align-items: flex-start; gap: 13px; padding: 15px 18px; border-radius: 17px;
+      background: var(--surface); border: 1px solid var(--border);
+      box-shadow: 0 8px 20px -14px rgba(0,0,0,0.12); max-width: 90%;
+    }
+    .stagger-item.offset {
+      margin-right: auto; background: var(--tint-card);
+      border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+    .stagger-ic {
+      width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0;
+      background: var(--tint-1); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: 0.85rem;
+    }
+    .stagger-item h4 { font-size: 0.94rem; margin-bottom: 4px; }
+    .stagger-item p { font-size: 0.82rem; color: var(--muted); }
+
+    .goal-phone {
+      width: 216px; height: 432px; margin: 0 auto; background: var(--surface);
+      border: 7px solid var(--phone-bezel); border-radius: 36px; padding: 14px 15px 16px; text-align: center;
+      box-shadow: var(--shadow-float); display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .goal-badge-circle {
+      width: 102px; height: 102px; border-radius: 50%; margin: 18px auto 14px;
+      background: var(--tint-card); border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+      display: grid; place-items: center; color: var(--accent);
+    }
+
+    /* ================= HOW IT WORKS ================= */
+    .steps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+    .step-drop {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 54px 54px 26px 26px; padding: 38px 24px 28px; text-align: center;
+      position: relative; box-shadow: var(--shadow-soft);
+    }
+    .step-drop.tinted { background: var(--tint-card); border-color: color-mix(in srgb, var(--accent) 24%, transparent); }
+    .step-badge {
+      position: absolute; top: 18px; left: 22px; width: 34px; height: 34px; border-radius: 11px;
+      background: var(--accent-grad); color: #FFF; font-weight: 700; font-size: 0.9rem; display: grid; place-items: center;
+    }
+    .step-ic {
+      width: 54px; height: 54px; border-radius: 16px; margin: 0 auto 14px;
+      background: var(--tint-1); color: var(--accent); display: grid; place-items: center;
+    }
+    .step-drop h3 { font-size: 1.02rem; margin-bottom: 8px; }
+    .step-drop p { font-size: 0.85rem; color: var(--muted); }
+
+    /* ================= 7 SECTORS ================= */
+    .sector-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 22px; }
+    .sector-pill {
+      padding: 9px 16px; border-radius: 999px; font-size: 0.85rem; font-weight: 600;
+      background: var(--surface); border: 1px solid var(--border); color: var(--ink-2);
+    }
+    .sector-pill.active { background: var(--accent-grad); color: #FFF; border-color: transparent; }
+    .sector-card {
+      max-width: 860px; margin: 0 auto; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 24px; padding: 26px; box-shadow: var(--shadow-soft);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px;
+    }
+
+    /* ================= PRICING (Calibrated Proportions: Desktop + Mobile!) ================= */
+    .plans-grid {
+      max-width: 960px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+      align-items: stretch;
+    }
+    .plan-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 26px 22px;
+      box-shadow: var(--shadow-soft);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .plan-card.featured {
+      background: var(--tint-card);
+      border: 2px solid var(--accent);
+      position: relative;
+      transform: translateY(-6px);
+      box-shadow: var(--shadow-float);
+    }
+    .plan-ribbon {
+      display: inline-block;
+      background: var(--accent-grad); color: #FFF;
+      padding: 4px 12px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .plan-name { font-size: 1.06rem; font-weight: 700; color: var(--ink); }
+    .plan-sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+    .plan-price-row {
+      display: flex; align-items: baseline; gap: 6px;
+      margin: 14px 0 6px; padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .plan-price-num { font-size: 2rem; font-weight: 700; color: var(--ink); line-height: 1; }
+    .plan-price-unit { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+    .plan-list {
+      list-style: none; padding: 0; margin: 12px 0 0;
+      display: flex; flex-direction: column; gap: 9px;
+      font-size: 0.84rem; color: var(--ink-2);
+    }
+    .plan-list li { display: flex; align-items: flex-start; gap: 8px; }
+    .ok-c { color: var(--ok); font-weight: 700; flex-shrink: 0; }
+    .plan-card .btn { width: 100%; }
+
+    /* ================= FAQ ================= */
+    .faq-list { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+    .faq-item { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+    .faq-q {
+      width: 100%; text-align: right; padding: 16px 20px; font-weight: 700; font-size: 0.94rem;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .faq-a { padding: 0 20px 16px; font-size: 0.86rem; color: var(--muted); display: none; }
+    .faq-item.open .faq-a { display: block; }
+    .faq-plus { font-size: 1.25rem; color: var(--accent); transition: transform 0.15s ease; }
+    .faq-item.open .faq-plus { transform: rotate(45deg); }
+
+    /* ================= WAVY FOOTER ================= */
+    .wave-footer-wrap { margin-top: 32px; position: relative; }
+    .wave-svg { display: block; width: 100%; height: 78px; margin-bottom: -2px; }
+    .wave-footer { background: var(--footer-grad); color: #FFFFFF; padding: 36px 0 26px; }
+    .footer-top {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 20px; padding-bottom: 24px; border-bottom: 1px solid rgba(255,255,255,0.18);
+    }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 18px; font-size: 0.86rem; opacity: 0.92; }
+    .footer-bottom {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; padding-top: 18px; font-size: 0.8rem; opacity: 0.86;
+    }
+    .back-top {
+      width: 42px; height: 42px; border-radius: 50%; background: #FFFFFF; color: #4328D6;
+      display: grid; place-items: center; font-weight: 700; box-shadow: 0 8px 18px rgba(0,0,0,0.2);
+    }
+
+    /* ================= AUTH MODAL ================= */
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 80;
+      background: rgba(14, 16, 24, 0.62); backdrop-filter: blur(5px);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-box {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px; width: 100%; max-width: 410px; padding: 24px; box-shadow: var(--shadow-float);
+    }
+    .auth-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: var(--tint-1); padding: 4px; border-radius: 12px; margin-bottom: 16px;
+    }
+    .auth-tab { padding: 8px; border-radius: 9px; font-size: 0.85rem; font-weight: 700; color: var(--muted); }
+    .auth-tab.active { background: var(--surface); color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    .field {
+      width: 100%; padding: 11px 13px; border-radius: 11px;
+      border: 1px solid var(--border); background: var(--page-bg);
+      color: var(--ink); font-family: inherit; font-size: 0.88rem; margin-bottom: 10px;
+    }
+
+    /* ================= RESPONSIVE ================= */
+    @media (max-width: 1024px) {
+      .container { padding: 0 18px; }
+      .nav-links { display: none; }
+      .hero-grid, .benefits-grid { grid-template-columns: 1fr; gap: 32px; }
+      .hero-wrap { padding: 42px 0 88px; }
+      .hero { text-align: center; }
+      .hero-sub { margin-left: auto; margin-right: auto; }
+      .hero-btns { justify-content: center; }
+      .feat-grid { grid-template-columns: repeat(2, 1fr); }
+      .steps-grid { grid-template-columns: 1fr; max-width: 520px; margin: 0 auto; }
+      .plans-grid { grid-template-columns: 1fr; max-width: 440px; gap: 16px; }
+      .plan-card.featured { transform: none; }
+      .benefits-panel { padding: 30px 20px; }
+      .stagger-item { max-width: 100%; }
+    }
+    @media (max-width: 600px) {
+      .nav { height: 64px; gap: 8px; }
+      .brand span { font-size: 0.92rem; }
+      .brand-circle { width: 34px; height: 34px; border-radius: 10px; }
+      .mode-btn { padding: 4px 8px; font-size: 0.72rem; }
+      .nav-actions .btn-outline { display: none; }
+      .nav-actions .btn-primary { padding: 8px 12px; font-size: 0.78rem; min-height: 36px; }
+      .hero-wrap { padding: 32px 0 78px; }
+      .hero h1 { font-size: 1.78rem; }
+      .hero-sub { font-size: 0.92rem; }
+      .hero-btns .btn-lg { width: 100%; }
+      .devices-stage { height: 426px; }
+      .phone-back { display: none; }
+      .phone-front { transform: none; width: 210px; height: 416px; }
+      .watch-card { bottom: 10px; left: 50%; transform: translateX(-115px); width: 124px; padding: 10px 8px; }
+      .stats-bar { grid-template-columns: 1fr; gap: 12px; padding: 16px; }
+      .stat-item { border-left: none; border-bottom: 1px solid var(--border); padding: 0 0 10px; }
+      .stat-item:last-child { border-bottom: none; padding-bottom: 0; }
+      .feat-grid { grid-template-columns: 1fr; }
+      .plan-card { padding: 20px 18px; gap: 16px; }
+      .plan-price-num { font-size: 1.75rem; }
+      .section { padding: 40px 0; }
+    }
+    /* DS-11: Buttons, Icon Buttons & Badges States Contract */
+    button:disabled, .btn:disabled, [aria-disabled="true"] {
+      opacity: 0.48; cursor: not-allowed; pointer-events: none; transform: none;
+    }
+    button[aria-busy="true"], .btn[aria-busy="true"], .btn.is-loading {
+      opacity: 0.72; cursor: progress; pointer-events: none;
+    }
+    button:focus-visible, .btn:focus-visible, a:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .btn:not(:disabled):hover { filter: brightness(1.05); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      button, .btn { transition: none !important; transform: none !important; }
+    }
+    /* DS-12: Form Controls Contract */
+    input:focus-visible, select:focus-visible, textarea:focus-visible, .field:focus-visible {
+      outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+    }
+    input:disabled, select:disabled, textarea:disabled, .field:disabled {
+      opacity: 0.55; cursor: not-allowed;
+    }
+    input[readonly], textarea[readonly] { opacity: 0.85; cursor: default; }
+    input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"], .field.is-invalid {
+      border-color: var(--err, #B91C1C) !important;
+    }
+    input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); cursor: pointer; }
+    input[type="email"], input[type="tel"], input[type="url"], input[inputmode="decimal"], input[inputmode="numeric"] {
+      direction: ltr; text-align: right; unicode-bidi: plaintext;
+    }
+    @media (pointer: coarse) {
+      input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea, .field {
+        font-size: 16px; min-height: 44px;
+      }
+    }
+    /* DS-14: Dialogs, Drawers, Toasts, Empty & Loading States Contract */
+    [role="dialog"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .ds-empty {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 8px; padding: 32px 16px; text-align: center;
+      border: 1px dashed var(--border, var(--bd, rgba(148,163,184,0.35)));
+      border-radius: 16px; color: var(--muted);
+    }
+    .ds-skeleton {
+      background: linear-gradient(90deg, rgba(148,163,184,0.14) 25%, rgba(148,163,184,0.28) 50%, rgba(148,163,184,0.14) 75%);
+      background-size: 200% 100%; border-radius: 10px;
+      animation: ds-shimmer 1.4s ease-in-out infinite;
+    }
+    @keyframes ds-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      [role="dialog"], .modal, .modal-bg, .modal-backdrop, .toast, .ds-skeleton {
+        animation: none !important; transition: none !important;
+      }
+    }
+    /* DS-20: Landing Page Polish (Independent Violet Light/Dark Preserved) */
+    .faq-q:focus-visible, .nav-links a:focus-visible, .mode-btn:focus-visible, .back-top:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    .plan-card, .feat-card, .sector-card, .step-card { overflow-wrap: anywhere; }
+    @media (max-width: 600px) {
+      .back-top { bottom: max(16px, env(safe-area-inset-bottom, 16px)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .stagger, .faq-item, .phone-frame, .back-top { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- NAVBAR -->
+  <header class="nav-wrap">
+    <div class="container nav">
+      <a href="#" class="brand">
+        <div class="brand-circle" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        </div>
+        <span>مشروعي من بيتي</span>
+      </a>
+
+      <nav class="nav-links" aria-label="التنقل الرئيسي">
+        <a href="#features">المميزات</a>
+        <a href="#benefits">شن تستفيد؟</a>
+        <a href="#how">كيف تبدأ</a>
+        <a href="#sectors">أنواع المشاريع</a>
+        <a href="#pricing">الباقات</a>
+        <a href="#faq">الأسئلة</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="themeToggleBtn" class="theme-icon-btn" type="button" title="تبديل الوضع الفاتح / الداكن" aria-label="تبديل الوضع الفاتح والداكن">
+          <svg id="themeIconMoon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg id="themeIconSun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        </button>
+        <a id="goAppBtn" href="/app" class="btn btn-primary" style="display:none;">لوحة مشروعي</a>
+        <button id="navLoginBtn" class="btn btn-outline" type="button" data-open-auth="login">تسجيل الدخول</button>
+        <button id="navRegisterBtn" class="btn btn-primary" type="button" data-open-auth="register">ابدأ مجاناً</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- HERO -->
+  <section class="hero-wrap">
+    <div class="hero-ring r1" aria-hidden="true"></div>
+    <div class="hero-ring r2" aria-hidden="true"></div>
+    <div class="hero-ring r3" aria-hidden="true"></div>
+
+    <div class="container hero-grid hero">
+      <div>
+        <div class="eyebrow-pill">يشتغل على هاتفك وكمبيوترك في كل مدن ليبيا</div>
+        <h1>
+          نظّم مشروعك من هاتفك.
+          <span class="hl">اعرف ربحك الصافي كل يوم.</span>
+        </h1>
+        <p class="hero-sub">
+          خلي الدفاتر واللخبطة وراء ظهرك — من مكان واحد تتابع طلبياتك، مخزونك، مواعيد زبائنك، وحسابات الكاش وسداد وموبي كاش والمندوبين، ومعاك رابط متجر خاص تشاركه على فيسبوك وواتساب.
+        </p>
+        <div class="hero-btns">
+          <button class="btn btn-dark btn-lg" type="button" data-open-auth="register">افتح حسابك المجاني الآن</button>
+          <button class="btn btn-outline btn-lg" type="button" data-open-auth="login">تسجيل الدخول</button>
+        </div>
+      </div>
+
+      <!-- Tall 9:19.5 Smartphones -->
+      <div class="devices-stage" aria-label="معاينة شاشات البرنامج على الهاتف">
+        <div class="phone phone-back">
+          <div>
+            <div class="phone-island"></div>
+            <div class="p-status-row"><span class="num">09:41</span><span>شغل اليوم</span></div>
+            <div class="p-card"><span>طلبية #104 — طرابلس</span><span class="p-check">✓</span></div>
+            <div class="p-card"><span>موعد سارة 10:00 ص</span><span class="p-check">✓</span></div>
+            <div class="p-card"><span>خصم البضاعة تلقائياً</span><span class="p-check">✓</span></div>
+            <div class="p-card"><span>تذكرة صيانة جاهزة</span><span class="p-check">✓</span></div>
+            <div class="p-card"><span>تحصيل سداد 240 د.ل</span><span class="p-check">✓</span></div>
+            <div class="p-card"><span>رسالة واتساب للزبون</span><span class="p-check">✓</span></div>
+          </div>
+          <div class="phone-home-bar"></div>
+        </div>
+
+        <div class="phone phone-front">
+          <div>
+            <div class="phone-island"></div>
+            <div class="p-status-row"><span class="num">09:41</span><strong>مشروعي</strong></div>
+            <div style="text-align:center;font-size:0.74rem;font-weight:700;color:var(--muted);margin-top:4px;">صافي ربح الشهر</div>
+            <div class="ring-box">
+              <div class="ring-inner">
+                <strong class="num" style="font-size:0.9rem;color:var(--accent);">1,845.500</strong>
+                <span style="font-size:0.65rem;color:var(--muted);">دينار ليبي</span>
+              </div>
+            </div>
+            <div class="p-card"><span>نسبة الربح الصافي</span><strong class="num" style="color:var(--ok);">34.8%</strong></div>
+            <div class="p-card"><span>سداد وموبي كاش</span><strong class="num">1,120.250</strong></div>
+            <div class="p-card"><span>طلبيات قيد التجهيز</span><strong class="num">14 طلبية</strong></div>
+            <div class="p-cta-mini">+ سجل طلبية جديدة</div>
+          </div>
+          <div class="phone-home-bar"></div>
+        </div>
+
+        <div class="watch-card">
+          <div style="font-size:0.64rem;opacity:0.78;">طلب جديد من متجرك</div>
+          <div class="num" style="font-size:0.94rem;font-weight:700;margin-top:3px;">155.000 د.ل</div>
+          <span class="watch-pill">تأكيد سريع ✓</span>
+        </div>
+      </div>
+    </div>
+
+    <svg class="hero-glow-arc" viewBox="0 0 1440 48" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0,48 L0,24 Q720,-18 1440,24 L1440,48 Z" fill="var(--page-bg)"></path>
+    </svg>
+  </section>
+
+  <!-- FLOATING STATS BAR -->
+  <div class="container stats-bar-wrap">
+    <div class="stats-bar">
+      <div class="stat-item">
+        <div class="stat-val">7 أنشطة</div>
+        <div class="stat-lbl">البرنامج يتغيّر حسب نوع شغلك</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-val">بالدرهم والدينار</div>
+        <div class="stat-lbl">حسابات دقيقة بدون غلط</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-val">في دقيقتين</div>
+        <div class="stat-lbl">متجرك ورابطك جاهزين للزبائن</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION 1: FEATURES -->
+  <section id="features" class="section">
+    <div class="container">
+      <div class="sec-head">
+        <div class="eyebrow-pill">ليش مشروعي من بيتي؟</div>
+        <h2>كل اللي يحتاجه شغلك اليومي <span>في مكان واحد</span></h2>
+        <p>مصمّم لطبيعة السوق الليبي — بسيط، واضح، ويعطيك أرقامك الحقيقية في لحظة.</p>
+      </div>
+      <div class="feat-grid">
+        <div class="feat-card">
+          <div class="feat-icon">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg>
+          </div>
+          <h3>رابط خاص لمتجرك</h3>
+          <p>تشاركه مع زبائنك في فيسبوك وإنستغرام وواتساب — يختاروا المنتج أو المقاس أو الموعد وتوصلك الطلبية جاهزة.</p>
+        </div>
+
+        <div class="feat-card tinted">
+          <div class="feat-icon">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+          </div>
+          <h3>سداد وموبي كاش والمناديب</h3>
+          <p>افصل الكاش عن سداد وموبي كاش والتحويل المصرفي، وتابع فلوسك عند شركات التوصيل بدون ضياع ولا نسيان.</p>
+        </div>
+
+        <div class="feat-card">
+          <div class="feat-icon">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          </div>
+          <h3>أدوات مخصصة لكل نشاط</h3>
+          <p>مقاسات وألوان للملابس، حساب مكونات للحلويات، جدول مواعيد للخدمات، وتذاكر وإيصال ضمان لورش الصيانة.</p>
+        </div>
+
+        <div class="feat-card tinted">
+          <div class="feat-icon">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <h3>خصوصية وأمان كامل</h3>
+          <p>حساباتك، زبائنك، وأسعار التكلفة متاعك محفوظة بأمان وسرية تامة — لا يشوفها زبون ولا أي شخص غيرك.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: STAGGERED BENEFITS -->
+  <section id="benefits" class="section">
+    <div class="container">
+      <div class="benefits-panel">
+        <div class="sec-head" style="margin-bottom:10px;">
+          <div class="eyebrow-pill">الفرق اللي بتحسّه من أول أسبوع</div>
+          <h2>ودّع اللخبطة وخلي شغلك <span>يمشي بنظام واضح</span></h2>
+          <p>بدل ما تتعب في حساب الورق والرسائل، البرنامج يرتّبلك كل شيء ويعطيك الصافي.</p>
+        </div>
+
+        <div class="benefits-grid">
+          <div class="stagger-list">
+            <div class="stagger-item">
+              <div class="stagger-ic num">01</div>
+              <div>
+                <h4>تفرّق بين رأس المال وصافي ربحك</h4>
+                <p>تعرف بالضبط كم ربحت صافي بعد خصم التكلفة والمصاريف، وكم كاش موجود في يدك فعلياً.</p>
+              </div>
+            </div>
+            <div class="stagger-item offset">
+              <div class="stagger-ic num">02</div>
+              <div>
+                <h4>المخزن يتحدث بروحه مع كل بيعة أو مرتجع</h4>
+                <p>سواء تبيع بالقطعة والمقاس، أو تصنع بالجرام والعلبة، أو تستعمل قطع غيار — ما عادش تبيع حاجة تمّت منك.</p>
+              </div>
+            </div>
+            <div class="stagger-item">
+              <div class="stagger-ic num">03</div>
+              <div>
+                <h4>شاشة بسيطة وخالية من التعقيد</h4>
+                <p>تطلعلك فقط الحاجات اللي تستعملها في نشاطك، ولو كبر شغلك تقدر تفتح الخيارات المتقدمة بضغطة زر.</p>
+              </div>
+            </div>
+            <div class="stagger-item offset">
+              <div class="stagger-ic num">04</div>
+              <div>
+                <h4>تواصل سريع على واتساب وإيصالات مرتّبة</h4>
+                <p>رسائل تأكيد الطلبات والمواعيد وإيصالات التسليم والضمان جاهزة للطباعة أو الإرسال لزبائنك في ثانية.</p>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="goal-phone">
+              <div>
+                <div class="phone-island"></div>
+                <div class="p-status-row"><span class="num">09:41</span><span>ملخص اليوم</span></div>
+                <div class="goal-badge-circle">
+                  <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                </div>
+                <h3 style="font-size:1.05rem;margin-bottom:6px;">شغلك مضبوط! 🎉</h3>
+                <p style="font-size:0.76rem;color:var(--muted);margin-bottom:14px;">كل طلبيات اليوم متسلمة، والمخزن والخزينة حسابهم متطابق 100%.</p>
+                <div class="p-card"><span>المحصّل اليوم</span><strong class="num" style="color:var(--ok);">485.250 د.ل</strong></div>
+              </div>
+              <div>
+                <button class="btn btn-primary" style="width:100%;min-height:40px;font-size:0.82rem;" type="button" data-open-auth="register">ابدأ الآن</button>
+                <div class="phone-home-bar"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: HOW IT WORKS -->
+  <section id="how" class="section">
+    <div class="container">
+      <div class="sec-head">
+        <div class="eyebrow-pill">البداية ساهلة</div>
+        <h2>كيف تبدأ مع <span>مشروعي من بيتي</span>؟</h2>
+        <p>3 خطوات بسيطة وما تحتاجش خبرة في المحاسبة ولا الكمبيوتر.</p>
+      </div>
+      <div class="steps-grid">
+        <div class="step-drop">
+          <span class="step-badge num">1</span>
+          <div class="step-ic">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </div>
+          <h3>افتح حسابك واختر نوع شغلك</h3>
+          <p>سجّل في أقل من دقيقة واختر مجال مشروعك عشان تطلعلك الواجهة المناسبة ليك مباشرة.</p>
+        </div>
+
+        <div class="step-drop tinted">
+          <span class="step-badge num">2</span>
+          <div class="step-ic">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+          </div>
+          <h3>ضيف بضاعتك أو خدماتك</h3>
+          <p>حط منتجاتك بأسعارها ومقاساتها، وخذ رابط متجرك الخاص جاهز تشاركه مع زبائنك.</p>
+        </div>
+
+        <div class="step-drop">
+          <span class="step-badge num">3</span>
+          <div class="step-ic">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          </div>
+          <h3>استقبل الطلبيات وتابع ربحك</h3>
+          <p>كل بيعة، عربون، مصروف، أو توصيلة تنحسب أوتوماتيك وتشوف صافي ربحك قدامك.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: 7 SECTORS -->
+  <section id="sectors" class="section">
+    <div class="container">
+      <div class="sec-head">
+        <div class="eyebrow-pill">يناسب كل المشاريع</div>
+        <h2>شن نوع مشروعك؟ <span>اختاره وشوف كيف نساعدوك</span></h2>
+      </div>
+      <div class="sector-pills" id="sectorPills">
+        <button class="sector-pill active" type="button" data-sec="fashion">ملابس وأحذية وحقائب</button>
+        <button class="sector-pill" type="button" data-sec="food">حلويات ومطبخ منزلي</button>
+        <button class="sector-pill" type="button" data-sec="services">تجميل، تصوير وخدمات</button>
+        <button class="sector-pill" type="button" data-sec="repairs">صيانة وورش</button>
+        <button class="sector-pill" type="button" data-sec="preorder">طلبات مسبقة (أونلاين)</button>
+        <button class="sector-pill" type="button" data-sec="gifts">هدايا وتنسيقات</button>
+        <button class="sector-pill" type="button" data-sec="custom">نشاط متنوع / خاص</button>
+      </div>
+      <div class="sector-card">
+        <div style="max-width:560px;">
+          <h3 id="secTitle" style="font-size:1.1rem;margin-bottom:6px;">متاجر الملابس والأحذية والحقائب</h3>
+          <p id="secDesc" style="font-size:0.86rem;color:var(--muted);">رتّب بضاعتك في أقسام وأقسام فرعية، وحدد الألوان والمقاسات والكمية المتوفرة لكل مقاس — والقطعة اللي تكمل تختفي تلقائياً من المتجر عشان ما تحرجش روحك مع الزبون.</p>
+        </div>
+        <button class="btn btn-primary" type="button" data-open-auth="register">جرّب هذا القسم</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 5: PRICING (Calibrated Desktop + Mobile Proportions & Libyan Copy) -->
+  <section id="pricing" class="section">
+    <div class="container">
+      <div class="sec-head">
+        <div class="eyebrow-pill">باقات واضحة بالدينار الليبي</div>
+        <h2>ابدأ مجاناً واختار الباقة <span>اللي تناسب حجم شغلك</span></h2>
+        <p>جدّد اشتراكك بكل سهولة داخل ليبيا عن طريق سداد، موبي كاش، التحويل المصرفي، أو كرت التفعيل.</p>
+      </div>
+
+      <div class="plans-grid" id="plansGrid">
+        <div class="plan-card">
+          <div>
+            <div class="plan-name">التجربة المجانية</div>
+            <div class="plan-sub">جرّب البرنامج وشوف كيف يرتّبلك شغلك</div>
+            <div class="plan-price-row">
+              <span class="plan-price-num num">0</span>
+              <span class="plan-price-unit">د.ل / 14 يوماً</span>
+            </div>
+            <ul class="plan-list">
+              <li><span class="ok-c">✓</span> واجهة مخصصة لنوع مشروعك</li>
+              <li><span class="ok-c">✓</span> تنظيم الطلبيات والمخزن</li>
+              <li><span class="ok-c">✓</span> حساب صافي الربح والمصاريف</li>
+            </ul>
+          </div>
+          <button class="btn btn-outline" type="button" data-open-auth="register">ابدأ تجربتك المجانية</button>
+        </div>
+
+        <div class="plan-card featured">
+          <div>
+            <span class="plan-ribbon">الأنسب لأغلب المشاريع</span>
+            <div class="plan-name">الباقة الاحترافية</div>
+            <div class="plan-sub">كل ما تحتاجه لتكبر مشروعك وتزيد مبيعاتك</div>
+            <div class="plan-price-row">
+              <span class="plan-price-num num">45</span>
+              <span class="plan-price-unit">د.ل / شهرياً</span>
+            </div>
+            <ul class="plan-list">
+              <li><span class="ok-c">✓</span> رابط متجر عام خاص بمشروعك</li>
+              <li><span class="ok-c">✓</span> المقاسات والألوان، المواعيد، والصيانة</li>
+              <li><span class="ok-c">✓</span> متابعة سداد وموبي كاش وشركات التوصيل</li>
+              <li><span class="ok-c">✓</span> متابعة الزبائن وتنبيهات الأرباح</li>
+            </ul>
+          </div>
+          <button class="btn btn-primary" type="button" data-open-auth="register">افتح حسابك الآن</button>
+        </div>
+
+        <div class="plan-card">
+          <div>
+            <div class="plan-name">باقة النمو والفرق</div>
+            <div class="plan-sub">للمحلات والورش اللي عندهم موظفين وفريق عمل</div>
+            <div class="plan-price-row">
+              <span class="plan-price-num num">95</span>
+              <span class="plan-price-unit">د.ل / شهرياً</span>
+            </div>
+            <ul class="plan-list">
+              <li><span class="ok-c">✓</span> حسابات وصلاحيات للموظفين والفنيين</li>
+              <li><span class="ok-c">✓</span> دراسة جدوى وتقارير مالية شاملة</li>
+              <li><span class="ok-c">✓</span> إدارة الموردين والرواتب والسُلف</li>
+              <li><span class="ok-c">✓</span> أولوية الدعم والمساعدة السريعة</li>
+            </ul>
+          </div>
+          <button class="btn btn-outline" type="button" data-open-auth="register">اشترك في باقة النمو</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 6: FAQ -->
+  <section id="faq" class="section">
+    <div class="container">
+      <div class="sec-head">
+        <div class="eyebrow-pill">أسئلة تهمك</div>
+        <h2>إجابات واضحة <span>قبل ما تبدأ</span></h2>
+      </div>
+      <div class="faq-list">
+        <div class="faq-item open">
+          <button class="faq-q" type="button"><span>لازم نحمّل تطبيق من المتجر ولا يشتغل من المتصفح طول؟</span><span class="faq-plus">+</span></button>
+          <div class="faq-a">يشتغل مباشرة من متصفح هاتفك أو كمبيوترك بدون تحميل، وتقدر تثبّته كأيقونة على شاشة الهاتف عشان تفتحه بضغطة واحدة.</div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q" type="button"><span>كيف ندفع الاشتراك داخل ليبيا؟</span><span class="faq-plus">+</span></button>
+          <div class="faq-a">بكل بساطة عن طريق سداد، موبي كاش، تحويل مصرفي، أو كرت تفعيل فوري — وما تحتاجش بطاقة دولية أبداً.</div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q" type="button"><span>هل يقدر الزبون يشوف أسعار التكلفة متاعي أو بيانات زبائن ثانيين؟</span><span class="faq-plus">+</span></button>
+          <div class="faq-a">أبداً — الزبون يشوف فقط المنتجات والأسعار اللي تختار تعرضها، أما أسعار التكلفة وأرقام الزبائن وحساباتك فتبقى سرّية تماماً ليك وحدك.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- WAVY FOOTER -->
+  <div class="wave-footer-wrap">
+    <svg class="wave-svg" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0,64 C280,120 560,10 880,68 C1120,110 1300,36 1440,54 L1440,120 L0,120 Z" fill="var(--wave-back)"></path>
+      <path d="M0,84 C320,26 640,124 980,66 C1200,30 1340,78 1440,68 L1440,120 L0,120 Z" fill="var(--wave-front)"></path>
+    </svg>
+    <footer class="wave-footer">
+      <div class="container">
+        <div class="footer-top">
+          <div>
+            <div style="font-size:1.15rem;font-weight:700;margin-bottom:6px;">مشروعي من بيتي</div>
+            <div style="font-size:0.85rem;opacity:0.92;">رفيقك اليومي لتنظيم مشروعك ومضاعفة أرباحك في ليبيا</div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;">
+            <button class="btn" style="background:#FFF;color:#4328D6;" type="button" data-open-auth="register">افتح حسابك المجاني</button>
+            <button class="btn" style="background:rgba(255,255,255,0.16);color:#FFF;border:1px solid rgba(255,255,255,0.35);" type="button" data-open-auth="login">تسجيل الدخول</button>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <div>© 2026 مشروعي من بيتي — جميع الحقوق محفوظة</div>
+          <div class="footer-links">
+            <a href="#features">المميزات</a>
+            <a href="#benefits">شن تستفيد؟</a>
+            <a href="#how">كيف تبدأ</a>
+            <a href="#pricing">الباقات</a>
+            <a href="#faq">الأسئلة</a>
+          </div>
+          <a href="#" class="back-top" aria-label="العودة للأعلى">↑</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- AUTH MODAL -->
+  <div class="modal-bg" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <h3 id="authTitle" style="font-size:1.08rem;">افتح حساب مشروعك الجديد</h3>
+        <button id="closeModal" style="font-size:1.1rem;padding:4px 8px;" type="button" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="auth-tabs">
+        <button id="tabReg" class="auth-tab active" type="button">حساب جديد</button>
+        <button id="tabLog" class="auth-tab" type="button">تسجيل الدخول</button>
+      </div>
+      <form id="authForm">
+        <div id="regOnly">
+          <input id="authName" maxlength="100" class="field" type="text" placeholder="اسمك الكامل *" aria-label="الاسم الكامل" />
+          <input id="authProject" maxlength="100" class="field" type="text" placeholder="اسم مشروعك أو متجرك *" aria-label="اسم المشروع" />
+        </div>
+        <input id="authEmail" maxlength="180" class="field" type="email" placeholder="البريد الإلكتروني *" aria-label="البريد الإلكتروني" required />
+        <input id="authPassword" maxlength="64" class="field" type="password" placeholder="كلمة المرور (6 أحرف أو أكثر) *" aria-label="كلمة المرور" required />
+        <div id="authErrorBox" style="display:none;margin-bottom:10px;padding:9px 12px;border-radius:10px;background:rgba(239,68,68,0.12);color:#DC2626;font-size:0.82rem;font-weight:600;"></div>
+        <button id="authSubmit" class="btn btn-primary" style="width:100%;" type="submit">ابدأ الآن مجاناً</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const toggleBtn = document.getElementById('themeToggleBtn');
+      const iconMoon = document.getElementById('themeIconMoon');
+      const iconSun = document.getElementById('themeIconSun');
+
+      function applyMode(mode) {
+        const isDark = mode === 'dark';
+        root.setAttribute('data-mode', isDark ? 'dark' : 'light');
+        if (iconMoon) iconMoon.style.display = isDark ? 'none' : 'block';
+        if (iconSun) iconSun.style.display = isDark ? 'block' : 'none';
+        try { localStorage.setItem('mashroui_landing_mode', isDark ? 'dark' : 'light'); } catch {}
+      }
+      let savedMode = 'light';
+      try { savedMode = localStorage.getItem('mashroui_landing_mode') || 'light'; } catch {}
+      applyMode(savedMode);
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', () => {
+          applyMode(root.getAttribute('data-mode') === 'dark' ? 'light' : 'dark');
+        });
+      }
+
+      // Show "لوحة مشروعي" if merchant already has a session token
+      try {
+        const rawTok = localStorage.getItem('mashroui_v5_bearer_token');
+        const tok = rawTok ? JSON.parse(rawTok) : '';
+        if (tok && typeof tok === 'string' && tok.length > 10) {
+          const goBtn = document.getElementById('goAppBtn');
+          const logBtn = document.getElementById('navLoginBtn');
+          const regBtn = document.getElementById('navRegisterBtn');
+          if (goBtn) goBtn.style.display = 'inline-flex';
+          if (logBtn) logBtn.style.display = 'none';
+          if (regBtn) regBtn.style.display = 'none';
+        }
+      } catch {}
+
+      // 7 Sectors switcher
+      const SEC_DATA = {
+        fashion: ['متاجر الملابس والأحذية والحقائب', 'رتّب بضاعتك في أقسام وأقسام فرعية، وحدد الألوان والمقاسات والكمية المتوفرة لكل مقاس — والقطعة اللي تكمل تختفي تلقائياً من المتجر عشان ما تحرجش روحك مع الزبون.'],
+        food: ['مشاريع الحلويات والمطبخ المنزلي', 'سجّل مكونات كل طبق أو بوكس بالجرام والعلبة عشان تعرف تكلفته الحقيقية وتخصم المواد الخام من مخزنك أوتوماتيك مع كل طلبية.'],
+        services: ['التجميل، التصوير، التصميم والدروس', 'جدول مواعيد مرتّب يمنع حجز زبونين في نفس الوقت، يحسب وقت الراحة بين الجلسات، ويجهّزلك رسالة تذكير على واتساب بضغطة زر.'],
+        repairs: ['ورش الصيانة والهواتف والأجهزة', 'افتح تذكرة لكل جهاز برقمه التسلسلي، اخصم قطع الغيار من مخزنك، واطبع للزبون إيصال استلام وضمان تقدر تتحقق منه في ثانية.'],
+        preorder: ['الطلبات المسبقة والشراء أونلاين', 'احسب سعر القطعة بالدولار أو اليورو أو التونسي مع الشحن الدولي والعربون، وطلّع سعرك النهائي بالدينار الليبي مع هامش ربح مضمون.'],
+        gifts: ['مشاريع الهدايا والتنسيقات', 'اجمع بين حساب مكونات التغليف والورد وبين اختيار أحجام وألوان البوكسات مع أكواد خصم للمناسبات والأعياد.'],
+        custom: ['نشاط متنوع أو مخصص', 'لو مشروعك يجمع بين البيع والخدمات أو الصيانة معاً، تقدر تشغّل كل الأدوات في حساب واحد وتتحكم فيها براحتك.'],
+      };
+      const pillsEl = document.getElementById('sectorPills');
+      if (pillsEl) {
+        pillsEl.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-sec]');
+          if (!b || !SEC_DATA[b.dataset.sec]) return;
+          const [t, d] = SEC_DATA[b.dataset.sec];
+          document.getElementById('secTitle').textContent = t;
+          document.getElementById('secDesc').textContent = d;
+          pillsEl.querySelectorAll('.sector-pill').forEach((x) => x.classList.toggle('active', x === b));
+        });
+      }
+
+      document.querySelectorAll('.faq-q').forEach((q) => {
+        q.addEventListener('click', () => q.closest('.faq-item').classList.toggle('open'));
+      });
+
+      // Dynamic public plans sync from /api/public/plans
+      function esc(str) {
+        return String(str || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+      fetch('/api/public/plans')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const grid = document.getElementById('plansGrid');
+          if (!grid || !data || !Array.isArray(data.plans) || data.plans.length === 0) return;
+          const published = data.plans.filter((p) => p && p.pricingStatus === 'published' && Number.isFinite(Number(p.priceLYD)));
+          if (published.length < 2) return;
+          grid.innerHTML = published.slice(0, 3).map((p, idx) => {
+            const isFeat = idx === 1;
+            const daysLbl = p.durationDays ? `${p.durationDays} يوماً` : 'شهرياً';
+            return `
+              <div class="plan-card ${isFeat ? 'featured' : ''}">
+                <div>
+                  ${isFeat ? '<span class="plan-ribbon">الأنسب لأغلب المشاريع</span>' : ''}
+                  <div class="plan-name">${esc(p.nameAr || p.name || p.id)}</div>
+                  <div class="plan-sub">${esc(p.descriptionAr || 'باقة مرنة لإدارة مشروعك في ليبيا')}</div>
+                  <div class="plan-price-row">
+                    <span class="plan-price-num num">${Number(p.priceLYD).toFixed(0)}</span>
+                    <span class="plan-price-unit">د.ل / ${esc(daysLbl)}</span>
+                  </div>
+                  <ul class="plan-list">
+                    <li><span class="ok-c">✓</span> واجهة مخصصة لنوع مشروعك</li>
+                    <li><span class="ok-c">✓</span> تنظيم الطلبيات والمخزن والأرباح</li>
+                    ${p.storefrontEnabled !== false ? '<li><span class="ok-c">✓</span> رابط متجر عام خاص بمشروعك</li>' : ''}
+                  </ul>
+                </div>
+                <button class="btn ${isFeat ? 'btn-primary' : 'btn-outline'}" type="button" data-open-auth="register">ابدأ الآن</button>
+              </div>`;
+          }).join('');
+          bindAuthButtons();
+        })
+        .catch(() => {});
+
+      // Real Auth Modal wired to /api/auth/register & /api/auth/login
+      const modal = document.getElementById('authModal');
+      const tabReg = document.getElementById('tabReg');
+      const tabLog = document.getElementById('tabLog');
+      const regOnly = document.getElementById('regOnly');
+      const authTitle = document.getElementById('authTitle');
+      const authSubmit = document.getElementById('authSubmit');
+      const errBox = document.getElementById('authErrorBox');
+      let currentMode = 'register';
+
+      function showErr(msg) {
+        if (!errBox) return;
+        if (!msg) { errBox.style.display = 'none'; errBox.textContent = ''; return; }
+        errBox.style.display = 'block';
+        errBox.textContent = msg;
+      }
+
+      function setAuth(m) {
+        currentMode = m === 'login' ? 'login' : 'register';
+        const isR = currentMode === 'register';
+        tabReg.classList.toggle('active', isR);
+        tabLog.classList.toggle('active', !isR);
+        regOnly.style.display = isR ? 'block' : 'none';
+        authTitle.textContent = isR ? 'افتح حساب مشروعك الجديد' : 'تسجيل الدخول لحسابك';
+        authSubmit.textContent = isR ? 'ابدأ الآن مجاناً' : 'دخول إلى مشروعي';
+        showErr('');
+      }
+
+      function bindAuthButtons() {
+        document.querySelectorAll('[data-open-auth]').forEach((b) => {
+          if (b.dataset.boundAuth) return;
+          b.dataset.boundAuth = '1';
+          b.addEventListener('click', () => {
+            setAuth(b.dataset.openAuth);
+            modal.classList.add('open');
+          });
+        });
+      }
+      bindAuthButtons();
+      tabReg.addEventListener('click', () => setAuth('register'));
+      tabLog.addEventListener('click', () => setAuth('login'));
+      document.getElementById('closeModal').addEventListener('click', () => modal.classList.remove('open'));
+      modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') modal.classList.remove('open'); });
+
+      document.getElementById('authForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        showErr('');
+        const email = (document.getElementById('authEmail')?.value || '').trim();
+        const password = document.getElementById('authPassword')?.value || '';
+        const name = (document.getElementById('authName')?.value || '').trim();
+        const projectName = (document.getElementById('authProject')?.value || '').trim();
+        if (currentMode === 'register' && (name.length < 2 || projectName.length < 2)) {
+          showErr('يرجى إدخال اسمك الكامل واسم مشروعك');
+          return;
+        }
+        if (!email || password.length < 6) {
+          showErr('يرجى إدخال بريد إلكتروني صحيح وكلمة مرور من 6 أحرف على الأقل');
+          return;
+        }
+        authSubmit.disabled = true;
+        try {
+          const endpoint = currentMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+          const payload = currentMode === 'register' ? { name, projectName, email, password } : { email, password };
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.token) {
+            throw new Error(data.error || 'تعذر إتمام العملية، تأكد من البيانات وحاول مجدداً');
+          }
+          localStorage.setItem('mashroui_v5_bearer_token', JSON.stringify(data.token));
+          window.location.href = '/app';
+        } catch (err) {
+          showErr(err.message || 'حدث خطأ في الاتصال بالخادم');
+        } finally {
+          authSubmit.disabled = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
