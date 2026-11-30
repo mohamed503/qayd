@@ -10,3 +10,4 @@ node_modules/
 # النسخ الاحتياطية وأرشيف التدقيق المحلي (تبقى محلياً ولا تُرفع للسحابة)
 .remediation_backups/
 review/
+tests/perf/results/

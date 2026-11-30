@@ -14,7 +14,9 @@
     "diagnose:live": "node scripts/live-diagnostics.js",
     "test:rls-live": "node --test tests/live_rls_tenant_isolation.test.js",
     "test:pg": "node tests/pg/run-migrations.mjs",
-    "test:backup": "node tests/pg/backup-drill.mjs"
+    "test:backup": "node tests/pg/backup-drill.mjs",
+    "perf:baseline": "node tests/perf/baseline.mjs",
+    "perf:pgsize": "node tests/perf/pg-size.mjs"
   },
   "engines": {
     "node": ">=18.0.0"
