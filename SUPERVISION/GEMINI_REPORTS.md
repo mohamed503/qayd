@@ -70,3 +70,47 @@ STOP
 ## REPORT-003 على ORDER-003 — نفّذه Claude بعد توقف Gemini
 الحالة: SUBMITTED. التفاصيل والأرقام: `PERF-BASELINE.md` و`HANDOFF.md`. T0/T1 من Gemini مع تصحيح المشرف؛ T2/T3 من Claude. لم يُراجَع عمل Claude من طرف مستقل.
 STOP
+
+## REPORT-004 — مراجعة مستقلة لعمل Claude (DeepSeek) — 2026-12-01
+الحالة: SUBMITTED — مراجعة فقط؛ لم أعدّل كودًا ولم أنفّذ commit/push.
+الفرع: `phase1-2-fixes` @ `95c1411`، شجرة نظيفة. مجلد العمل: `D:\qayd-deepseek` فقط.
+
+### البيئة
+`node v24.22.0` · `npm 11.19.1` · `git status` نظيف · `.env=False` · `initdb=True`.
+
+### الأوامر (نُفِّذت فعلاً)
+- `npm.cmd test` → exit 0 | `tests 354, pass 353, fail 0, todo 1` (todo = FI-05/F5).
+- `npm.cmd run test:pg` → exit 0 | `OK 001..023` (23) + `KNOWN-DEFECT F2 REPRODUCED b1_f2.sql`.
+- `npm.cmd run test:backup` → exit 0 | `PASS K1..K7`.
+
+### الفهم (10 أسطر)
+- الهدف: إدارة متاجر ومحاسبة للسوق الليبي ببداية مجانية وتصميم Tier L.
+- المرجع الحاكم: `PLAN_OF_RECORD` + `PLAN-REVIEW §5–§8`، والكود المقاس هو الحقيقة.
+- المنفّذ: R0 وR1a منجزان بانتظار قبول المالك؛ R1b ثم R2 (تصميم فقط).
+- المنجز: خطة/ADR، نسخ مشفّر مُختبر، خط أساس أداء، F17/F19.
+- التالي: R1b (E2E، سجلات، F13/F14، خطة Staging) ثم R2، ثم R3.
+- الممنوع: Migration قبل قبول R2، تعديل 001–023 أو ترتيب R0–R12، Supabase/شبكة، Docker، أسرار، حلول ترقيعية/fallback صامت.
+- العيوب المفتوحة P0: F2,F3,F8–F10,F15,F18,F20,F22,F24 — لا تُرقّع.
+- الحجوزات/COD معتمدة بالقيم الافتراضية ولا كود قبل R2.
+- PASS = أمر + exit + مخرج، لا ادعاء.
+- المسار عربي: `fileURLToPath` لا `URL.pathname`.
+
+### ملاحظات المراجعة (بالخطورة)
+1. **[متوسط-عالٍ] تغطية التحقق أضيق من النسخة (مثبت بالقراءة):** `backup.mjs:97-105` ينسخ pg_dump كل المخططات (بلا `-n`)، بينما `common.mjs:236-241` يقصر manifest على جداول `public,auth` و`pg_tables` (لا sequences/views)، و`restore.mjs:191-199` يتحقق منها فقط. إعادة إنتاج: جدول في مخطط `extra` + sequence ثم backup/restore؛ لا يظهران في `tableCount` ولا يُقارنان ⇒ استعادة تفسد sequence تمرّ ناجحة.
+2. **[متوسط] `perf:baseline` يخرج 0 دائماً:** `baseline.mjs:114 process.exit(0)` بعد تسجيل `out.error` (97-101)، فـOOM عند L لا يُفشل الأمر. إعادة إنتاج: `npm run perf:baseline -- L` ثم فحص exit code.
+3. **[متوسط] p95 على الناجح فقط:** `baseline.mjs:40,45` يستبعد غير-2xx من الإحصاء ويُخزّن الفشل منفصلاً، و`PERF-BASELINE` لا يعرض عدد الفشل ⇒ خطوة تفشل نصفها تُعرض p95 للناجح فقط.
+4. **[متوسط] أرقام checkout بلا حدود:** تُقاس بعد `lift-limits` (`baseline.mjs:74,79` + `server-child.mjs:55`)، و`TRUST_PROXY=true` + XFF مزوّر (`23,51`) يعطّل حد الطلبات (F18) ⇒ القياس لا يمثل الإنتاج.
+5. **[متوسط-منخفض] فشل manifest يترك نسخة يتيمة:** `backup.mjs:187` ينقل `backup.dump.enc` قبل كتابة manifest (218)، والتنظيف `222-228` لا يحذفه، ثم `76-78` يمنع retry في نفس المجلد.
+6. **[منخفض] K6 لا يثبت حذف `.partial`:** `backup-drill.mjs:146-154` يفحص غياب manifest فقط؛ `backup.mjs` بلا `finally`/معالج إشارة عند SIGKILL فيبقى `backup.dump.enc.partial` (وdocstring `:27` غير دقيق).
+7. **[شك غير مثبت] OOM L:** الأداة تكرّر الحالة (`server-child.mjs:29 structuredClone`, `:42 JSON.stringify`) قبل/مع الحفظ؛ قد يضخّم أثر الأداة. F20 يبقى صحيحاً اتجاهياً لكن الرقم يحتاج فصلاً.
+8. **[شك غير مثبت] `pg-size.mjs:32`:** يفترض 16 صفاً/فاتورة ولا يدرج `journal_*` (020) إن كتبها POS؛ 4,656B قد يقلّل.
+9. **[إيجابي] F17/F19:** توحيد `normalizeProductVariants` ونقل الاستيراد إلى `preserve` بلا إسقاط حقول؛ كل مستدعيي التوقيع محدّثون (`inventory.js:149`, `migration.js:241`, `platform.test.js:1790`). F19: 413 بعد تفريغ الجسم وسقف 64MB، بلا تخزين زائد.
+10. **[إيجابي] K1–K7 حقيقية على PG16** (لا Mock): K2 SHA+HMAC، K5 كتابة متزامنة، K6 قتل، K7 أسرار.
+
+### أسئلة/تعارضات
+- هل يجب أن يغطي manifest كل المخططات و`pg_sequences` (وإلا فالثغرة أعلاه تبقى)؟
+- هل يجب أن يفشل `perf:baseline` عند `out.error` ليكون بوابة؟
+- `HANDOFF:7` يقول "تغيير المنطق الوحيد F17 ورسالة F19"، لكن `d5db241` يغيّر أيضاً سقف قراءة الجسم (64MB) ومسار `preserve` — أوسع من "رسالة".
+- `REPORT-003` ذكر أن عمل Claude "لم يُراجَع من طرف مستقل"؛ هذا التقرير يغطي ذلك.
+
+STOP
