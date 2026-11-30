@@ -1773,7 +1773,8 @@ test('55. [STEP 45] Complete Super-Admin isolation: standalone /admin portal + z
 
 test('56. [STEP 46] Multi-Currency 2-decimal FX vs 3-decimal LYD precision + 6 Business Sectors + Product Variants + Pre-Order FX Accounting', async () => {
   const { FX_CURRENCIES, toCents, fromCents, roundFX, convertFXToLYD, computeFXVarianceLYD } = await import('../src/core/money.js');
-  const { BUSINESS_SECTORS, normalizeProductVariants, computePreOrderCostLYD } = await import('../src/core/sectors.js');
+  const { BUSINESS_SECTORS, computePreOrderCostLYD } = await import('../src/core/sectors.js');
+  const { normalizeProductVariants } = await import('../src/core/inventory.js');
   const { createOrder } = await import('../src/core/orders.js');
 
   assert.equal(FX_CURRENCIES.LYD.decimals, 3);
@@ -1786,7 +1787,7 @@ test('56. [STEP 46] Multi-Currency 2-decimal FX vs 3-decimal LYD precision + 6 B
 
   assert.deepEqual(Object.keys(BUSINESS_SECTORS).sort(), ['custom', 'fashion', 'food', 'gifts', 'preorder', 'repairs', 'services']);
 
-  const vars = normalizeProductVariants('S, M, L, XL', 85.5);
+  const vars = normalizeProductVariants('S, M, L, XL', { fallbackPrice: 85.5 });
   assert.equal(vars.length, 4);
   assert.equal(vars[0].label, 'S');
   assert.equal(vars[0].price, 85.5);

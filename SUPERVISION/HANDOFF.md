@@ -4,7 +4,7 @@
 1. هذا الملف. 2. `docs/PLAN_OF_RECORD.md`. 3. `PLAN-REVIEW.md` §5–§8. 4. الأمر المفتوح. (لا حاجة لسجل الأوامر القديم.)
 
 ## الحالة
-الفرع `phase1-2-fixes` (محلي، بلا push). **R0 وR1a منجزان** بانتظار قبول المالك. لا تغيير في منطق التطبيق بعد `50618f6`. Staging مجمّد. التالي: R1b ثم R2.
+الفرع `phase1-2-fixes` (محلي، بلا push). **R0 وR1a منجزان** بانتظار قبول المالك. تغيير المنطق الوحيد بعد `50618f6`: F17 ورسالة F19. Staging مجمّد. التالي: R1b ثم R2.
 
 ## قواعد لا تُخرق
 - الأصح لا الأقل تعديلاً؛ لا قيمتين لحقيقة واحدة؛ لا fallback صامت؛ لا ترقيع لمسار سيُستبدل.
@@ -15,7 +15,7 @@
 - المسار عربي: استخدم `fileURLToPath`، ولا تستخدم `URL.pathname`.
 
 ## أوامر التحقق
-`npm.cmd test` (343 + 1 todo) · `npm.cmd run test:pg` (23 OK + F2 متوقع) · `npm.cmd run test:backup` (K1–K7) · `npm.cmd run perf:baseline -- S M` · `npm.cmd run perf:pgsize` · بصمة الواجهة `a1d766c7`.
+`npm.cmd test` (353 + 1 todo) · `npm.cmd run test:pg` (23 OK + F2 متوقع) · `npm.cmd run test:backup` (K1–K7) · `npm.cmd run perf:baseline -- S M` · `npm.cmd run perf:pgsize` · بصمة الواجهة `a1d766c7`.
 
 ## العيوب المفتوحة
 | # | الشدة | العيب | الإثبات | يُحل في |
@@ -27,10 +27,12 @@
 | F13 | P1 | التشخيص يعلن نوع التخزين استنتاجاً | قراءة | R1b |
 | F14 | P2 | ملف اختبار فارغ | 0 بايت | R1b |
 | F15 | P0 | بيع POS ينقص `qty` لا `stock` (بعد البيع: 1000000 / 999999) | تشغيل | R4 |
-| F17 | P0 | تصدير ثم استيراد يُسقط `sku, barcode, attributes, cost, isActive, img` للمتغير | تشغيل (`migration.js` + `sectors.js:112`) | قرار المالك |
 | F18 | P0 | `NODE_ENV=production` يثق بأول `X-Forwarded-For`: تزوير العنوان يتجاوز حد الطلبات والدخول | قراءة `index.js:122` + تجاوز فعلي لحد الطلبات بـ TRUST_PROXY | R3 |
-| F19 | P0 | استيراد نسخة ‎3.85MB (ألف فاتورة) ⇒ `ECONNRESET`؛ حد الجسم 2MB | تشغيل | R7/قرار المالك |
 | F20 | P0 | الخادم ينهار OOM عند حفظ متجر 100K فاتورة، ويوقف الجميع | تشغيل | R6 |
+| F17 | مغلق | متغيرات النسخ: دالة واحدة `normalizeProductVariants` في `inventory.js` + `importReport` | `tests/backup_roundtrip_variants.test.js` | — |
+| F19 | P1 | الرسالة أُصلحت (413 بعد تفريغ الجسم)، والحد 2MB باقٍ: متجر بنحو ألف فاتورة لا يُستعاد من التطبيق | اختبار | R2 تصميم، R7 تنفيذ |
+| F22 | P0 | الاستيراد يُسقط حقولاً غير المتغيرات بعد بيع POS واحد: `menuItems.{costPrice,categoryId,attributes,barcode,stock}`؛ `invoices.{items,payments,shiftId,warehouseId,branchId,customerId,discount*,createdBy...}`؛ `bookings.{shiftId,warehouseId,customerId,subtotal,discount,remaining...}`؛ `inventoryMovements.{productId,variantId,warehouseId,actorId...}`؛ `auditLog.{actorId,actorName,at}`؛ ومجموعات `posReturns,posExchanges,accountMappings,paymentChannels,orders,products` (الأخيران قد يكونان مرآة) | تشغيل دورة كاملة | قرار المالك |
+| F23 | P1 | الاستيراد يعيد توليد معرّفات المنتجات حتى لنفس المتجر؛ أثره على المراجع غير المحوَّلة لم يُحصر | تشغيل (`productId remapped: true`) | مع F22 |
 
 ## R1b — المطلوب التالي (بعد القبول)
 1. E2E متصفح للمسارات الحرجة (دخول، بيع POS، مرتجع، فاتورة، طباعة). اختيار الأداة يحتاج إذن تبعية؛ اعرض خيارين بتكلفتهما.

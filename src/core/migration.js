@@ -7,7 +7,7 @@ import { roundLYD, todayISO, sanitizeImageUrl, generateUUID, deterministicUUID, 
 import { normalizeFeasibilityInput } from './feasibility.js';
 import { normalizeAppointmentSettings, normalizeAppointment } from './appointments.js';
 import { normalizeRepairTicket } from './repairs.js';
-import { normalizeProductVariants } from './sectors.js';
+import { normalizeProductVariants } from './inventory.js';
 
 export const CURRENT_SCHEMA_VERSION = 5;
 const TENANT_UUID_NAMESPACE = 'mashroui-min-beiti-v5-tenant';
@@ -173,7 +173,7 @@ export function createEmptyProjectState({ tenantId = null, ownerId = null, proje
  * ترحيل آمن من النسخة القديمة v4 (أو ملف نسخ احتياطي قديم بمعرّفات غير UUID) إلى v5 بدون فقدان أي بيانات
  * ويحول جميع المعرّفات والمفاتيح الأجنبية حتمياً إلى UUID قياسي متوافق مع PostgreSQL.
  */
-export function migrateAndValidateState(rawInput, { legacyCrm = null, legacyAcad = null, legacyTrainer = null, tenantId = null, ownerId = null, scopeToTenant = false } = {}) {
+export function migrateAndValidateState(rawInput, { legacyCrm = null, legacyAcad = null, legacyTrainer = null, tenantId = null, ownerId = null, scopeToTenant = false, report = null } = {}) {
   if (!rawInput || typeof rawInput !== 'object' || Array.isArray(rawInput)) {
     throw new Error('ملف البيانات تالف أو بصيغة غير صالحة (يجب أن يكون كائن JSON)');
   }
@@ -219,6 +219,7 @@ export function migrateAndValidateState(rawInput, { legacyCrm = null, legacyAcad
   }));
 
   // 3. المنتجات والوصفات (مع تعقيم XSS في روابط الصور وتوحيد UUID للوصفات)
+  const seenCodes = { sku: new Set(), barcode: new Set() };
   base.menuItems = safeArray(rawInput.menuItems).map((m, idx) => ({
     id: toEntityUUID(m.id, `prod_${idx}`, idMap, tenantScopeId),
     name: String(m.name || 'منتج').trim(),
@@ -236,7 +237,13 @@ export function migrateAndValidateState(rawInput, { legacyCrm = null, legacyAcad
             unit: String(r.unit || 'قطعة'),
           }))
       : [],
-    ...(Array.isArray(m.variants) && m.variants.length > 0 ? { variants: normalizeProductVariants(m.variants, roundLYD(Math.max(0, Number(m.price) || 0), 3)) } : {}),
+    ...(Array.isArray(m.variants) && m.variants.length > 0 ? {
+      variants: normalizeProductVariants(m.variants, {
+        fallbackPrice: roundLYD(Math.max(0, Number(m.price) || 0), 3),
+        fallbackCost: roundLYD(Math.max(0, Number(m.unitCost) || 0), 3),
+        productId: m.id ?? null, seen: seenCodes, preserve: true, report,
+      }),
+    } : {}),
     isActive: m.isActive !== false,
   }));
 
@@ -671,7 +678,7 @@ export function exportFullBackup(state) {
   );
 }
 
-export function importFullBackup(jsonString, tenantId = null, ownerId = null) {
+export function importFullBackup(jsonString, tenantId = null, ownerId = null, { report = null } = {}) {
   let parsed;
   try {
     parsed = JSON.parse(String(jsonString || ''));
@@ -679,5 +686,5 @@ export function importFullBackup(jsonString, tenantId = null, ownerId = null) {
     throw new Error('تعذر قراءة ملف النسخة الاحتياطية: صيغة JSON تالفة');
   }
   const payload = parsed && parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
-  return migrateAndValidateState(payload, { tenantId, ownerId, scopeToTenant: true });
+  return migrateAndValidateState(payload, { tenantId, ownerId, scopeToTenant: true, report });
 }

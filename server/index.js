@@ -126,6 +126,7 @@ function getClientIp(req, trustProxy = false) {
   return req?.socket?.remoteAddress || 'unknown';
 }
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
+const MAX_DISCARD_BYTES = 64 * 1024 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQ = 240;
 const MAX_CACHED_TENANTS = 200;
@@ -613,17 +614,21 @@ function getCachedFrontendHtml() {
   function readJsonBody(req) {
     return new Promise((resolve, reject) => {
       let size = 0;
+      let tooLarge = null;
       const chunks = [];
       req.on('data', (chunk) => {
         size += chunk.length;
         if (size > MAX_BODY_BYTES) {
-          reject(Object.assign(new Error('حجم الطلب يتجاوز الحد المسموح (2MB)'), { statusCode: 413 }));
-          req.destroy();
+          // نهمل الباقي دون تخزينه ونرد 413 بعد انتهاء الإرسال (الرد المبكر يقطع الاتصال قبل وصوله)، وبسقف ثابت
+          chunks.length = 0;
+          tooLarge = Object.assign(new Error('حجم الطلب يتجاوز الحد المسموح (2MB)'), { statusCode: 413 });
+          if (size > MAX_DISCARD_BYTES) { reject(tooLarge); req.destroy(); }
           return;
         }
         chunks.push(chunk);
       });
       req.on('end', () => {
+        if (tooLarge) return reject(tooLarge);
         if (!chunks.length) return resolve({});
         try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
         catch { reject(Object.assign(new Error('صيغة JSON غير صالحة في جسم الطلب'), { statusCode: 400 })); }
@@ -3406,9 +3411,10 @@ function getCachedFrontendHtml() {
         requireOwner(session);
         const body = await readJsonBody(req);
         subs.assertPlanLimit(tid, 'maxStorageMB', calcStateStorageMB(null, body), { increment: 0 });
+        const importReport = [];
         const migrated = await withTenantLock(tid, async () => {
           const cur = await _getOrCreateTenantStateUnlocked(tid, pName, uid);
-          const next = importFullBackup(typeof body === 'string' ? body : JSON.stringify(body), tid, uid);
+          const next = importFullBackup(typeof body === 'string' ? body : JSON.stringify(body), tid, uid, { report: importReport });
           if (Number.isFinite(cur?.stateVersion)) next.stateVersion = cur.stateVersion;
           try {
             await storage.saveTenantState(tid, next);
@@ -3419,7 +3425,7 @@ function getCachedFrontendHtml() {
           }
           return next;
         });
-        return sendJson(res, 200, { ok: true, schemaVersion: migrated.schemaVersion });
+        return sendJson(res, 200, { ok: true, schemaVersion: migrated.schemaVersion, importReport: importReport.slice(0, 500), importReportTotal: importReport.length });
       }
 
       return sendJson(res, 404, { error: 'المسار غير موجود' });

@@ -2,7 +2,7 @@
  * قوالب القطاعات المنزلية الليبية الـ 6 + نظام المتغيرات + حساب الطلب المسبق بالعملة الأجنبية (STEP 46)
  */
 
-import { roundLYD, addLYD, subLYD, roundFX, convertFXToLYD, computeFXVarianceLYD, generateUUID } from './money.js';
+import { roundLYD, addLYD, subLYD, roundFX, convertFXToLYD, computeFXVarianceLYD } from './money.js';
 
 export const BUSINESS_SECTORS = {
   food: {
@@ -107,40 +107,6 @@ export const BUSINESS_SECTORS = {
 
 export function getSectorConfig(sectorId) {
   return BUSINESS_SECTORS[sectorId] || BUSINESS_SECTORS.food;
-}
-
-export function normalizeProductVariants(rawVariants, fallbackPrice = 0) {
-  if (!rawVariants) return [];
-  let list = rawVariants;
-  if (typeof rawVariants === 'string') {
-    list = rawVariants
-      .split(/[,،\n]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((label) => ({ label, price: fallbackPrice, stock: 0 }));
-  }
-  if (!Array.isArray(list)) return [];
-  return list
-    .map((v) => {
-      if (typeof v === 'string') {
-        const label = v.trim().slice(0, 60);
-        if (!label) return null;
-        return { id: generateUUID(), label, size: '', color: '', price: roundLYD(fallbackPrice, 3), stock: 0 };
-      }
-      if (!v || typeof v !== 'object') return null;
-      const label = String(v.label || [v.size, v.color].filter(Boolean).join(' / ')).trim().slice(0, 60);
-      if (!label) return null;
-      return {
-        id: v.id || generateUUID(),
-        label,
-        size: String(v.size || '').trim().slice(0, 30),
-        color: String(v.color || '').trim().slice(0, 30),
-        price: roundLYD(v.price != null && Number.isFinite(Number(v.price)) ? Number(v.price) : fallbackPrice, 3),
-        stock: Math.max(0, Number(v.stock) || 0),
-      };
-    })
-    .filter(Boolean)
-    .slice(0, 50);
 }
 
 /**

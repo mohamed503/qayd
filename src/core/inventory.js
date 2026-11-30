@@ -4,7 +4,7 @@
  * يمنع تماماً الخصم العشوائي لجميع المواد، ويطبق Idempotency لمنع تكرار الخصم أو الاسترجاع.
  */
 
-import { roundLYD, addLYD, subLYD, mulLYD, divLYD, sumLYD, clampNonNegative, generateId, generateUUID, todayISO, daysBetweenISO } from './money.js';
+import { roundLYD, addLYD, subLYD, mulLYD, divLYD, sumLYD, clampNonNegative, generateId, generateUUID, sanitizeImageUrl, todayISO, daysBetweenISO } from './money.js';
 import { analyzeSuppliersAndPriceTrends } from './procurement.js';
 
 export const UNIT_CONVERSIONS = {
@@ -146,7 +146,7 @@ export function upsertProduct(state, payload) {
     ? normalizeProductAttributesPro(payload.attributes)
     : (Array.isArray(existingProd?.attributes) ? existingProd.attributes : []);
   const variants = payload.variants !== undefined
-    ? normalizeProductVariantsPro(payload.variants, { fallbackPrice: price, fallbackCost: unitCost, productId: targetProdId, state })
+    ? normalizeProductVariants(payload.variants, { fallbackPrice: price, fallbackCost: unitCost, productId: targetProdId, state })
     : (Array.isArray(existingProd?.variants) ? existingProd.variants : []);
 
   if (existingProd) {
@@ -1031,10 +1031,27 @@ export function generateVariantCombinations(rawAttrs, { basePrice = 0, baseCost 
   });
 }
 
-export function normalizeProductVariantsPro(rawVariants, { fallbackPrice = 0, fallbackCost = 0, productId = null, state = null } = {}) {
-  if (!Array.isArray(rawVariants)) return [];
-  const seenSku = new Set();
-  const seenBarcode = new Set();
+const VARIANT_OPTIONAL_FIELDS = ['name', 'size', 'color', 'costPrice', 'qty', 'image', 'createdAt', 'updatedAt'];
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function duplicateError(code, message) {
+  return Object.assign(new Error(message), { code, statusCode: 409 });
+}
+
+/**
+ * المصدر الوحيد لشكل متغير المنتج في النظام (التحرير + استيراد النسخ).
+ * - preserve=true (استيراد): لا قصّ ولا إسقاط بصمت؛ كل حقل مجهول أو قيمة تغيّرت يُكتب في report،
+ *   واختلاف qty عن stock يُحفظ ويُبلَّغ دون اختيار أحدهما (F15 يُحل في R4).
+ * - seen: مجموعات SKU/Barcode مشتركة عبر منتجات المتجر الواحد.
+ */
+export function normalizeProductVariants(rawVariants, {
+  fallbackPrice = 0, fallbackCost = 0, productId = null, state = null, seen = null, preserve = false, report = null,
+} = {}) {
+  let list = rawVariants;
+  if (typeof list === 'string') list = list.split(/[,،\n]+/).map((x) => x.trim()).filter(Boolean);
+  if (!Array.isArray(list)) return [];
+  const seenSku = seen?.sku || new Set();
+  const seenBarcode = seen?.barcode || new Set();
 
   // جمع SKU و Barcode من بقية منتجات نفس المشروع فقط (عزل كامل بين المشاريع)
   if (state && Array.isArray(state.menuItems)) {
@@ -1048,43 +1065,38 @@ export function normalizeProductVariantsPro(rawVariants, { fallbackPrice = 0, fa
       }
     }
   }
+  const text = (val, max) => (preserve ? String(val).trim() : String(val).trim().slice(0, max));
 
-  return rawVariants
-    .slice(0, 100)
-    .map((v) => {
-      if (!v || typeof v !== 'object') return null;
+  return (preserve ? list : list.slice(0, 100))
+    .map((raw, index) => {
+      const v = typeof raw === 'string' ? { label: raw } : raw;
+      const invalid = () => {
+        if (!preserve) return null;
+        throw Object.assign(new Error(`متغير غير صالح في المنتج (ترتيب ${index + 1}): بلا اسم أو خصائص`), { code: 'INVALID_VARIANT', statusCode: 400 });
+      };
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return invalid();
       const attrs = (v.attributes && typeof v.attributes === 'object' && !Array.isArray(v.attributes))
-        ? Object.fromEntries(Object.entries(v.attributes).map(([k, val]) => [String(k).trim().slice(0, 40), String(val).trim().slice(0, 40)]).filter(([k, val]) => k && val))
+        ? Object.fromEntries(Object.entries(v.attributes)
+          .map(([k, val]) => [text(k, 40), text(val, 40)])
+          .filter(([k, val]) => k && val && !UNSAFE_KEYS.has(k)))
         : {};
       if (!Object.keys(attrs).length) {
-        if (v.size) attrs['المقاس'] = String(v.size).trim().slice(0, 40);
-        if (v.color) attrs['اللون'] = String(v.color).trim().slice(0, 40);
+        if (v.size) attrs['المقاس'] = text(v.size, 40);
+        if (v.color) attrs['اللون'] = text(v.color, 40);
       }
-      const label = String(v.label || Object.values(attrs).join(' / ')).trim().slice(0, 80);
-      if (!label) return null;
-      const sku = String(v.sku || '').trim().slice(0, 64);
-      const barcode = String(v.barcode || '').trim().slice(0, 64);
+      const label = text(v.label || Object.values(attrs).join(' / '), 80);
+      if (!label) return invalid();
+      const sku = text(v.sku || '', 64);
+      const barcode = text(v.barcode || '', 64);
       if (sku) {
-        const lowSku = sku.toLowerCase();
-        if (seenSku.has(lowSku)) {
-          const err = new Error(`رمز SKU مكرر داخل المشروع: ${sku}`);
-          err.code = 'DUPLICATE_SKU';
-          err.statusCode = 409;
-          throw err;
-        }
-        seenSku.add(lowSku);
+        if (seenSku.has(sku.toLowerCase())) throw duplicateError('DUPLICATE_SKU', `رمز SKU مكرر داخل المشروع: ${sku}`);
+        seenSku.add(sku.toLowerCase());
       }
       if (barcode) {
-        const lowBc = barcode.toLowerCase();
-        if (seenBarcode.has(lowBc)) {
-          const err = new Error(`الباركود مكرر داخل المشروع: ${barcode}`);
-          err.code = 'DUPLICATE_BARCODE';
-          err.statusCode = 409;
-          throw err;
-        }
-        seenBarcode.add(lowBc);
+        if (seenBarcode.has(barcode.toLowerCase())) throw duplicateError('DUPLICATE_BARCODE', `الباركود مكرر داخل المشروع: ${barcode}`);
+        seenBarcode.add(barcode.toLowerCase());
       }
-      return {
+      const out = {
         id: v.id || generateUUID(),
         sku,
         barcode,
@@ -1094,9 +1106,26 @@ export function normalizeProductVariantsPro(rawVariants, { fallbackPrice = 0, fa
         cost: roundLYD(clampNonNegative(v.cost != null ? v.cost : fallbackCost), 3),
         stock: roundLYD(clampNonNegative(v.stock != null ? v.stock : 0), 3),
         minStock: roundLYD(clampNonNegative(v.minStock != null ? v.minStock : 0), 3),
-        img: String(v.img || '').trim(),
+        img: preserve ? sanitizeImageUrl(v.img, '') : String(v.img || '').trim(),
         isActive: v.isActive !== false,
       };
+      if (!preserve) return out;
+
+      for (const f of VARIANT_OPTIONAL_FIELDS) if (Object.hasOwn(v, f)) out[f] = v[f];
+      if (Object.hasOwn(v, 'image')) out.image = sanitizeImageUrl(v.image, '');
+      const note = (entry) => report?.push({ productId, variantId: out.id, ...entry });
+      for (const [field, value] of Object.entries(v)) {
+        if (UNSAFE_KEYS.has(field)) {
+          note({ kind: 'UNSAFE_FIELD_REJECTED', field });
+        } else if (!Object.hasOwn(out, field)) {
+          out[field] = value;
+          note({ kind: 'UNKNOWN_FIELD', field });
+        } else if (JSON.stringify(out[field]) !== JSON.stringify(value)) {
+          note({ kind: 'VALUE_CHANGED', field, from: value, to: out[field] });
+        }
+      }
+      if (v.qty != null && Number(v.qty) !== Number(v.stock ?? 0)) note({ kind: 'STOCK_MISMATCH', stock: out.stock, qty: v.qty });
+      return out;
     })
     .filter(Boolean);
 }
