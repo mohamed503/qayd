@@ -1,0 +1,661 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { DiskPersistenceAdapter, SupabasePersistenceAdapter } from '../server/storage.js';
+import { createEmptyProjectState } from '../src/core/migration.js';
+import { generateUUID } from '../src/core/money.js';
+
+/**
+ * محاكي Supabase كامل يدعم جداول 001–019 + RPCs المتعددة + حقن الأعطال
+ * لاختبار ذرية التخزين، فشل RPC الثانية والمتأخرة، إعادة المحاولة، عزل القارئ، وحذف آخر عنصر.
+ */
+function createPhase1MockSupabaseServer({ serviceKey = 'srv-phase1-key' } = {}) {
+  const db = {
+    projects: [],
+    project_settings: [],
+    suppliers: [],
+    inventory_items: [],
+    purchases: [],
+    products: [],
+    product_recipes: [],
+    customers: [],
+    orders: [],
+    order_items: [],
+    inventory_movements: [],
+    invoices: [],
+    payments: [],
+    sales_returns: [],
+    expenses: [],
+    balance_items: [],
+    financial_ledger: [],
+    marketing_campaigns: [],
+    audit_logs: [],
+    logistics_partners: [],
+    courier_settlements: [],
+    purchase_invoices: [],
+    employees: [],
+    employee_advances: [],
+    salary_payments: [],
+    coupons: [],
+    product_categories: [],
+    product_attributes: [],
+    product_variants: [],
+    variant_stock_movements: [],
+    appointment_settings: [],
+    appointments: [],
+    repair_tickets: [],
+    repair_ticket_parts: [],
+  };
+
+  let failNextRpcName = null;
+  const rpcLog = [];
+
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const auth = String(req.headers.authorization || '');
+      if (auth !== `Bearer ${serviceKey}`) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ code: '42501', message: 'FORBIDDEN' }));
+      }
+
+      const raw = Buffer.concat(chunks).toString('utf8');
+      const body = raw ? JSON.parse(raw) : {};
+      const url = new URL(req.url, 'http://127.0.0.1');
+
+      if (req.method === 'POST' && url.pathname.startsWith('/rest/v1/rpc/')) {
+        const fn = url.pathname.replace('/rest/v1/rpc/', '');
+        rpcLog.push({ fn, body });
+
+        if (failNextRpcName === fn) {
+          failNextRpcName = null;
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ error: `injected_rpc_failure:${fn}` }));
+        }
+
+        const pid = body.p_project_id;
+        if (fn === 'save_tenant_snapshot_atomic') {
+          const snap = body.p_snapshot || {};
+          db.projects = db.projects.filter((x) => x.id !== pid);
+          db.projects.push({
+            id: pid,
+            owner_id: snap.ownerId || pid,
+            slug: snap.storeSlug || pid,
+            name: snap.storeName || 'مشروعي',
+            category: snap.selectedCategory || 'sweets',
+            stage: snap.selectedTrack || 'start',
+            whatsapp_phone: snap.storePhone || '',
+            description: snap.storeDescription || '',
+            return_policy: snap.storeReturnPolicy || '',
+            payment_methods: snap.storePaymentMethods || ['cod'],
+          });
+
+          db.project_settings = db.project_settings.filter((x) => x.project_id !== pid);
+          db.project_settings.push({
+            project_id: pid,
+            dark_mode: Boolean(snap.darkMode),
+            ui_theme: snap.uiTheme || 'emerald',
+            refund_delivery_on_return: Boolean(snap.refundDeliveryOnReturn),
+            business_sector: snap.businessSector || 'food',
+            fx_rates: snap.fxRates || { USD: 5.5, EUR: 5.95, TRY: 0.16 },
+            feasibility: snap.feasibility || {},
+            marketing_coach: snap.marketingCoach || {},
+            doctor_case: snap.doctorCase || 'ghost',
+            tpl_filter: snap.tplFilter || 'all',
+            tpl_brand: snap.tplBrand || '',
+            tpl_product: snap.tplProduct || '',
+            active_challenge_level: snap.activeChallengeLevel || 1,
+            demo_unlock_all: Boolean(snap.demoUnlockAll),
+            store_delivery_fee: Number(snap.storeDeliveryFee ?? 10),
+            calc: snap.calc || {},
+            crm_meta: snap.crm || {},
+            academy: snap.academy || {},
+            trainer: snap.trainer || {},
+            completed_level_tasks: snap.completedLevelTasks || {},
+            content_calendar: snap.contentCalendar || [],
+            saved_products: snap.savedProducts || [],
+            cart: snap.cart || {},
+          });
+
+          db.products = db.products.filter((x) => x.project_id !== pid);
+          db.product_recipes = db.product_recipes.filter((x) => x.project_id !== pid);
+          for (const p of snap.menuItems || []) {
+            db.products.push({
+              id: p.id,
+              project_id: pid,
+              name: p.name,
+              category: p.category || 'عام',
+              description: p.desc || '',
+              image_url: p.img || '',
+              price_lyd: p.price || 0,
+              unit_cost_lyd: p.unitCost || 0,
+              is_active: p.isActive !== false,
+              variants_json: Array.isArray(p.variants) ? p.variants : [],
+            });
+          }
+
+          db.suppliers = db.suppliers.filter((x) => x.project_id !== pid);
+          for (const s of snap.suppliers || []) {
+            db.suppliers.push({ id: s.id, project_id: pid, name: s.name, phone: s.phone || '', city: s.city || '', notes: s.notes || '', balance_lyd: s.balance || 0 });
+          }
+
+          db.audit_logs = db.audit_logs.filter((x) => x.project_id !== pid);
+          for (const a of snap.auditLog || []) {
+            db.audit_logs.push({ id: a.id, project_id: pid, actor_role: a.actor || 'owner', action: a.action, entity_type: a.entityType || 'project', entity_id: a.entityId || '', details: a.details || '', created_at: a.createdAt || new Date().toISOString() });
+          }
+
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: true, project_id: pid }));
+        }
+
+        if (fn === 'save_tenant_phase11_12_atomic') {
+          const snap = body.p_snapshot || {};
+          db.coupons = db.coupons.filter((x) => x.project_id !== pid);
+          for (const c of snap.coupons || []) {
+            db.coupons.push({
+              id: c.id,
+              project_id: pid,
+              code: c.code,
+              discount_type: c.type || 'percent',
+              value_lyd: c.value || 0,
+              min_order_lyd: c.minOrder || 0,
+              max_uses: c.maxUses || 100,
+              used_count: c.usedCount || 0,
+              active: c.active !== false,
+              created_at: c.createdAt || new Date().toISOString(),
+            });
+          }
+          for (const p of snap.menuItems || []) {
+            const target = db.products.find((x) => x.project_id === pid && x.id === p.id);
+            if (target) target.variants_json = Array.isArray(p.variants) ? p.variants : [];
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: true, project_id: pid }));
+        }
+
+        if (fn === 'save_tenant_variants_atomic') {
+          const snap = body.p_snapshot || {};
+          const cats = snap.categories || [];
+          const attrs = snap.productAttributes || [];
+          const vars = snap.productVariants || [];
+          const catIds = new Set(cats.map((c) => c.id));
+          const attrIds = new Set(attrs.map((a) => a.id));
+          const varIds = new Set(vars.map((v) => v.id));
+
+          if (snap.reconcileDeletes) {
+            db.product_categories = db.product_categories.filter((x) => x.project_id !== pid || catIds.has(x.id));
+            db.product_attributes = db.product_attributes.filter((x) => x.project_id !== pid || attrIds.has(x.id));
+            db.product_variants = db.product_variants.filter((x) => x.project_id !== pid || varIds.has(x.id));
+          }
+          for (const c of cats) {
+            db.product_categories = db.product_categories.filter((x) => x.id !== c.id);
+            db.product_categories.push({
+              id: c.id, project_id: pid, parent_id: c.parentId || null,
+              name: c.name || '', slug: c.slug || '', depth: c.depth || 1,
+              sort_order: c.sortOrder || 0, is_active: c.isActive !== false,
+            });
+          }
+          for (const a of attrs) {
+            db.product_attributes = db.product_attributes.filter((x) => x.id !== a.id);
+            db.product_attributes.push({
+              id: a.id, project_id: pid, product_id: a.productId,
+              name: a.name || '', values_json: a.values || [], sort_order: a.sortOrder || 0,
+            });
+          }
+          for (const v of vars) {
+            db.product_variants = db.product_variants.filter((x) => x.id !== v.id);
+            db.product_variants.push({
+              id: v.id, project_id: pid, product_id: v.productId,
+              sku: v.sku || '', barcode: v.barcode || '', label: v.label || '',
+              attributes_json: v.attributes || {}, price_lyd: v.price || 0, cost_lyd: v.cost || 0,
+              stock_qty: v.stock || 0, min_stock: v.minStock || 0, image_url: v.img || '', is_active: v.isActive !== false,
+            });
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: true, projectId: pid }));
+        }
+
+        if (fn === 'save_tenant_appointments_atomic') {
+          const settings = body.p_settings || {};
+          const appts = body.p_appointments || [];
+          const ids = new Set(appts.map((a) => a.id));
+          db.appointment_settings = db.appointment_settings.filter((x) => x.project_id !== pid);
+          db.appointment_settings.push({
+            project_id: pid,
+            enabled: settings.enabled !== false,
+            public_booking_enabled: settings.publicBookingEnabled !== false,
+            timezone: settings.timezone || 'Africa/Tripoli',
+            slot_step_minutes: settings.slotStepMinutes || 30,
+            default_duration_minutes: settings.defaultDurationMinutes || 60,
+            buffer_minutes: settings.bufferMinutes || 15,
+            min_advance_minutes: settings.minAdvanceMinutes || 60,
+            max_advance_days: settings.maxAdvanceDays || 60,
+            working_days_json: settings.workingDays || [0, 1, 2, 3, 4, 6],
+            working_hours_json: settings.workingHours || { start: '09:00', end: '20:00' },
+            blocked_dates_json: settings.blockedDates || [],
+            require_deposit: Boolean(settings.requireDeposit),
+            default_deposit_percent: settings.defaultDepositPercent || 0,
+          });
+          db.appointments = db.appointments.filter((x) => x.project_id !== pid || ids.has(x.id));
+          for (const a of appts) {
+            db.appointments = db.appointments.filter((x) => x.id !== a.id);
+            db.appointments.push({
+              id: a.id, project_id: pid, appointment_no: a.appointmentNo || '',
+              customer_name: a.customerName || '', customer_phone: a.customerPhone || '',
+              service_id: a.serviceId || null, service_name: a.serviceName || '',
+              staff_id: a.staffId || null, staff_name: a.staffName || '',
+              start_at: a.startAt, end_at: a.endAt, duration_minutes: a.durationMinutes || 60,
+              status: a.status || 'pending', price_lyd: a.price || 0, deposit_lyd: a.deposit || 0,
+              paid_lyd: a.paidAmount || 0, refunded_deposit_lyd: a.refundedDeposit || 0,
+              payment_method: a.paymentMethod || 'cash', source: a.source || 'merchant',
+              linked_invoice_id: a.linkedInvoiceId || null, notes: a.notes || '',
+              reminder_sent_at: a.reminderSentAt || null,
+              created_at: a.createdAt || new Date().toISOString(),
+              updated_at: a.updatedAt || new Date().toISOString(),
+            });
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: true, savedAppointments: appts.length }));
+        }
+
+        if (fn === 'save_tenant_repairs_atomic') {
+          const tickets = body.p_tickets || [];
+          const ticketIds = new Set(tickets.map((t) => t.id));
+          db.repair_tickets = db.repair_tickets.filter((x) => x.project_id !== pid || ticketIds.has(x.id));
+          db.repair_ticket_parts = db.repair_ticket_parts.filter((x) => x.project_id !== pid || ticketIds.has(x.ticket_id));
+          for (const t of tickets) {
+            db.repair_tickets = db.repair_tickets.filter((x) => x.id !== t.id);
+            db.repair_tickets.push({
+              id: t.id, project_id: pid, ticket_no: t.ticketNo || '',
+              customer_name: t.customerName || '', customer_phone: t.customerPhone || '',
+              device_type: t.deviceType || '', device_brand_model: t.deviceBrandModel || '',
+              serial_or_imei: t.serialOrImei || '', fault_description: t.faultDescription || '',
+              diagnosis_notes: t.diagnosisNotes || '', technician_id: t.technicianId || null,
+              technician_name: t.technicianName || '', status: t.status || 'received',
+              inspection_fee_lyd: t.inspectionFee || 0, labor_fee_lyd: t.laborFee || 0,
+              parts_sale_lyd: t.partsSaleTotal || 0, parts_cost_lyd: t.partsCostTotal || 0,
+              total_lyd: t.total || 0, net_profit_lyd: t.netProfit || 0,
+              deposit_lyd: t.deposit || 0, paid_lyd: t.paidAmount || 0,
+              payment_method: t.paymentMethod || 'cash', parts_deducted: Boolean(t.partsDeducted),
+              warranty_days: t.warrantyDays ?? 30, delivered_at: t.deliveredAt || null,
+              warranty_expires_at: t.warrantyExpiresAt || null,
+              linked_invoice_id: t.linkedInvoiceId || null, parent_ticket_id: t.parentTicketId || null,
+              created_at: t.createdAt || new Date().toISOString(),
+              updated_at: t.updatedAt || new Date().toISOString(),
+            });
+            db.repair_ticket_parts = db.repair_ticket_parts.filter((x) => !(x.project_id === pid && x.ticket_id === t.id));
+            for (const p of t.parts || []) {
+              db.repair_ticket_parts.push({
+                id: p.id || generateUUID(), project_id: pid, ticket_id: t.id,
+                inventory_item_id: p.inventoryItemId || null, name: p.name || '',
+                qty: p.qty || 1, unit_cost_lyd: p.unitCost || 0, unit_price_lyd: p.unitPrice || 0,
+                line_cost_lyd: p.lineCost || 0, line_total_lyd: p.lineTotal || 0,
+              });
+            }
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: true, savedTickets: tickets.length }));
+        }
+
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ code: 'PGRST202', message: `Unknown RPC ${fn}` }));
+      }
+
+      if (req.method === 'GET' && url.pathname.startsWith('/rest/v1/')) {
+        const tbl = url.pathname.replace('/rest/v1/', '');
+        if (!(tbl in db)) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ code: 'PGRST205', message: `Missing table ${tbl}` }));
+        }
+        let rows = [...db[tbl]];
+        for (const [k, v] of url.searchParams.entries()) {
+          if (k === 'select' || k === 'order') continue;
+          if (v.startsWith('eq.')) rows = rows.filter((r) => String(r[k]) === v.slice(3));
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify(rows));
+      }
+
+      res.writeHead(404);
+      res.end();
+    });
+  });
+
+  return {
+    server,
+    db,
+    rpcLog,
+    failNextRpc: (fnName) => { failNextRpcName = fnName; },
+  };
+}
+
+function makeRichTenantState(tid, { storeName = 'متجر الذرية', count = 2 } = {}) {
+  const st = createEmptyProjectState({ tenantId: tid, ownerId: tid, projectName: storeName });
+  const prodId = generateUUID();
+  const cat1 = { id: generateUUID(), parentId: null, name: 'ملابس', slug: 'clothes', depth: 1, sortOrder: 1, isActive: true };
+  const cat2 = { id: generateUUID(), parentId: null, name: 'أحذية', slug: 'shoes', depth: 1, sortOrder: 2, isActive: true };
+  const attr1 = { id: generateUUID(), name: 'المقاس', values: ['M', 'L'], sortOrder: 1 };
+  const var1 = { id: generateUUID(), sku: 'SKU-M', barcode: '100001', label: 'M', attributes: { المقاس: 'M' }, price: 50, cost: 30, stock: 5, minStock: 1, img: '', isActive: true };
+  const var2 = { id: generateUUID(), sku: 'SKU-L', barcode: '100002', label: 'L', attributes: { المقاس: 'L' }, price: 55, cost: 32, stock: 4, minStock: 1, img: '', isActive: true };
+
+  st.categories = count === 2 ? [cat1, cat2] : (count === 1 ? [cat1] : []);
+  st.menuItems = [{
+    id: prodId,
+    name: 'قميص كتان',
+    category: 'ملابس',
+    desc: 'وصف',
+    img: '',
+    price: 50,
+    unitCost: 30,
+    isActive: true,
+    attributes: count > 0 ? [attr1] : [],
+    variants: count === 2 ? [var1, var2] : (count === 1 ? [var1] : []),
+    recipe: [],
+  }];
+  const appt1 = { id: generateUUID(), appointmentNo: 'APT-1', customerName: 'أمل', customerPhone: '0911111111', startAt: '2026-12-01T10:00:00Z', endAt: '2026-12-01T11:00:00Z', durationMinutes: 60, status: 'pending', price: 40, deposit: 0, paidAmount: 0, refundedDeposit: 0, paymentMethod: 'cash', source: 'merchant' };
+  const appt2 = { id: generateUUID(), appointmentNo: 'APT-2', customerName: 'ليلى', customerPhone: '0922222222', startAt: '2026-12-01T12:00:00Z', endAt: '2026-12-01T13:00:00Z', durationMinutes: 60, status: 'pending', price: 60, deposit: 0, paidAmount: 0, refundedDeposit: 0, paymentMethod: 'cash', source: 'merchant' };
+  st.appointments = count === 2 ? [appt1, appt2] : (count === 1 ? [appt1] : []);
+  st.appointmentSettings.blockedDates = [];
+
+  const rep1 = { id: generateUUID(), ticketNo: 'REP-1', customerName: 'سالم', customerPhone: '0913333333', deviceType: 'هاتف', deviceBrandModel: 'iPhone', faultDescription: 'شاشة', status: 'received', total: 120, parts: [{ id: generateUUID(), name: 'شاشة', qty: 1, unitCost: 80, unitPrice: 120, lineCost: 80, lineTotal: 120 }] };
+  const rep2 = { id: generateUUID(), ticketNo: 'REP-2', customerName: 'عمر', customerPhone: '0924444444', deviceType: 'حاسوب', deviceBrandModel: 'Dell', faultDescription: 'بطارية', status: 'received', total: 90, parts: [] };
+  st.repairTickets = count === 2 ? [rep1, rep2] : (count === 1 ? [rep1] : []);
+  st.coupons = [{ id: generateUUID(), code: 'SAVE10', type: 'percent', value: 10, minOrder: 20, maxUses: 50, usedCount: 0, active: true }];
+  return st;
+}
+
+test('FI-01 & FI-02: فشل RPC-2 أو RPC متأخرة بعد نجاح RPC-1 يعوض الحالة ولا يترك حفظاً جزئياً', async () => {
+  const mock = createPhase1MockSupabaseServer();
+  await new Promise((r) => mock.server.listen(0, '127.0.0.1', r));
+  const { port } = mock.server.address();
+  const adapter = new SupabasePersistenceAdapter({ url: `http://127.0.0.1:${port}`, serviceRoleKey: 'srv-phase1-key' });
+
+  try {
+    const tid = generateUUID();
+    const v1 = makeRichTenantState(tid, { storeName: 'الإصدار الأول المستقر', count: 2 });
+    const c1 = await adapter.saveTenantState(tid, v1, { operationId: generateUUID() });
+    assert.equal(c1.status, 'committed');
+    assert.equal(c1.newVersion, 1);
+
+    // FI-01: فشل RPC-2 (save_tenant_phase11_12_atomic) بعد نجاح RPC-1
+    const v2Bad = structuredClone(v1);
+    v2Bad.storeName = 'اسم مرفوض من RPC-2';
+    v2Bad.coupons.push({ id: generateUUID(), code: 'BAD20', type: 'percent', value: 20, minOrder: 0, maxUses: 10, usedCount: 0, active: true });
+    mock.failNextRpc('save_tenant_phase11_12_atomic');
+    const opFail1 = generateUUID();
+
+    await assert.rejects(
+      () => adapter.saveTenantState(tid, v2Bad, { operationId: opFail1 }),
+      (err) => err && err.code === 'SUPABASE_SERVER_ERROR' && err.rollbackAttempted === true && err.rollbackSucceeded === true
+    );
+    assert.equal(adapter.getCommitStatus(tid, opFail1)?.status, 'failed');
+
+    const afterFi01 = await adapter.loadTenantState(tid);
+    assert.equal(afterFi01.storeName, 'الإصدار الأول المستقر');
+    assert.equal(afterFi01.stateVersion, 1);
+    assert.equal(afterFi01.coupons.length, 1);
+
+    // FI-02: فشل RPC متأخرة (save_tenant_repairs_atomic) بعد نجاح RPC-1 و RPC-2 و variants و appointments
+    const v2LateBad = structuredClone(afterFi01);
+    v2LateBad.storeName = 'اسم مرفوض من RPC متأخرة';
+    v2LateBad.appointments = [];
+    mock.failNextRpc('save_tenant_repairs_atomic');
+    const opFail2 = generateUUID();
+
+    await assert.rejects(
+      () => adapter.saveTenantState(tid, v2LateBad, { operationId: opFail2 }),
+      (err) => err && err.code === 'SUPABASE_SERVER_ERROR' && err.rollbackAttempted === true && err.rollbackSucceeded === true
+    );
+    assert.equal(adapter.getCommitStatus(tid, opFail2)?.status, 'failed');
+
+    const afterFi02 = await adapter.loadTenantState(tid);
+    assert.equal(afterFi02.storeName, 'الإصدار الأول المستقر');
+    assert.equal(afterFi02.stateVersion, 1);
+    assert.equal(afterFi02.appointments.length, 2, 'يجب استعادة المواعيد بالكامل عند فشل RPC الصيانة المتأخرة');
+    assert.equal(afterFi02.repairTickets.length, 2);
+  } finally {
+    await new Promise((r) => mock.server.close(r));
+  }
+});
+
+test('FI-03: Timeout بعد الالتزام ثم Retry بنفس operationId لا يكرر الأثر ولا يضاعف stateVersion (Disk + Supabase)', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-fi03-disk-'));
+  const mock = createPhase1MockSupabaseServer();
+  await new Promise((r) => mock.server.listen(0, '127.0.0.1', r));
+  const { port } = mock.server.address();
+
+  let targetOpId = null;
+  let failDiskTimeoutOnce = true;
+  let failSupaTimeoutOnce = true;
+
+  const disk = new DiskPersistenceAdapter(tmpDir, {
+    faultInjector: {
+      afterCommitBeforeAck: async ({ operationId }) => {
+        if (operationId === targetOpId && failDiskTimeoutOnce) {
+          failDiskTimeoutOnce = false;
+          const e = new Error('Simulated ETIMEDOUT after disk commit');
+          e.code = 'ETIMEDOUT';
+          throw e;
+        }
+      },
+    },
+  });
+  const supa = new SupabasePersistenceAdapter({
+    url: `http://127.0.0.1:${port}`,
+    serviceRoleKey: 'srv-phase1-key',
+    faultInjector: {
+      afterCommitBeforeAck: async ({ operationId }) => {
+        if (operationId === targetOpId && failSupaTimeoutOnce) {
+          failSupaTimeoutOnce = false;
+          const e = new Error('Simulated ETIMEDOUT after Supabase commit');
+          e.code = 'ETIMEDOUT';
+          throw e;
+        }
+      },
+    },
+  });
+
+  try {
+    for (const adapter of [disk, supa]) {
+      const tid = generateUUID();
+      const s1 = makeRichTenantState(tid, { storeName: 'نسخة 1', count: 1 });
+      const res1 = await adapter.saveTenantState(tid, s1, { operationId: generateUUID() });
+      assert.equal(res1.newVersion, 1);
+
+      const s2 = structuredClone(await adapter.loadTenantState(tid));
+      s2.storeName = 'نسخة 2 بعد Timeout';
+      const retryOpId = generateUUID();
+      targetOpId = retryOpId;
+
+      // المحاولة الأولى: تنجح على القرص/القاعدة ثم يحدث Timeout قبل وصول ACK
+      await assert.rejects(
+        () => adapter.saveTenantState(tid, s2, { operationId: retryOpId, expectedVersion: 1 }),
+        (err) => err && err.code === 'ETIMEDOUT'
+      );
+      assert.equal(adapter.getCommitStatus(tid, retryOpId)?.status, 'committed');
+
+      // المحاولة الثانية بنفس operationId (حتى مع تمرير expectedVersion=1 القديم): Idempotent replay
+      const retryAttemptState = structuredClone(s1);
+      retryAttemptState.storeName = 'نسخة 2 بعد Timeout';
+      const replay = await adapter.saveTenantState(tid, retryAttemptState, { operationId: retryOpId, expectedVersion: 1 });
+      assert.equal(replay.idempotentReplay, true);
+      assert.equal(replay.newVersion, 2, 'يجب ألا يزيد stateVersion مرتين عند إعادة المحاولة');
+      assert.equal(retryAttemptState.stateVersion, 2);
+
+      const reloaded = await adapter.loadTenantState(tid);
+      assert.equal(reloaded.stateVersion, 2);
+      assert.equal(reloaded.storeName, 'نسخة 2 بعد Timeout');
+    }
+  } finally {
+    await new Promise((r) => mock.server.close(r));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('FI-04: القراءة المتزامنة أثناء الحفظ (in-flight) ترى آخر نسخة committed فقط (Disk + Supabase)', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-fi04-disk-'));
+  const mock = createPhase1MockSupabaseServer();
+  await new Promise((r) => mock.server.listen(0, '127.0.0.1', r));
+  const { port } = mock.server.address();
+
+  let diskObservedWhileStaged = null;
+  let supaObservedBetweenRpcs = null;
+
+  const disk = new DiskPersistenceAdapter(tmpDir);
+  const supa = new SupabasePersistenceAdapter({ url: `http://127.0.0.1:${port}`, serviceRoleKey: 'srv-phase1-key' });
+
+  try {
+    // 1. DiskPersistenceAdapter: القراءة أثناء مرحلة pending/staged
+    const tidDisk = generateUUID();
+    const d1 = makeRichTenantState(tidDisk, { storeName: 'قرص ملتزم v1', count: 1 });
+    await disk.saveTenantState(tidDisk, d1);
+
+    disk.faultInjector = {
+      onStage: async () => {
+        diskObservedWhileStaged = await disk.loadTenantState(tidDisk);
+      },
+    };
+    const d2 = structuredClone(await disk.loadTenantState(tidDisk));
+    d2.storeName = 'قرص قيد الكتابة v2';
+    await disk.saveTenantState(tidDisk, d2);
+    assert.equal(diskObservedWhileStaged.storeName, 'قرص ملتزم v1');
+    assert.equal(diskObservedWhileStaged.stateVersion, 1);
+
+    // 2. SupabasePersistenceAdapter: القراءة بعد RPC-1 وقبل RPC-2 (بينما db.projects بالمحاكي تغيّرت بالفعل!)
+    const tidSupa = generateUUID();
+    const s1 = makeRichTenantState(tidSupa, { storeName: 'سحابة ملتزمة v1', count: 1 });
+    await supa.saveTenantState(tidSupa, s1);
+
+    supa.faultInjector = {
+      beforeRpc2: async () => {
+        // التحقق أن db.projects في المحاكي تغيّرت مؤقتاً، لكن loadTenantState يعيد v1 الملتزمة فقط!
+        assert.equal(mock.db.projects.find((p) => p.id === tidSupa)?.name, 'سحابة قيد الكتابة v2');
+        supaObservedBetweenRpcs = await supa.loadTenantState(tidSupa);
+      },
+    };
+    const s2 = structuredClone(await supa.loadTenantState(tidSupa));
+    s2.storeName = 'سحابة قيد الكتابة v2';
+    await supa.saveTenantState(tidSupa, s2);
+    assert.equal(supaObservedBetweenRpcs.storeName, 'سحابة ملتزمة v1');
+    assert.equal(supaObservedBetweenRpcs.stateVersion, 1);
+  } finally {
+    await new Promise((r) => mock.server.close(r));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('FI-05 & Adapter Parity: حذف عنصر من مجموعة وحذف آخر موعد/تذكرة/متغير/تصنيف ينعكس بعد reload وتكافؤ المحولين + 409', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-fi05-parity-'));
+  const mock = createPhase1MockSupabaseServer();
+  await new Promise((r) => mock.server.listen(0, '127.0.0.1', r));
+  const { port } = mock.server.address();
+
+  const disk = new DiskPersistenceAdapter(tmpDir);
+  const supa = new SupabasePersistenceAdapter({ url: `http://127.0.0.1:${port}`, serviceRoleKey: 'srv-phase1-key' });
+
+  try {
+    const tid = generateUUID();
+    const snapshots = {};
+
+    for (const [name, adapter] of [['disk', disk], ['supabase', supa]]) {
+      // 1) بدءاً بـ 2 عنصر لكل مجموعة
+      const init = makeRichTenantState(tid, { storeName: 'متجر الحذف والذرية', count: 2 });
+      await adapter.saveTenantState(tid, init);
+
+      // 2) حذف عنصر واحد من كل مجموعة (2 -> 1) ثم reload
+      const loaded2 = await adapter.loadTenantState(tid);
+      assert.equal(loaded2.categories.length, 2);
+      assert.equal(loaded2.menuItems[0].variants.length, 2);
+      assert.equal(loaded2.appointments.length, 2);
+      assert.equal(loaded2.repairTickets.length, 2);
+
+      loaded2.categories.pop();
+      loaded2.menuItems[0].variants.pop();
+      loaded2.appointments.pop();
+      loaded2.repairTickets.pop();
+      await adapter.saveTenantState(tid, loaded2);
+
+      const loaded1 = await adapter.loadTenantState(tid);
+      assert.equal(loaded1.categories.length, 1, `${name}: يجب بقاء تصنيف واحد`);
+      assert.equal(loaded1.menuItems[0].variants.length, 1, `${name}: يجب بقاء متغير واحد`);
+      assert.equal(loaded1.appointments.length, 1, `${name}: يجب بقاء موعد واحد`);
+      assert.equal(loaded1.repairTickets.length, 1, `${name}: يجب بقاء تذكرة صيانة واحدة`);
+
+      // 3) حذف آخر عنصر في كل مجموعة (1 -> 0) ثم reload
+      const staleCopyBeforeDelete = structuredClone(loaded1);
+      loaded1.categories = [];
+      loaded1.menuItems[0].attributes = [];
+      loaded1.menuItems[0].variants = [];
+      loaded1.appointments = [];
+      loaded1.repairTickets = [];
+      await adapter.saveTenantState(tid, loaded1);
+
+      const loaded0 = await adapter.loadTenantState(tid);
+      assert.equal(loaded0.categories.length, 0, `${name}: حذف آخر تصنيف يجب أن ينعكس بعد reload`);
+      assert.equal(loaded0.menuItems[0].variants || loaded0.menuItems[0].variants?.length ? loaded0.menuItems[0].variants.length : 0, 0, `${name}: حذف آخر متغير يجب أن ينعكس بعد reload`);
+      assert.equal(loaded0.menuItems[0].attributes ? loaded0.menuItems[0].attributes.length : 0, 0, `${name}: حذف آخر خاصية يجب أن ينعكس بعد reload`);
+      assert.equal(loaded0.appointments.length, 0, `${name}: حذف آخر موعد يجب أن ينعكس بعد reload`);
+      assert.equal(loaded0.repairTickets.length, 0, `${name}: حذف آخر تذكرة صيانة يجب أن ينعكس بعد reload`);
+      assert.equal(loaded0.stateVersion, 3);
+
+      // 4) تعارض الإصدار المتفائل 409 CONCURRENCY_CONFLICT عند تمرير نسخة قديمة
+      await assert.rejects(
+        () => adapter.saveTenantState(tid, staleCopyBeforeDelete),
+        (err) => err && err.code === 'CONCURRENCY_CONFLICT' && err.statusCode === 409
+      );
+
+      snapshots[name] = loaded0;
+    }
+
+    // التحقق أن جداول Supabase بالمحاكي خالية فعلاً من العناصر المحذوفة (صفر صفوف يتيمة)
+    assert.equal(mock.db.product_categories.filter((r) => r.project_id === tid).length, 0);
+    assert.equal(mock.db.product_attributes.filter((r) => r.project_id === tid).length, 0);
+    assert.equal(mock.db.product_variants.filter((r) => r.project_id === tid).length, 0);
+    assert.equal(mock.db.appointments.filter((r) => r.project_id === tid).length, 0);
+    assert.equal(mock.db.repair_tickets.filter((r) => r.project_id === tid).length, 0);
+    assert.equal(mock.db.repair_ticket_parts.filter((r) => r.project_id === tid).length, 0);
+
+    // تكافؤ حالة Disk و Supabase بعد نفس دورة العمليات
+    assert.equal(snapshots.disk.stateVersion, snapshots.supabase.stateVersion);
+    assert.equal(snapshots.disk.storeName, snapshots.supabase.storeName);
+    assert.equal(snapshots.disk.appointments.length, snapshots.supabase.appointments.length);
+    assert.equal(snapshots.disk.repairTickets.length, snapshots.supabase.repairTickets.length);
+    assert.equal(snapshots.disk.categories.length, snapshots.supabase.categories.length);
+  } finally {
+    await new Promise((r) => mock.server.close(r));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2.3a: createPersistenceAdapter({ dataDir }) يلتزم بالقرص المحلي رغم وجود .env ما لم يُطلب STORAGE_MODE=supabase', async () => {
+  const { createPersistenceAdapter } = await import('../server/storage.js');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-datadir-iso-'));
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const prevMode = process.env.STORAGE_MODE;
+  const prevReq = process.env.REQUIRE_SUPABASE;
+  try {
+    process.env.SUPABASE_URL = 'https://isolated-test.supabase.co';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'srv-test-key-isolated-123456';
+    delete process.env.STORAGE_MODE;
+    delete process.env.REQUIRE_SUPABASE;
+
+    const localAdapter = createPersistenceAdapter({ dataDir: tmpDir });
+    assert.equal(localAdapter.mode, 'local-disk');
+
+    process.env.STORAGE_MODE = 'supabase';
+    const forcedAdapter = createPersistenceAdapter({ dataDir: tmpDir });
+    assert.equal(forcedAdapter.mode, 'supabase-postgres');
+  } finally {
+    if (prevUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = prevUrl;
+    if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+    if (prevMode === undefined) delete process.env.STORAGE_MODE; else process.env.STORAGE_MODE = prevMode;
+    if (prevReq === undefined) delete process.env.REQUIRE_SUPABASE; else process.env.REQUIRE_SUPABASE = prevReq;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

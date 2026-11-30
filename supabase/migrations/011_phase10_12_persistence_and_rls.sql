@@ -42,19 +42,19 @@ ALTER TABLE public.platform_announcements ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS activation_vouchers_admin_all ON public.activation_vouchers;
 CREATE POLICY activation_vouchers_admin_all ON public.activation_vouchers
   FOR ALL
-  USING (public.is_platform_admin((SELECT auth.uid())))
-  WITH CHECK (public.is_platform_admin((SELECT auth.uid())));
+  USING (public.is_platform_admin())
+  WITH CHECK (public.is_platform_admin());
 
 DROP POLICY IF EXISTS platform_announcements_auth_read ON public.platform_announcements;
 CREATE POLICY platform_announcements_auth_read ON public.platform_announcements
   FOR SELECT
-  USING (active = TRUE OR public.is_platform_admin((SELECT auth.uid())));
+  USING (active = TRUE OR public.is_platform_admin());
 
 DROP POLICY IF EXISTS platform_announcements_admin_write ON public.platform_announcements;
 CREATE POLICY platform_announcements_admin_write ON public.platform_announcements
   FOR ALL
-  USING (public.is_platform_admin((SELECT auth.uid())))
-  WITH CHECK (public.is_platform_admin((SELECT auth.uid())));
+  USING (public.is_platform_admin())
+  WITH CHECK (public.is_platform_admin());
 
 -- ------------------------------------------------------------------------------
 -- 2. توسعة الجداول القائمة بأعمدة المراحل 11–12 (Additive Only — آمن 100%)
@@ -216,7 +216,7 @@ BEGIN
   LOOP
     EXECUTE format('DROP POLICY IF EXISTS %I_tenant_isolation ON public.%I', tbl, tbl);
     EXECUTE format(
-      'CREATE POLICY %I_tenant_isolation ON public.%I FOR ALL USING (public.is_project_member(project_id, (SELECT auth.uid()))) WITH CHECK (public.is_project_member(project_id, (SELECT auth.uid())))',
+      'CREATE POLICY %I_tenant_isolation ON public.%I FOR ALL USING (public.is_project_member(project_id)) WITH CHECK (public.is_project_member(project_id))',
       tbl, tbl
     );
   END LOOP;

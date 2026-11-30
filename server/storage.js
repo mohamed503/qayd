@@ -129,11 +129,45 @@ export function classifySupabaseError({ operation, resource, status = 0, bodyTex
 
 
 export class DiskPersistenceAdapter {
-  constructor(dataDir) {
+  constructor(dataDir, { faultInjector = null } = {}) {
     this.mode = 'local-disk';
     this.dataDir = dataDir || path.resolve(process.cwd(), 'data');
     this.tenantsDir = path.join(this.dataDir, 'tenants');
+    this.faultInjector = faultInjector || null;
     fs.mkdirSync(this.tenantsDir, { recursive: true });
+  }
+
+  _commitLedgerPath(cleanId) {
+    return path.join(this.tenantsDir, `${cleanId}.commits.json`);
+  }
+
+  _readCommitLedger(cleanId) {
+    const ledgerPath = this._commitLedgerPath(cleanId);
+    if (!fs.existsSync(ledgerPath)) return { commits: [] };
+    const parsed = this._tryParseJsonFile(ledgerPath);
+    if (parsed.ok && Array.isArray(parsed.data?.commits)) {
+      return { commits: parsed.data.commits };
+    }
+    return { commits: [] };
+  }
+
+  _writeCommitLedger(cleanId, ledger) {
+    const commits = Array.isArray(ledger?.commits) ? ledger.commits.slice(-200) : [];
+    const ledgerPath = this._commitLedgerPath(cleanId);
+    const tmpPath = `${ledgerPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify({ commits }, null, 2), 'utf8');
+    fs.renameSync(tmpPath, ledgerPath);
+  }
+
+  getCommitStatus(tenantId, commitOrOpId) {
+    const cleanId = String(tenantId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!cleanId || !commitOrOpId) return null;
+    const ledger = this._readCommitLedger(cleanId);
+    for (let i = ledger.commits.length - 1; i >= 0; i -= 1) {
+      const c = ledger.commits[i];
+      if (c.commitId === commitOrOpId || c.operationId === commitOrOpId) return c;
+    }
+    return null;
   }
 
   _tryParseJsonFile(filePath) {
@@ -256,30 +290,117 @@ export class DiskPersistenceAdapter {
     return { ok: true, target_user_id: targetUserId, permissions_json: target.permissionsJson };
   }
 
-  async saveTenantState(tenantId, state) {
+  async saveTenantState(tenantId, state, options = {}) {
     const cleanId = String(tenantId || '').replace(/[^a-zA-Z0-9_-]/g, '');
     if (!cleanId) throw new Error('معرّف المشروع (tenantId) غير صالح');
     const filePath = path.join(this.tenantsDir, `${cleanId}.json`);
-    // تحقق تفاؤلي خفيف (stateVersion) لمنع Lost Updates عبر العمليات/الكاش (STEP 18 / Tier S)
-    if (Number.isFinite(state?.stateVersion) && fs.existsSync(filePath)) {
-      const diskRes = this._tryParseJsonFile(filePath);
-      if (diskRes.ok && Number.isFinite(diskRes.data?.stateVersion) && diskRes.data.stateVersion > state.stateVersion) {
-        const err = new Error('تعارض تزامن: تم تحديث بيانات المشروع من طلب أحدث، يرجى إعادة المحاولة');
-        err.code = 'CONCURRENCY_CONFLICT';
-        err.statusCode = 409;
-        throw err;
+    const operationId = options?.operationId ? String(options.operationId).trim() : (options?.idempotencyKey ? String(options.idempotencyKey).trim() : null);
+    const commitId = options?.commitId ? String(options.commitId).trim() : crypto.randomUUID();
+    const ledger = this._readCommitLedger(cleanId);
+
+    if (operationId) {
+      const existingCommitted = ledger.commits.find((c) => c.operationId === operationId && c.status === 'committed');
+      if (existingCommitted) {
+        if (state && typeof state === 'object') {
+          state.stateVersion = existingCommitted.newVersion;
+        }
+        return { ...existingCommitted, ok: true, idempotentReplay: true };
       }
     }
-    if (state && typeof state === 'object') {
-      state.stateVersion = (Number(state.stateVersion) || 0) + 1;
+
+    let currentVersion = null;
+    if (fs.existsSync(filePath)) {
+      const diskRes = this._tryParseJsonFile(filePath);
+      if (diskRes.ok && Number.isFinite(diskRes.data?.stateVersion)) {
+        currentVersion = Number(diskRes.data.stateVersion);
+      }
     }
-    this._atomicWrite(filePath, state);
+
+    const expectedVersion = options?.expectedVersion !== undefined
+      ? (options.expectedVersion === null ? null : Number(options.expectedVersion))
+      : (Number.isFinite(state?.stateVersion) ? Number(state.stateVersion) : null);
+
+    // تحقق تفاؤلي صارم (expected_version / stateVersion) لمنع Lost Updates عبر العمليات/الكاش
+    if (expectedVersion !== null && currentVersion !== null && currentVersion !== expectedVersion) {
+      const err = new Error('تعارض تزامن: تم تحديث بيانات المشروع من طلب أحدث، يرجى إعادة المحاولة');
+      err.code = 'CONCURRENCY_CONFLICT';
+      err.statusCode = 409;
+      err.expectedVersion = expectedVersion;
+      err.actualVersion = currentVersion;
+      throw err;
+    }
+
+    const baseVersion = currentVersion !== null
+      ? currentVersion
+      : (Number.isFinite(state?.stateVersion) ? Number(state.stateVersion) : 0);
+    const newVersion = baseVersion + 1;
+    const stagedPath = `${filePath}.staged.${commitId}.tmp`;
+    const stagedPayload = state && typeof state === 'object' ? { ...state, stateVersion: newVersion } : state;
+    const commitRecord = {
+      operationId,
+      commitId,
+      tenantId: cleanId,
+      expectedVersion,
+      newVersion,
+      status: 'pending',
+      startedAt: new Date().toISOString(),
+    };
+    ledger.commits.push(commitRecord);
+    this._writeCommitLedger(cleanId, ledger);
+
+    try {
+      fs.writeFileSync(stagedPath, JSON.stringify(stagedPayload, null, 2), 'utf8');
+      if (typeof this.faultInjector?.onStage === 'function') {
+        await this.faultInjector.onStage({ tenantId: cleanId, commitId, operationId, expectedVersion, newVersion });
+      }
+      if (typeof this.faultInjector?.beforePromote === 'function') {
+        await this.faultInjector.beforePromote({ tenantId: cleanId, commitId, operationId, expectedVersion, newVersion });
+      }
+
+      if (fs.existsSync(filePath)) {
+        const currentCheck = this._tryParseJsonFile(filePath);
+        if (currentCheck.ok) {
+          const bakTmp = `${filePath}.bak.${process.pid}.${Date.now()}.tmp`;
+          fs.copyFileSync(filePath, bakTmp);
+          fs.renameSync(bakTmp, `${filePath}.bak`);
+        }
+      }
+      fs.renameSync(stagedPath, filePath);
+
+      commitRecord.status = 'committed';
+      commitRecord.committedAt = new Date().toISOString();
+      this._writeCommitLedger(cleanId, ledger);
+      if (state && typeof state === 'object') {
+        state.stateVersion = newVersion;
+      }
+
+      if (typeof this.faultInjector?.afterCommitBeforeAck === 'function') {
+        await this.faultInjector.afterCommitBeforeAck({ tenantId: cleanId, commitId, operationId, expectedVersion, newVersion });
+      }
+
+      return { ...commitRecord, ok: true, idempotentReplay: false };
+    } catch (err) {
+      try {
+        if (fs.existsSync(stagedPath)) fs.unlinkSync(stagedPath);
+      } catch {
+        // تجاهل خطأ تنظيف الملف المرحلي
+      }
+      if (commitRecord.status !== 'committed') {
+        commitRecord.status = 'failed';
+        commitRecord.errorCode = err?.code || 'COMMIT_FAILED';
+        commitRecord.failedAt = new Date().toISOString();
+        this._writeCommitLedger(cleanId, ledger);
+      }
+      throw err;
+    }
   }
 
   async findTenantIdBySlug(slug) {
     const cleanSlug = String(slug || '').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '');
     if (!cleanSlug || !fs.existsSync(this.tenantsDir)) return null;
-    const files = fs.readdirSync(this.tenantsDir).filter((f) => f.endsWith('.json') && !f.includes('.corrupt.') && !f.endsWith('.bak'));
+    const files = fs.readdirSync(this.tenantsDir).filter(
+      (f) => f.endsWith('.json') && !f.includes('.corrupt.') && !f.endsWith('.bak') && !f.endsWith('.commits.json') && !f.includes('.staged.')
+    );
     for (const file of files) {
       const parsed = this._tryParseJsonFile(path.join(this.tenantsDir, file));
       if (!parsed.ok || !parsed.data || typeof parsed.data !== 'object') continue;
@@ -293,7 +414,7 @@ export class DiskPersistenceAdapter {
 }
 
 export class SupabasePersistenceAdapter {
-  constructor({ url, serviceRoleKey, strictSchema = true } = {}) {
+  constructor({ url, serviceRoleKey, strictSchema = true, faultInjector = null } = {}) {
     if (!url || !serviceRoleKey) {
       throw new Error('SupabasePersistenceAdapter requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY');
     }
@@ -301,6 +422,12 @@ export class SupabasePersistenceAdapter {
     this.url = String(url).replace(/\/$/, '');
     this.serviceRoleKey = serviceRoleKey;
     this.strictSchema = strictSchema !== false;
+    this.faultInjector = faultInjector || null;
+    this._committedVersions = new Map();
+    this._commitLedger = new Map();
+    this._commitRecords = new Map();
+    this._lastCommittedSnapshots = new Map();
+    this._inFlightTenants = new Set();
     this.tables = [
       'projects', 'project_settings', 'subscriptions', 'subscription_payments',
       'suppliers', 'inventory_items', 'purchases', 'products', 'product_recipes',
@@ -311,6 +438,13 @@ export class SupabasePersistenceAdapter {
       'logistics_partners', 'courier_settlements', 'purchase_invoices',
       'employees', 'employee_advances', 'salary_payments', 'coupons',
     ];
+  }
+
+  getCommitStatus(tenantId, commitOrOpId) {
+    if (!tenantId || !commitOrOpId) return null;
+    const byOp = this._commitLedger.get(`${tenantId}:${commitOrOpId}`);
+    if (byOp) return byOp;
+    return this._commitRecords.get(`${tenantId}:${commitOrOpId}`) || null;
   }
 
   _headers(extra = {}) {
@@ -771,6 +905,9 @@ export class SupabasePersistenceAdapter {
    */
   async loadTenantState(tenantId) {
     const validTid = assertValidUUID(tenantId, 'tenantId');
+    if (this._inFlightTenants.has(validTid) && this._lastCommittedSnapshots.has(validTid)) {
+      return structuredClone(this._lastCommittedSnapshots.get(validTid));
+    }
     const pid = encodeURIComponent(validTid);
     const projects = await this._getRows(
       'projects',
@@ -785,6 +922,8 @@ export class SupabasePersistenceAdapter {
       salesReturns, expenses, balanceItems, ledger, campaigns, auditLogs,
       logisticsPartners, courierSettlements, purchaseInvoices,
       employees, employeeAdvances, salaryPayments, coupons,
+      categoriesRows, attributesRows, variantsRows, variantMovementsRows,
+      appointmentSettingsRows, appointmentsRows, repairTicketsRows, repairPartsRows,
     ] = await Promise.all([
       this._getRows('project_settings', `project_id=eq.${pid}&select=dark_mode,ui_theme,refund_delivery_on_return,business_sector,fx_rates,feasibility,marketing_coach,doctor_case,tpl_filter,tpl_brand,tpl_product,active_challenge_level,demo_unlock_all,store_delivery_fee,calc,crm_meta,academy,trainer,completed_level_tasks,content_calendar,saved_products,cart`),
       this._getRows('suppliers', `project_id=eq.${pid}&select=id,name,phone,city,notes,balance_lyd&order=created_at.desc,id.desc`),
@@ -811,6 +950,14 @@ export class SupabasePersistenceAdapter {
       this._getRows('employee_advances', `project_id=eq.${pid}&select=id,employee_id,employee_name,amount_lyd,settled_amount_lyd,payment_splits_json,advance_date,note,created_at&order=advance_date.desc,id.desc`, { requiredMigration: 'Migration 011' }),
       this._getRows('salary_payments', `project_id=eq.${pid}&select=id,employee_id,employee_name,salary_month,gross_salary_lyd,deducted_advance_lyd,net_paid_lyd,payment_splits_json,payment_date,note,created_at&order=payment_date.desc,id.desc`, { requiredMigration: 'Migration 011' }),
       this._getRows('coupons', `project_id=eq.${pid}&select=id,code,discount_type,value_lyd,min_order_lyd,max_uses,used_count,active,created_at&order=created_at.desc,id.desc`, { requiredMigration: 'Migration 011' }),
+      this._getRowsOptional('product_categories', `project_id=eq.${pid}&select=id,parent_id,name,slug,depth,sort_order,is_active&order=depth.asc,sort_order.asc`, { allowMissing: true, requiredMigration: 'Migration 016' }),
+      this._getRowsOptional('product_attributes', `project_id=eq.${pid}&select=id,product_id,name,values_json,sort_order&order=sort_order.asc`, { allowMissing: true, requiredMigration: 'Migration 016' }),
+      this._getRowsOptional('product_variants', `project_id=eq.${pid}&select=id,product_id,sku,barcode,label,attributes_json,price_lyd,cost_lyd,stock_qty,min_stock,image_url,is_active&order=id.asc`, { allowMissing: true, requiredMigration: 'Migration 016' }),
+      this._getRowsOptional('variant_stock_movements', `project_id=eq.${pid}&select=id,product_id,variant_id,movement_type,qty_delta,unit_cost_lyd,reference_type,reference_id,idempotency_key,note,created_at&order=created_at.desc,id.desc`, { allowMissing: true, requiredMigration: 'Migration 016' }),
+      this._getRowsOptional('appointment_settings', `project_id=eq.${pid}&select=enabled,public_booking_enabled,timezone,slot_step_minutes,default_duration_minutes,buffer_minutes,min_advance_minutes,max_advance_days,working_days_json,working_hours_json,blocked_dates_json,require_deposit,default_deposit_percent`, { allowMissing: true, requiredMigration: 'Migration 017' }),
+      this._getRowsOptional('appointments', `project_id=eq.${pid}&select=id,appointment_no,customer_name,customer_phone,service_id,service_name,staff_id,staff_name,start_at,end_at,duration_minutes,status,price_lyd,deposit_lyd,paid_lyd,refunded_deposit_lyd,payment_method,source,linked_invoice_id,notes,reminder_sent_at,created_at,updated_at&order=start_at.desc,id.desc`, { allowMissing: true, requiredMigration: 'Migration 017' }),
+      this._getRowsOptional('repair_tickets', `project_id=eq.${pid}&select=id,ticket_no,customer_name,customer_phone,device_type,device_brand_model,serial_or_imei,fault_description,diagnosis_notes,technician_id,technician_name,status,inspection_fee_lyd,labor_fee_lyd,parts_sale_lyd,parts_cost_lyd,total_lyd,net_profit_lyd,deposit_lyd,paid_lyd,payment_method,parts_deducted,warranty_days,delivered_at,warranty_expires_at,linked_invoice_id,parent_ticket_id,created_at,updated_at&order=created_at.desc,id.desc`, { allowMissing: true, requiredMigration: 'Migration 018' }),
+      this._getRowsOptional('repair_ticket_parts', `project_id=eq.${pid}&select=id,ticket_id,inventory_item_id,name,qty,unit_cost_lyd,unit_price_lyd,line_cost_lyd,line_total_lyd`, { allowMissing: true, requiredMigration: 'Migration 018' }),
     ]);
 
     const cfg = (settingsRows && settingsRows[0]) || {};
@@ -829,8 +976,59 @@ export class SupabasePersistenceAdapter {
       }
     }
 
-    return {
+    const resolvedStateVersion = this._committedVersions.has(validTid) ? this._committedVersions.get(validTid) : 1;
+    this._committedVersions.set(validTid, resolvedStateVersion);
+
+    const attrsByProd = new Map();
+    for (const a of attributesRows || []) {
+      if (!a?.product_id) continue;
+      if (!attrsByProd.has(a.product_id)) attrsByProd.set(a.product_id, []);
+      attrsByProd.get(a.product_id).push({
+        id: a.id,
+        name: a.name,
+        values: Array.isArray(a.values_json) ? a.values_json : [],
+        sortOrder: Number(a.sort_order) || 0,
+      });
+    }
+
+    const varsByProd = new Map();
+    for (const v of variantsRows || []) {
+      if (!v?.product_id) continue;
+      if (!varsByProd.has(v.product_id)) varsByProd.set(v.product_id, []);
+      varsByProd.get(v.product_id).push({
+        id: v.id,
+        sku: v.sku || '',
+        barcode: v.barcode || '',
+        label: v.label || '',
+        attributes: (v.attributes_json && typeof v.attributes_json === 'object') ? v.attributes_json : {},
+        price: Number(v.price_lyd) || 0,
+        cost: Number(v.cost_lyd) || 0,
+        stock: Number(v.stock_qty) || 0,
+        minStock: Number(v.min_stock) || 0,
+        img: v.image_url || '',
+        isActive: v.is_active !== false,
+      });
+    }
+
+    const partsByTicket = new Map();
+    for (const rp of repairPartsRows || []) {
+      if (!rp?.ticket_id) continue;
+      if (!partsByTicket.has(rp.ticket_id)) partsByTicket.set(rp.ticket_id, []);
+      partsByTicket.get(rp.ticket_id).push({
+        id: rp.id,
+        inventoryItemId: rp.inventory_item_id || null,
+        name: rp.name || '',
+        qty: Number(rp.qty) || 1,
+        unitCost: Number(rp.unit_cost_lyd) || 0,
+        unitPrice: Number(rp.unit_price_lyd) || 0,
+        lineCost: Number(rp.line_cost_lyd) || 0,
+        lineTotal: Number(rp.line_total_lyd) || 0,
+      });
+    }
+
+    const loadedState = {
       schemaVersion: 5,
+      stateVersion: resolvedStateVersion,
       tenantId: validTid,
       ownerId: p.owner_id || null,
       storeName: p.name || 'مشروعي',
@@ -876,12 +1074,20 @@ export class SupabasePersistenceAdapter {
             inventoryItemId: r.inventory_item_id, qtyPerUnit: Number(r.qty_per_unit) || 1, unit: r.unit || 'قطعة',
           });
         }
-        return (products || []).map((pr) => ({
-          id: pr.id, name: pr.name, category: pr.category || 'عام', desc: pr.description || '', img: pr.image_url || '',
-          price: Number(pr.price_lyd) || 0, unitCost: Number(pr.unit_cost_lyd) || 0, isActive: pr.is_active !== false,
-          ...(Array.isArray(pr.variants_json) && pr.variants_json.length > 0 ? { variants: pr.variants_json } : {}),
-          recipe: recByProd.get(pr.id) || [],
-        }));
+        return (products || []).map((pr) => {
+          const tableVars = varsByProd.get(pr.id);
+          const tableAttrs = attrsByProd.get(pr.id);
+          const resolvedVars = (tableVars && tableVars.length > 0)
+            ? tableVars
+            : (Array.isArray(pr.variants_json) && pr.variants_json.length > 0 ? pr.variants_json : null);
+          return {
+            id: pr.id, name: pr.name, category: pr.category || 'عام', desc: pr.description || '', img: pr.image_url || '',
+            price: Number(pr.price_lyd) || 0, unitCost: Number(pr.unit_cost_lyd) || 0, isActive: pr.is_active !== false,
+            ...(tableAttrs && tableAttrs.length > 0 ? { attributes: tableAttrs } : {}),
+            ...(resolvedVars ? { variants: resolvedVars } : {}),
+            recipe: recByProd.get(pr.id) || [],
+          };
+        });
       })(),
       bookings: (() => {
         const itemsByOrder = new Map();
@@ -1025,7 +1231,105 @@ export class SupabasePersistenceAdapter {
         maxUses: Number(c.max_uses) || 100, usedCount: Number(c.used_count) || 0,
         active: c.active !== false, createdAt: c.created_at,
       })),
+      categories: (categoriesRows || []).map((cat) => ({
+        id: cat.id,
+        parentId: cat.parent_id || null,
+        name: cat.name || '',
+        slug: cat.slug || '',
+        depth: Number(cat.depth) || 1,
+        sortOrder: Number(cat.sort_order) || 0,
+        isActive: cat.is_active !== false,
+      })),
+      variantMovements: (variantMovementsRows || []).map((vm) => ({
+        id: vm.id,
+        productId: vm.product_id || null,
+        variantId: vm.variant_id || null,
+        type: vm.movement_type || 'adjustment',
+        qtyDelta: Number(vm.qty_delta) || 0,
+        unitCost: Number(vm.unit_cost_lyd) || 0,
+        referenceType: vm.reference_type || '',
+        referenceId: vm.reference_id || null,
+        idempotencyKey: vm.idempotency_key || '',
+        note: vm.note || '',
+        createdAt: vm.created_at || null,
+      })),
+      ...(appointmentSettingsRows && appointmentSettingsRows.length > 0 ? {
+        appointmentSettings: {
+          enabled: appointmentSettingsRows[0].enabled !== false,
+          publicBookingEnabled: appointmentSettingsRows[0].public_booking_enabled !== false,
+          timezone: appointmentSettingsRows[0].timezone || 'Africa/Tripoli',
+          slotStepMinutes: Number(appointmentSettingsRows[0].slot_step_minutes) || 30,
+          defaultDurationMinutes: Number(appointmentSettingsRows[0].default_duration_minutes) || 60,
+          bufferMinutes: Number(appointmentSettingsRows[0].buffer_minutes) || 15,
+          minAdvanceMinutes: Number(appointmentSettingsRows[0].min_advance_minutes) || 60,
+          maxAdvanceDays: Number(appointmentSettingsRows[0].max_advance_days) || 60,
+          workingDays: Array.isArray(appointmentSettingsRows[0].working_days_json) ? appointmentSettingsRows[0].working_days_json : [0, 1, 2, 3, 4, 6],
+          workingHours: (appointmentSettingsRows[0].working_hours_json && typeof appointmentSettingsRows[0].working_hours_json === 'object') ? appointmentSettingsRows[0].working_hours_json : { start: '09:00', end: '20:00' },
+          blockedDates: Array.isArray(appointmentSettingsRows[0].blocked_dates_json) ? appointmentSettingsRows[0].blocked_dates_json : [],
+          requireDeposit: Boolean(appointmentSettingsRows[0].require_deposit),
+          defaultDepositPercent: Number(appointmentSettingsRows[0].default_deposit_percent) || 0,
+        },
+      } : {}),
+      appointments: (appointmentsRows || []).map((a) => ({
+        id: a.id,
+        appointmentNo: a.appointment_no || '',
+        customerName: a.customer_name || '',
+        customerPhone: a.customer_phone || '',
+        serviceId: a.service_id || null,
+        serviceName: a.service_name || '',
+        staffId: a.staff_id || null,
+        staffName: a.staff_name || '',
+        startAt: a.start_at,
+        endAt: a.end_at,
+        durationMinutes: Number(a.duration_minutes) || 60,
+        status: a.status || 'pending',
+        price: Number(a.price_lyd) || 0,
+        deposit: Number(a.deposit_lyd) || 0,
+        paidAmount: Number(a.paid_lyd) || 0,
+        refundedDeposit: Number(a.refunded_deposit_lyd) || 0,
+        paymentMethod: a.payment_method || 'cash',
+        source: a.source || 'merchant',
+        linkedInvoiceId: a.linked_invoice_id || null,
+        notes: a.notes || '',
+        reminderSentAt: a.reminder_sent_at || null,
+        createdAt: a.created_at || null,
+        updatedAt: a.updated_at || null,
+      })),
+      repairTickets: (repairTicketsRows || []).map((t) => ({
+        id: t.id,
+        ticketNo: t.ticket_no || '',
+        customerName: t.customer_name || '',
+        customerPhone: t.customer_phone || '',
+        deviceType: t.device_type || '',
+        deviceBrandModel: t.device_brand_model || '',
+        serialOrImei: t.serial_or_imei || '',
+        faultDescription: t.fault_description || '',
+        diagnosisNotes: t.diagnosis_notes || '',
+        technicianId: t.technician_id || null,
+        technicianName: t.technician_name || '',
+        status: t.status || 'received',
+        inspectionFee: Number(t.inspection_fee_lyd) || 0,
+        laborFee: Number(t.labor_fee_lyd) || 0,
+        partsSaleTotal: Number(t.parts_sale_lyd) || 0,
+        partsCostTotal: Number(t.parts_cost_lyd) || 0,
+        total: Number(t.total_lyd) || 0,
+        netProfit: Number(t.net_profit_lyd) || 0,
+        deposit: Number(t.deposit_lyd) || 0,
+        paidAmount: Number(t.paid_lyd) || 0,
+        paymentMethod: t.payment_method || 'cash',
+        partsDeducted: Boolean(t.parts_deducted),
+        warrantyDays: Number(t.warranty_days) || 30,
+        deliveredAt: t.delivered_at || null,
+        warrantyExpiresAt: t.warranty_expires_at || null,
+        linkedInvoiceId: t.linked_invoice_id || null,
+        parentTicketId: t.parent_ticket_id || null,
+        parts: partsByTicket.get(t.id) || [],
+        createdAt: t.created_at || null,
+        updatedAt: t.updated_at || null,
+      })),
     };
+    this._lastCommittedSnapshots.set(validTid, structuredClone(loadedState));
+    return loadedState;
   }
 
   /**
@@ -1124,10 +1428,7 @@ export class SupabasePersistenceAdapter {
     }, { requiredMigration: 'Migration 019' });
   }
 
-  async saveTenantState(tenantId, state, options = {}) {
-    this._validateSnapshotUUIDs(tenantId, state);
-    const descriptiveOnly = Boolean(options?.descriptiveOnly) || process.env.ENFORCE_DESCRIPTIVE_SNAPSHOT === '1';
-
+  async _executeSaveRpcs(tenantId, state, { descriptiveOnly = false, isCompensation = false, commitContext = null } = {}) {
     const derivedCustomers = buildCustomerDirectory(state).map((c) => ({
       id: deterministicUUID(`${tenantId}:cust:${c.key}`),
       key: c.key,
@@ -1153,57 +1454,189 @@ export class SupabasePersistenceAdapter {
     if (!result || result.ok !== true) {
       throw new Error('فشل حفظ لقطة المشروع في معاملة PostgreSQL');
     }
+    if (commitContext) commitContext.rpc1Succeeded = true;
+
+    if (!isCompensation && typeof this.faultInjector?.beforeRpc2 === 'function') {
+      await this.faultInjector.beforeRpc2({ tenantId, ...commitContext });
+    }
+
     const phaseRes = await this._callRpc('save_tenant_phase11_12_atomic', {
       p_project_id: tenantId,
       p_snapshot: snapshotPayload,
     }, { requiredMigration: 'Migration 011' });
-    const hasProVariantsData = (Array.isArray(state?.categories) && state.categories.length > 0)
-      || (Array.isArray(state?.variantMovements) && state.variantMovements.length > 0)
-      || (state?.menuItems || []).some((p) => (p.variants?.length || 0) > 0 || (p.attributes?.length || 0) > 0);
-    if (hasProVariantsData) {
-      const productAttributes = [];
-      const productVariants = [];
-      for (const p of state?.menuItems || []) {
-        for (const a of p.attributes || []) productAttributes.push({ ...a, productId: p.id });
-        for (const v of p.variants || []) productVariants.push({ ...v, productId: p.id });
-      }
-      await this._callRpcOptional('save_tenant_variants_atomic', {
-        p_project_id: tenantId,
-        p_snapshot: descriptiveOnly
-          ? {
-            categories: state.categories || [],
-            productAttributes,
-            productVariants: stripVariantQuantities(productVariants),
-          }
-          : {
-            categories: state.categories || [],
-            productAttributes,
-            productVariants,
-            variantMovements: state.variantMovements || [],
-          },
-      }, { allowMissing: true, requiredMigration: 'Migration 016' });
-    }
-    const hasAppointmentsData = (state?.appointments?.length || 0) > 0 || Boolean(state?.appointmentSettings?.blockedDates?.length);
-    if (hasAppointmentsData) {
-      await this._callRpcOptional('save_tenant_appointments_atomic', {
-        p_project_id: tenantId,
-        p_settings: state.appointmentSettings || {},
-        p_appointments: state.appointments || [],
-      }, { allowMissing: true, requiredMigration: 'Migration 017' });
-    }
-    if ((state?.repairTickets?.length || 0) > 0) {
-      await this._callRpcOptional('save_tenant_repairs_atomic', {
-        p_project_id: tenantId,
-        p_tickets: state.repairTickets || [],
-      }, { allowMissing: true, requiredMigration: 'Migration 018' });
-    }
     if (!phaseRes || phaseRes.ok !== true) {
       const err = new Error('فشل حفظ كيانات المراحل 11–12 في معاملة PostgreSQL');
       err.code = 'SUPABASE_PHASE11_SAVE_FAILED';
       err.statusCode = 503;
       throw err;
     }
+
+    if (!isCompensation && typeof this.faultInjector?.beforeLateRpc === 'function') {
+      await this.faultInjector.beforeLateRpc({ tenantId, ...commitContext });
+    }
+
+    const shouldReconcileVariants = Array.isArray(state?.categories)
+      || Array.isArray(state?.variantMovements)
+      || Array.isArray(state?.menuItems);
+    if (shouldReconcileVariants) {
+      const productAttributes = [];
+      const productVariants = [];
+      for (const p of state?.menuItems || []) {
+        for (const a of p.attributes || []) productAttributes.push({ ...a, productId: p.id });
+        for (const v of p.variants || []) productVariants.push({ ...v, productId: p.id });
+      }
+      const varRes = await this._callRpcOptional('save_tenant_variants_atomic', {
+        p_project_id: tenantId,
+        p_snapshot: descriptiveOnly
+          ? {
+            reconcileDeletes: true,
+            categories: state.categories || [],
+            productAttributes,
+            productVariants: stripVariantQuantities(productVariants),
+          }
+          : {
+            reconcileDeletes: true,
+            categories: state.categories || [],
+            productAttributes,
+            productVariants,
+            variantMovements: state.variantMovements || [],
+          },
+      }, { allowMissing: true, requiredMigration: 'Migration 016' });
+      if (varRes && !Array.isArray(varRes) && varRes.skipped !== true && varRes.ok !== true) {
+        const err = new Error('فشل حفظ المتغيرات والتصنيفات في PostgreSQL');
+        err.code = 'SUPABASE_VARIANTS_SAVE_FAILED';
+        err.statusCode = 503;
+        throw err;
+      }
+    }
+
+    const shouldReconcileAppointments = Array.isArray(state?.appointments) || Boolean(state?.appointmentSettings);
+    if (shouldReconcileAppointments) {
+      const apptRes = await this._callRpcOptional('save_tenant_appointments_atomic', {
+        p_project_id: tenantId,
+        p_settings: state.appointmentSettings || {},
+        p_appointments: state.appointments || [],
+      }, { allowMissing: true, requiredMigration: 'Migration 017' });
+      if (apptRes && !Array.isArray(apptRes) && apptRes.skipped !== true && apptRes.ok !== true) {
+        const err = new Error('فشل حفظ المواعيد في PostgreSQL');
+        err.code = 'SUPABASE_APPOINTMENTS_SAVE_FAILED';
+        err.statusCode = 503;
+        throw err;
+      }
+    }
+
+    const shouldReconcileRepairs = Array.isArray(state?.repairTickets);
+    if (shouldReconcileRepairs) {
+      const repRes = await this._callRpcOptional('save_tenant_repairs_atomic', {
+        p_project_id: tenantId,
+        p_tickets: state.repairTickets || [],
+      }, { allowMissing: true, requiredMigration: 'Migration 018' });
+      if (repRes && !Array.isArray(repRes) && repRes.skipped !== true && repRes.ok !== true) {
+        const err = new Error('فشل حفظ تذاكر الصيانة في PostgreSQL');
+        err.code = 'SUPABASE_REPAIRS_SAVE_FAILED';
+        err.statusCode = 503;
+        throw err;
+      }
+    }
+
     return result;
+  }
+
+  async saveTenantState(tenantId, state, options = {}) {
+    this._validateSnapshotUUIDs(tenantId, state);
+    const validTid = assertValidUUID(tenantId, 'tenantId');
+    const descriptiveOnly = Boolean(options?.descriptiveOnly) || process.env.ENFORCE_DESCRIPTIVE_SNAPSHOT === '1';
+    const operationId = options?.operationId ? String(options.operationId).trim() : (options?.idempotencyKey ? String(options.idempotencyKey).trim() : null);
+    const commitId = options?.commitId ? String(options.commitId).trim() : crypto.randomUUID();
+
+    if (operationId) {
+      const existing = this._commitLedger.get(`${validTid}:${operationId}`);
+      if (existing && existing.status === 'committed') {
+        if (state && typeof state === 'object') {
+          state.stateVersion = existing.newVersion;
+        }
+        return { ...existing, ok: true, idempotentReplay: true };
+      }
+    }
+
+    const currentVersion = this._committedVersions.has(validTid) ? this._committedVersions.get(validTid) : null;
+    const expectedVersion = options?.expectedVersion !== undefined
+      ? (options.expectedVersion === null ? null : Number(options.expectedVersion))
+      : (Number.isFinite(state?.stateVersion) ? Number(state.stateVersion) : null);
+
+    if (expectedVersion !== null && currentVersion !== null && currentVersion !== expectedVersion) {
+      const err = new Error('تعارض تزامن: تم تحديث بيانات المشروع من طلب أحدث، يرجى إعادة المحاولة');
+      err.code = 'CONCURRENCY_CONFLICT';
+      err.statusCode = 409;
+      err.expectedVersion = expectedVersion;
+      err.actualVersion = currentVersion;
+      throw err;
+    }
+
+    const baseVersion = currentVersion !== null
+      ? currentVersion
+      : (Number.isFinite(state?.stateVersion) ? Number(state.stateVersion) : 0);
+    const newVersion = baseVersion + 1;
+    const prevCommittedSnapshot = this._lastCommittedSnapshots.has(validTid)
+      ? structuredClone(this._lastCommittedSnapshots.get(validTid))
+      : null;
+
+    const commitRecord = {
+      operationId,
+      commitId,
+      tenantId: validTid,
+      expectedVersion,
+      newVersion,
+      status: 'pending',
+      startedAt: new Date().toISOString(),
+    };
+    this._commitRecords.set(`${validTid}:${commitId}`, commitRecord);
+    if (operationId) {
+      this._commitRecords.set(`${validTid}:${operationId}`, commitRecord);
+    }
+
+    const commitContext = { commitId, operationId, expectedVersion, newVersion, rpc1Succeeded: false };
+    this._inFlightTenants.add(validTid);
+
+    try {
+      const result = await this._executeSaveRpcs(validTid, state, { descriptiveOnly, commitContext });
+
+      commitRecord.status = 'committed';
+      commitRecord.committedAt = new Date().toISOString();
+      this._committedVersions.set(validTid, newVersion);
+      if (state && typeof state === 'object') {
+        state.stateVersion = newVersion;
+      }
+      this._lastCommittedSnapshots.set(validTid, structuredClone(state));
+      if (operationId) {
+        this._commitLedger.set(`${validTid}:${operationId}`, commitRecord);
+      }
+
+      if (typeof this.faultInjector?.afterCommitBeforeAck === 'function') {
+        await this.faultInjector.afterCommitBeforeAck({ tenantId: validTid, ...commitContext });
+      }
+
+      return { ...commitRecord, ...result, ok: true, idempotentReplay: false };
+    } catch (err) {
+      if (commitRecord.status !== 'committed') {
+        commitRecord.status = 'failed';
+        commitRecord.errorCode = err?.code || 'COMMIT_FAILED';
+        commitRecord.failedAt = new Date().toISOString();
+        if (commitContext.rpc1Succeeded && prevCommittedSnapshot) {
+          err.rollbackAttempted = true;
+          try {
+            await this._executeSaveRpcs(validTid, prevCommittedSnapshot, { descriptiveOnly, isCompensation: true });
+            err.rollbackSucceeded = true;
+          } catch (rbErr) {
+            err.rollbackSucceeded = false;
+            err.rollbackError = rbErr?.message || String(rbErr);
+          }
+        }
+      }
+      throw err;
+    } finally {
+      this._inFlightTenants.delete(validTid);
+    }
   }
 
   async findTenantIdBySlug(slug) {
@@ -1221,6 +1654,10 @@ export function createPersistenceAdapter({ dataDir = null } = {}) {
     || process.env.REQUIRE_SUPABASE === 'true';
   const hasUrl = isConfiguredEnvValue(url);
   const hasKey = isConfiguredEnvValue(key);
+
+  if (dataDir && !forceSupabase) {
+    return new DiskPersistenceAdapter(dataDir);
+  }
 
   if (hasUrl && hasKey) {
     return new SupabasePersistenceAdapter({ url, serviceRoleKey: key, strictSchema: true });

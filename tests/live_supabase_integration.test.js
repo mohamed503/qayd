@@ -37,6 +37,8 @@ const SKIP_REASON = IS_PRODUCTION_ENV
     ? 'تم التخطي: يتطلب موافقة صريحة على قاعدة اختبار مخصصة (RUN_LIVE_SUPABASE_TESTS=1 و CONFIRM_TEST_DATABASE=YES_ISOLATED_TEST_DB مع مفاتيح مشروع اختبار Supabase).'
     : false;
 
+const isLiveEnabled = () => !SKIP_REASON;
+
 function reqJson(port, { method = 'GET', urlPath = '/', token = null, body = null }) {
   return new Promise((resolve, reject) => {
     const payload = body != null ? JSON.stringify(body) : null;

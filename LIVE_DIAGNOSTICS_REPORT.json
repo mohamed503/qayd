@@ -2,7 +2,7 @@
   "meta": {
     "tool": "mashroui-live-diagnostics",
     "mode": "read-only",
-    "executedAt": "2026-11-30T16:31:24.912Z",
+    "executedAt": "2026-11-30T18:49:30.866Z",
     "timezone": "Africa/Tripoli",
     "appVersion": "5.0.0",
     "runtime": {
@@ -10,182 +10,258 @@
       "npmVersion": "11.19.1",
       "platform": "win32",
       "arch": "x64",
-      "dotEnvDetected": false
+      "dotEnvDetected": true
     },
-    "totalDurationMs": 400
+    "totalDurationMs": 54141
   },
   "summary": {
     "counts": {
-      "PASS": 2,
-      "FAIL": 0,
+      "PASS": 5,
+      "FAIL": 4,
       "WARNING": 2,
-      "NOT TESTED": 12,
-      "NOT VERIFIABLE": 0,
+      "NOT TESTED": 4,
+      "NOT VERIFIABLE": 4,
       "SKIPPED": 0
     },
-    "hasP0Blockers": false,
-    "hasFailures": false,
+    "hasP0Blockers": true,
+    "hasFailures": true,
     "issuesByPriority": {
-      "P0": [],
+      "P0": [
+        {
+          "id": "supabase_saas_tables",
+          "title": "وجود جداول SaaS الثمانية وأعمدتها (شاملة الإلغاء وidempotency) + الجداول الأساسية (limit=0)",
+          "status": "FAIL",
+          "category": "Table Missing",
+          "reason": "جداول مفقودة: saas_plans (Migration 012)، manual_payment_requests (Migration 012)، tenant_usage_metrics (Migration 012)، activation_vouchers (Migration 011)، platform_announcements (Migration 011)، project_settings (Core)، user_profiles (Core) — أعمدة مفقودة (Migration ناقصة): subscriptions (Migration 001+012)، subscription_payments (Migration 001+012)، audit_logs (Migration 001) — أخطاء أخرى: projects: Permission Denied (403) | products: Permission Denied (403) | orders: Permission Denied (403) | invoices: Permission Denied (403)"
+        },
+        {
+          "id": "supabase_rpc_check",
+          "title": "وجود save_complete_system_state_atomic ودوال RPC الذرية وعدم انكشافها لـ anon (Read-Only OpenAPI)",
+          "status": "FAIL",
+          "category": "Migration Missing",
+          "reason": "دوال RPC غير موجودة في Schema Cache: save_complete_system_state_atomic، save_tenant_snapshot_atomic، save_tenant_phase11_12_atomic"
+        }
+      ],
       "P1": [
         {
-          "id": "local_env_config",
-          "title": "اكتمال متغيرات البيئة المحلية (دون كشف القيم)",
+          "id": "supabase_extended_tables_016_023",
+          "title": "وجود جداول المراحل الاحترافية (016–023) بالاسم (limit=0)",
+          "status": "FAIL",
+          "category": "Table Missing",
+          "reason": "جداول مفقودة (22): product_categories، product_attributes، product_variants، variant_stock_movements، appointment_settings، appointments، repair_tickets، repair_ticket_parts، chart_of_accounts، journal_batches، supplier_returns، supplier_advances، branches، warehouses، warehouse_stock_balances، stock_transfers، stock_transfer_items، inventory_audit_sessions، inventory_audit_lines، pos_shifts، pos_shift_cash_events، pos_held_carts"
+        },
+        {
+          "id": "supabase_extended_rpcs_016_023",
+          "title": "وجود دوال RPC للمراحل (016–022) وعدم انكشافها لـ anon (Read-Only OpenAPI)",
+          "status": "FAIL",
+          "category": "Migration Missing",
+          "reason": "دوال مفقودة (12): save_tenant_variants_atomic، save_tenant_appointments_atomic، save_tenant_repairs_atomic، update_member_permissions_atomic، apply_inventory_movement_atomic، apply_variant_movement_atomic، seed_default_coa_for_project، post_journal_batch_atomic، reverse_journal_batch_atomic، start_inventory_audit_counting_atomic، submit_inventory_audit_review_atomic، approve_stock_audit_quantities_atomic"
+        },
+        {
+          "id": "supabase_rls_anon",
+          "title": "6.4 اختبار سلوك الوصول غير المصادق عليه (anon) مع التحقق من وجود بيانات فعلية",
           "status": "WARNING",
-          "category": "Supabase Unconfigured",
-          "reason": "متغيرات Supabase غير مهيأة محلياً — لن تُنفّذ الفحوص الحية على Supabase"
+          "category": "Insufficient Test Data",
+          "reason": "بعض الجداول فارغة ولا يمكن إثبات حجب RLS عليها عبر anon وحده: manual_payment_requests، tenant_usage_metrics"
         }
       ],
       "P2": [
         {
-          "id": "storage_mode_status",
-          "title": "حالة طبقة التخزين الفعّالة (Supabase / Local Disk)",
+          "id": "local_env_config",
+          "title": "اكتمال متغيرات البيئة المحلية (دون كشف القيم)",
           "status": "WARNING",
-          "category": "Local Fallback Mode",
-          "reason": "يعمل الخادم محلياً على القرص (local-disk) لعدم ضبط متغيرات Supabase"
+          "category": "SMTP Optional Missing",
+          "reason": "إعدادات SMTP غير مهيأة (تُستخدم لاستعادة كلمة المرور عبر البريد)"
         }
       ],
       "P3": []
     }
   },
+  "migrationRange": "001–023",
   "migrations": [
     {
       "version": "001",
       "fileName": "001_initial_schema.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 13494,
+      "sha256": "cdea310f416857da351dc870362532af54766323b6ebe4d719fae953a0938acc",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "002",
       "fileName": "002_rls_and_functions.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 5416,
+      "sha256": "4d5e2078191ef1c26aaee9a3da3dc8f5d154ae69267d7fbf0706a7a1cb798f6f",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "003",
       "fileName": "003_indexes_and_atomic_rpc.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 9320,
+      "sha256": "7dd67ea818dc720143ef321afb24b4bef747d9d4db3ff5c7f496de4738e595d8",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "004",
       "fileName": "004_transactional_snapshot_rpc.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 5805,
+      "sha256": "71a9cd45c2363bd9a43f3ac1c01d035b4fb372afb6296822fd1e8d663a0bc35f",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "005",
       "fileName": "005_complete_schema_and_atomic_sync.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 42400,
+      "sha256": "ec2b2665ec768d59ff58bef5c18461783ed6600aa0d20af5397de6ee4c82f904",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "006",
       "fileName": "006_security_hardening_rpc_rls_atomic_reset.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 43825,
+      "sha256": "5d1aa79e59113f54fe5af18d8c9e271f3fc40616e414cf648a7b28e09d6defaa",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "007",
       "fileName": "007_tenant_isolation_upsert_hardening.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 34763,
+      "sha256": "2edb413ad972334e125affecd8351a7fb59c10d860a9de11dd29ba6acf08a5af",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "008",
       "fileName": "008_speed_tier_s_indexes.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 2176,
+      "sha256": "f5fb885284059c2257ad25645db67ec4d5b3beea0e657d80897cead7dadd8c6f",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "009",
       "fileName": "009_phase7_query_indexes.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 1580,
+      "sha256": "9475ec4536edacf0a3a94699b8765b4d253670dd06d7c188f6d88f292dc72af9",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "010",
       "fileName": "010_audit_hardening_and_perf.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 48985,
+      "sha256": "ee131f66360131b1e087fc3941dc140cd0d12d3b5e6c00e08865ca220049a036",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "011",
       "fileName": "011_phase10_12_persistence_and_rls.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 26947,
+      "sha256": "38b1f6d5401e89e3aa576495bd2f0a243238e2ee9cfb83a86e9a4398499bd6fd",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "012",
       "fileName": "012_saas_plans_metering_and_manual_payments.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 6000,
+      "sha256": "26f8de392023d71dfcece1d961e1fc8d8b2307bb3b6b7f94698a79ff14b175a1",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "013",
       "fileName": "013_step58a_saas_persistence_and_scoped_idempotency.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 8266,
+      "sha256": "2607826daf1158d0386642a7f2d0138d022d6c2cd725793973c3d1339fee45c4",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "014",
       "fileName": "014_step60_fix_saas_rpc_and_diagnostics.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 7299,
+      "sha256": "e625ea1c57607a61401082c60e067e0d772511c66ccafe3d56cfcfe6c2edace9",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "015",
       "fileName": "015_step60_7_atomic_complete_system_state.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 14481,
+      "sha256": "1b0e4de972ee6fda9473ea0c5e9d59ba90b93184be0225a9c0c8ed14ba063361",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "016",
       "fileName": "016_pro_variants_and_categories_engine.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 14304,
+      "sha256": "25b8d7538c73bccead0ab2e4a7388cdfd52ca5507456260aaded00b4541ad484",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "017",
       "fileName": "017_pro_appointments_engine.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 11969,
+      "sha256": "b4f0a10b942ebc77d10e4a219cb347ec200ffaad5e994633872d05bb59ea8dd0",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "018",
       "fileName": "018_pro_repairs_warranty_engine.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 11528,
+      "sha256": "a5c85be2cf89132ecbc53ad48c8e3ecf9a3b1a20ff54aaf48211a2f90a573a73",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "019",
       "fileName": "019_granular_rbac_permissions.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 61730,
+      "sha256": "f0278059c435cee6759becbe1f268e1dcd7557fbb81604c6626a9dd3244a9173",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "020",
       "fileName": "020_coa_journal_batches_and_statements.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 28658,
+      "sha256": "be73bf51c90f3240cf8baeddcf08773875623982479cf52fbd59d351bc76bf64",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "021",
       "fileName": "021_multi_branch_warehouse_and_transfers.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 18741,
+      "sha256": "19706775b30af860474af6cb089d12df1186dfb4dc9c919c1acdff69fb432cef",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "022",
       "fileName": "022_stock_audit_sessions.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 22531,
+      "sha256": "3d326db4a82179bf6a92424b69e4f3a995e95277ba5720f0660e28de9f47ee31",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     },
     {
       "version": "023",
       "fileName": "023_pos_shifts_and_held_carts.sql",
-      "status": "NOT TESTED",
-      "detail": "لم يُنفّذ فحص سجل Supabase بعد"
+      "bytes": 7690,
+      "sha256": "a25addd750265c1dd27a5de33b679345537ff448a9f63662fa439b6fe757c127",
+      "status": "NOT VERIFIABLE",
+      "detail": "تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST"
     }
   ],
   "checks": [
@@ -194,110 +270,143 @@
       "section": "1. الإعدادات المحلية",
       "title": "اكتمال متغيرات البيئة المحلية (دون كشف القيم)",
       "status": "WARNING",
-      "severity": "P1",
-      "category": "Supabase Unconfigured",
-      "reason": "متغيرات Supabase غير مهيأة محلياً — لن تُنفّذ الفحوص الحية على Supabase",
-      "evidence": "SUPABASE_URL: غير مهيأ/غير صالح | SUPABASE_ANON_KEY: غير مهيأ | SUPABASE_SERVICE_ROLE_KEY: غير مهيأ | GEMINI_API_KEY: غير مهيأ | SMTP: غير مهيأ (اختياري للاستعادة) | NODE_ENV: development | STORAGE_MODE: auto",
-      "durationMs": 1
+      "severity": "P2",
+      "category": "SMTP Optional Missing",
+      "reason": "إعدادات SMTP غير مهيأة (تُستخدم لاستعادة كلمة المرور عبر البريد)",
+      "evidence": "SUPABASE_URL: مهيأ (https://***redacted***.supabase.co) | SUPABASE_ANON_KEY: مهيأ [مخفي] | SUPABASE_SERVICE_ROLE_KEY: مهيأ [مخفي] | GEMINI_API_KEY: غير مهيأ | SMTP: غير مهيأ (اختياري للاستعادة) | NODE_ENV: development | STORAGE_MODE: auto",
+      "durationMs": 6
     },
     {
       "id": "local_migrations_files",
       "section": "1. الإعدادات المحلية",
-      "title": "سلامة ملفات الترحيل المحلية (001–015) — لا تثبت التطبيق على السحابة",
+      "title": "سلامة ملفات الترحيل المحلية (001–023) — لا تثبت التطبيق على السحابة",
       "status": "PASS",
       "severity": null,
       "category": "PASS",
       "reason": "",
-      "evidence": "عدد الملفات المحلية: 23 | آخر ملف: 023_pos_shifts_and_held_carts.sql",
+      "evidence": "عدد الملفات المحلية: 23/23 | آخر ملف: 023_pos_shifts_and_held_carts.sql",
       "durationMs": 1
     },
     {
       "id": "supabase_connection",
       "section": "2. اتصال Supabase",
-      "title": "الوصول إلى Supabase REST API والتحقق من بيانات الاعتماد",
-      "status": "NOT TESTED",
+      "title": "الوصول إلى Supabase REST API والتحقق من بيانات الاعتماد (service_role)",
+      "status": "PASS",
       "severity": null,
-      "category": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
-      "evidence": "لم يُرسل أي طلب خارجي",
-      "durationMs": 0
+      "category": "PASS",
+      "reason": "",
+      "evidence": "Host: https://***redacted***.supabase.co | HTTP: 200 | OpenAPI: متاح",
+      "durationMs": 1456
     },
     {
       "id": "supabase_migrations",
-      "section": "3. الترحيلات (001–015)",
-      "title": "التحقق الدقيق من تطبيق كل ترحيل بالاسم والإصدار (001–015) في Supabase",
-      "status": "NOT TESTED",
+      "section": "3. الترحيلات (001–023)",
+      "title": "التحقق الدقيق من سجل الترحيلات في Supabase بالاسم والإصدار (001–023)",
+      "status": "NOT VERIFIABLE",
       "severity": null,
-      "category": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
-      "evidence": "لم يُرسل أي طلب خارجي",
-      "durationMs": 0
+      "category": "NOT VERIFIABLE",
+      "reason": "PostgREST لا يعرض مخطط supabase_migrations افتراضياً — لا يمكن استنتاج التطبيق من وجود ملفات SQL المحلية",
+      "evidence": "HTTP 406 عند محاولة قراءة supabase_migrations.schema_migrations",
+      "durationMs": 612
     },
     {
       "id": "supabase_saas_tables",
       "section": "4. الجداول والبنية",
-      "title": "التحقق من جداول وأعمدة SaaS الثمانية والجداول الأساسية (Read-Only)",
-      "status": "NOT TESTED",
-      "severity": null,
-      "category": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
-      "evidence": "لم يُرسل أي طلب خارجي",
-      "durationMs": 0
+      "title": "وجود جداول SaaS الثمانية وأعمدتها (شاملة الإلغاء وidempotency) + الجداول الأساسية (limit=0)",
+      "status": "FAIL",
+      "severity": "P0",
+      "category": "Table Missing",
+      "reason": "جداول مفقودة: saas_plans (Migration 012)، manual_payment_requests (Migration 012)، tenant_usage_metrics (Migration 012)، activation_vouchers (Migration 011)، platform_announcements (Migration 011)، project_settings (Core)، user_profiles (Core) — أعمدة مفقودة (Migration ناقصة): subscriptions (Migration 001+012)، subscription_payments (Migration 001+012)، audit_logs (Migration 001) — أخطاء أخرى: projects: Permission Denied (403) | products: Permission Denied (403) | orders: Permission Denied (403) | invoices: Permission Denied (403)",
+      "evidence": "تم التحقق بنجاح (صفر صفوف مقروءة): 0/16 جدول",
+      "durationMs": 10186
+    },
+    {
+      "id": "supabase_extended_tables_016_023",
+      "section": "4. الجداول والبنية",
+      "title": "وجود جداول المراحل الاحترافية (016–023) بالاسم (limit=0)",
+      "status": "FAIL",
+      "severity": "P1",
+      "category": "Table Missing",
+      "reason": "جداول مفقودة (22): product_categories، product_attributes، product_variants، variant_stock_movements، appointment_settings، appointments، repair_tickets، repair_ticket_parts، chart_of_accounts، journal_batches، supplier_returns، supplier_advances، branches، warehouses، warehouse_stock_balances، stock_transfers، stock_transfer_items، inventory_audit_sessions، inventory_audit_lines، pos_shifts، pos_shift_cash_events، pos_held_carts",
+      "evidence": "موجودة=0/22",
+      "durationMs": 33516
     },
     {
       "id": "supabase_rpc_check",
       "section": "5. دوال RPC",
-      "title": "التحقق الآمن من وجود وصلاحيات save_complete_system_state_atomic",
-      "status": "NOT TESTED",
+      "title": "وجود save_complete_system_state_atomic ودوال RPC الذرية وعدم انكشافها لـ anon (Read-Only OpenAPI)",
+      "status": "FAIL",
+      "severity": "P0",
+      "category": "Migration Missing",
+      "reason": "دوال RPC غير موجودة في Schema Cache: save_complete_system_state_atomic، save_tenant_snapshot_atomic، save_tenant_phase11_12_atomic",
+      "evidence": "فحص OpenAPI (بدون تنفيذ كتابي): موجودة=0/3 | مكشوفة لـ anon=0",
+      "durationMs": 1028
+    },
+    {
+      "id": "supabase_extended_rpcs_016_023",
+      "section": "5. دوال RPC",
+      "title": "وجود دوال RPC للمراحل (016–022) وعدم انكشافها لـ anon (Read-Only OpenAPI)",
+      "status": "FAIL",
+      "severity": "P1",
+      "category": "Migration Missing",
+      "reason": "دوال مفقودة (12): save_tenant_variants_atomic، save_tenant_appointments_atomic، save_tenant_repairs_atomic، update_member_permissions_atomic، apply_inventory_movement_atomic، apply_variant_movement_atomic، seed_default_coa_for_project، post_journal_batch_atomic، reverse_journal_batch_atomic، start_inventory_audit_counting_atomic، submit_inventory_audit_review_atomic، approve_stock_audit_quantities_atomic",
+      "evidence": "موجودة=0/12 | مكشوفة لـ anon=0",
+      "durationMs": 1
+    },
+    {
+      "id": "supabase_storage_buckets",
+      "section": "5b. حاويات التخزين (Storage)",
+      "title": "التحقق القرائي من حاوية صور المنتجات (product-images)",
+      "status": "PASS",
       "severity": null,
-      "category": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
-      "evidence": "لم يُرسل أي طلب خارجي",
-      "durationMs": 0
+      "category": "PASS",
+      "reason": "",
+      "evidence": "Bucket: product-images | HTTP: 200",
+      "durationMs": 2022
     },
     {
       "id": "supabase_rls_enabled",
       "section": "6. RLS وعزل المستأجرين",
-      "title": "6.1 التحقق من تفعيل RLS على الجداول الحساسة",
-      "status": "NOT TESTED",
+      "title": "6.1 التحقق من تفعيل RLS على الجداول الحساسة (pg_tables.rowsecurity)",
+      "status": "NOT VERIFIABLE",
       "severity": null,
-      "category": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
-      "evidence": "لم يُرسل أي طلب خارجي",
+      "category": "NOT VERIFIABLE",
+      "reason": "PostgREST لا يكشف كتالوج pg_tables عبر REST API — لا يمكن إثبات تفعيل RLS دون استعلام SQL مباشر",
+      "evidence": "يتطلب التحقق عبر Supabase SQL Editor (استعلام pg_tables المرفق في نهاية التقرير)",
       "durationMs": 0
     },
     {
       "id": "supabase_rls_policies",
       "section": "6. RLS وعزل المستأجرين",
-      "title": "6.2 التحقق من وجود سياسات RLS المطلوبة",
-      "status": "NOT TESTED",
+      "title": "6.2 التحقق من وجود سياسات RLS المطلوبة على الجداول الحساسة (pg_policies)",
+      "status": "NOT VERIFIABLE",
       "severity": null,
-      "category": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
-      "evidence": "لم يُرسل أي طلب خارجي",
+      "category": "NOT VERIFIABLE",
+      "reason": "PostgREST لا يكشف كتالوج pg_policies عبر REST API — لا يمكن استنتاج وجود السياسات من استجابة فارغة",
+      "evidence": "يتطلب التحقق عبر Supabase SQL Editor (استعلام pg_policies المرفق في نهاية التقرير)",
       "durationMs": 0
     },
     {
       "id": "supabase_rls_role_privileges",
       "section": "6. RLS وعزل المستأجرين",
       "title": "6.3 التحقق من صلاحيات الأدوار (anon / authenticated / service_role)",
-      "status": "NOT TESTED",
+      "status": "NOT VERIFIABLE",
       "severity": null,
-      "category": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
-      "evidence": "لم يُرسل أي طلب خارجي",
+      "category": "NOT VERIFIABLE",
+      "reason": "تعذر قراءة مستند OpenAPI بدور anon للتحقق من انكشاف الدوال والجداول",
+      "evidence": "HTTP 401",
       "durationMs": 0
     },
     {
       "id": "supabase_rls_anon",
       "section": "6. RLS وعزل المستأجرين",
       "title": "6.4 اختبار سلوك الوصول غير المصادق عليه (anon) مع التحقق من وجود بيانات فعلية",
-      "status": "NOT TESTED",
-      "severity": null,
-      "category": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
-      "evidence": "لم يُرسل أي طلب خارجي",
-      "durationMs": 0
+      "status": "WARNING",
+      "severity": "P1",
+      "category": "Insufficient Test Data",
+      "reason": "بعض الجداول فارغة ولا يمكن إثبات حجب RLS عليها عبر anon وحده: manual_payment_requests، tenant_usage_metrics",
+      "evidence": "مثبت=3 | فارغ/غير قابل للتحقق=2",
+      "durationMs": 4602
     },
     {
       "id": "supabase_rls_tenant_isolation",
@@ -306,19 +415,19 @@
       "status": "NOT TESTED",
       "severity": null,
       "category": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
-      "evidence": "لم يُرسل أي طلب خارجي",
+      "reason": "أداة التشخيص تعمل بوضع Read-Only افتراضياً ولا تنشئ حسابات اختبار على الإنتاج — يلزم تشغيل الاختبار السلوكي على بيئة اختبار مخصصة",
+      "evidence": "الأمر المخصص (على بيئة الاختبار فقط): RUN_LIVE_RLS_ISOLATION_TESTS=1 ALLOW_STAGING_WRITE_TESTS=YES_NON_PRODUCTION npm run test:rls-live",
       "durationMs": 0
     },
     {
       "id": "supabase_rls_cross_tenant_protection",
       "section": "6. RLS وعزل المستأجرين",
-      "title": "6.6 اختبار منع الوصول/التعديل غير المصرح به لبيانات المشاريع الأخرى (SELECT/INSERT/UPDATE/DELETE/RPC)",
+      "title": "6.6 اختبار منع الوصول والتعديل غير المصرح به لبيانات المشاريع الأخرى (SELECT/INSERT/UPDATE/DELETE/RPC)",
       "status": "NOT TESTED",
       "severity": null,
       "category": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية",
-      "evidence": "لم يُرسل أي طلب خارجي",
+      "reason": "يتطلب مستخدمَين مصادق عليهما (Tenant A وTenant B) وعمليات قراءة وكتابة وحذف — لا يُنفّذ في وضع Read-Only",
+      "evidence": "يُختبر عبر tests/live_rls_tenant_isolation.test.js على بيئة اختبار مخصصة فقط",
       "durationMs": 0
     },
     {
@@ -341,17 +450,17 @@
       "category": "PASS",
       "reason": "",
       "evidence": "HTTP 200 | version=5.0.0 | aiState=unconfigured | aiCloudConnected=false | secretsLeaked=false",
-      "durationMs": 41
+      "durationMs": 75
     },
     {
       "id": "storage_mode_status",
       "section": "9. حالة التخزين",
       "title": "حالة طبقة التخزين الفعّالة (Supabase / Local Disk)",
-      "status": "WARNING",
-      "severity": "P2",
-      "category": "Local Fallback Mode",
-      "reason": "يعمل الخادم محلياً على القرص (local-disk) لعدم ضبط متغيرات Supabase",
-      "evidence": "Active Mode: local-disk | Unified System RPC: save_complete_system_state_atomic | Local data/: يُنشأ عند التشغيل",
+      "status": "PASS",
+      "severity": null,
+      "category": "PASS",
+      "reason": "",
+      "evidence": "Active Mode: supabase-postgres | Unified System RPC: save_complete_system_state_atomic | Local data/: يُنشأ عند التشغيل",
       "durationMs": 1
     },
     {
@@ -368,9 +477,54 @@
   ],
   "manualActions": [
     {
-      "checkId": "local_env_config",
-      "title": "اكتمال متغيرات البيئة المحلية (دون كشف القيم)",
-      "action": "أنشئ ملف .env من .env.example وضع مفاتيح مشروع Supabase ثم أعد تشغيل npm run diagnose:live."
+      "checkId": "supabase_migrations",
+      "title": "التحقق الدقيق من سجل الترحيلات في Supabase بالاسم والإصدار (001–023)",
+      "action": "افتح Supabase SQL Editor ونفّذ استعلام التحقق من supabase_migrations.schema_migrations المرفق في نهاية التقرير."
+    },
+    {
+      "checkId": "supabase_saas_tables",
+      "title": "وجود جداول SaaS الثمانية وأعمدتها (شاملة الإلغاء وidempotency) + الجداول الأساسية (limit=0)",
+      "action": "طبّق الترحيلات الناقصة بالترتيب (001–023) في Supabase SQL Editor ثم أعد تشغيل npm run diagnose:live."
+    },
+    {
+      "checkId": "supabase_extended_tables_016_023",
+      "title": "وجود جداول المراحل الاحترافية (016–023) بالاسم (limit=0)",
+      "action": "طبّق الترحيلات 016 إلى 023 بالترتيب في Supabase SQL Editor ثم أعد الفحص."
+    },
+    {
+      "checkId": "supabase_rpc_check",
+      "title": "وجود save_complete_system_state_atomic ودوال RPC الذرية وعدم انكشافها لـ anon (Read-Only OpenAPI)",
+      "action": "تأكد من مراجعة وتطبيق Migration 015 (save_complete_system_state_atomic) في Supabase SQL Editor ومن سحب EXECUTE عن anon/authenticated."
+    },
+    {
+      "checkId": "supabase_extended_rpcs_016_023",
+      "title": "وجود دوال RPC للمراحل (016–022) وعدم انكشافها لـ anon (Read-Only OpenAPI)",
+      "action": "تأكد من تطبيق الترحيلات 016–022 على Staging."
+    },
+    {
+      "checkId": "supabase_rls_enabled",
+      "title": "6.1 التحقق من تفعيل RLS على الجداول الحساسة (pg_tables.rowsecurity)",
+      "action": "نفّذ استعلام التحقق من rowsecurity في Supabase SQL Editor وتأكد أن جميع الجداول الحساسة تعيد rowsecurity = true."
+    },
+    {
+      "checkId": "supabase_rls_policies",
+      "title": "6.2 التحقق من وجود سياسات RLS المطلوبة على الجداول الحساسة (pg_policies)",
+      "action": "نفّذ استعلام pg_policies في Supabase SQL Editor للتحقق من وجود سياسات SELECT/INSERT/UPDATE/DELETE المعزولة بالمستأجر."
+    },
+    {
+      "checkId": "supabase_rls_anon",
+      "title": "6.4 اختبار سلوك الوصول غير المصادق عليه (anon) مع التحقق من وجود بيانات فعلية",
+      "action": "شغّل اختبار العزل السلوكي npm run test:rls-live على بيئة اختبار تحتوي بيانات فعلية للتحقق من الجداول الفارغة."
+    },
+    {
+      "checkId": "supabase_rls_tenant_isolation",
+      "title": "6.5 اختبار عزل المستأجرين السلوكي (Tenant A vs Tenant B)",
+      "action": "شغّل اختبار عزل المستأجرين السلوكي على مشروع Supabase تجريبي مخصص بعد الموافقة الصريحة، ولا تشغله على الإنتاج."
+    },
+    {
+      "checkId": "supabase_rls_cross_tenant_protection",
+      "title": "6.6 اختبار منع الوصول والتعديل غير المصرح به لبيانات المشاريع الأخرى (SELECT/INSERT/UPDATE/DELETE/RPC)",
+      "action": "نفّذ npm run test:rls-live على بيئة الاختبار لإثبات حجب SELECT/INSERT/UPDATE/DELETE/RPC بين المشاريع."
     },
     {
       "checkId": "browser_e2e_status",
@@ -380,64 +534,40 @@
   ],
   "untestedItems": [
     {
-      "id": "supabase_connection",
-      "title": "الوصول إلى Supabase REST API والتحقق من بيانات الاعتماد",
-      "status": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
-    },
-    {
       "id": "supabase_migrations",
-      "title": "التحقق الدقيق من تطبيق كل ترحيل بالاسم والإصدار (001–015) في Supabase",
-      "status": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
-    },
-    {
-      "id": "supabase_saas_tables",
-      "title": "التحقق من جداول وأعمدة SaaS الثمانية والجداول الأساسية (Read-Only)",
-      "status": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
-    },
-    {
-      "id": "supabase_rpc_check",
-      "title": "التحقق الآمن من وجود وصلاحيات save_complete_system_state_atomic",
-      "status": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+      "title": "التحقق الدقيق من سجل الترحيلات في Supabase بالاسم والإصدار (001–023)",
+      "status": "NOT VERIFIABLE",
+      "reason": "PostgREST لا يعرض مخطط supabase_migrations افتراضياً — لا يمكن استنتاج التطبيق من وجود ملفات SQL المحلية"
     },
     {
       "id": "supabase_rls_enabled",
-      "title": "6.1 التحقق من تفعيل RLS على الجداول الحساسة",
-      "status": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+      "title": "6.1 التحقق من تفعيل RLS على الجداول الحساسة (pg_tables.rowsecurity)",
+      "status": "NOT VERIFIABLE",
+      "reason": "PostgREST لا يكشف كتالوج pg_tables عبر REST API — لا يمكن إثبات تفعيل RLS دون استعلام SQL مباشر"
     },
     {
       "id": "supabase_rls_policies",
-      "title": "6.2 التحقق من وجود سياسات RLS المطلوبة",
-      "status": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+      "title": "6.2 التحقق من وجود سياسات RLS المطلوبة على الجداول الحساسة (pg_policies)",
+      "status": "NOT VERIFIABLE",
+      "reason": "PostgREST لا يكشف كتالوج pg_policies عبر REST API — لا يمكن استنتاج وجود السياسات من استجابة فارغة"
     },
     {
       "id": "supabase_rls_role_privileges",
       "title": "6.3 التحقق من صلاحيات الأدوار (anon / authenticated / service_role)",
-      "status": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
-    },
-    {
-      "id": "supabase_rls_anon",
-      "title": "6.4 اختبار سلوك الوصول غير المصادق عليه (anon) مع التحقق من وجود بيانات فعلية",
-      "status": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+      "status": "NOT VERIFIABLE",
+      "reason": "تعذر قراءة مستند OpenAPI بدور anon للتحقق من انكشاف الدوال والجداول"
     },
     {
       "id": "supabase_rls_tenant_isolation",
       "title": "6.5 اختبار عزل المستأجرين السلوكي (Tenant A vs Tenant B)",
       "status": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+      "reason": "أداة التشخيص تعمل بوضع Read-Only افتراضياً ولا تنشئ حسابات اختبار على الإنتاج — يلزم تشغيل الاختبار السلوكي على بيئة اختبار مخصصة"
     },
     {
       "id": "supabase_rls_cross_tenant_protection",
-      "title": "6.6 اختبار منع الوصول/التعديل غير المصرح به لبيانات المشاريع الأخرى (SELECT/INSERT/UPDATE/DELETE/RPC)",
+      "title": "6.6 اختبار منع الوصول والتعديل غير المصرح به لبيانات المشاريع الأخرى (SELECT/INSERT/UPDATE/DELETE/RPC)",
       "status": "NOT TESTED",
-      "reason": "متغيرات Supabase الحقيقية غير مهيأة في البيئة الحالية"
+      "reason": "يتطلب مستخدمَين مصادق عليهما (Tenant A وTenant B) وعمليات قراءة وكتابة وحذف — لا يُنفّذ في وضع Read-Only"
     },
     {
       "id": "gemini_live_check",
@@ -453,7 +583,7 @@
     }
   ],
   "sqlEditorReadOnlyQueries": [
-    "-- 0) فحص سجل الترحيلات الحقيقي بالاسم والإصدار (001–015)\nSELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version;",
+    "-- 0) فحص سجل الترحيلات الحقيقي بالاسم والإصدار (001–023)\nSELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version;",
     "-- 1) فحص وجود الجداول الإلزامية (قراءة فقط — آمن تماماً)\nSELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('saas_plans','manual_payment_requests','tenant_usage_metrics','subscriptions','subscription_payments','audit_logs','activation_vouchers','platform_announcements') ORDER BY table_name;",
     "-- 2) فحص أعمدة الإلغاء وidempotency في subscriptions و subscription_payments\nSELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' AND ((table_name = 'subscriptions' AND column_name IN ('cancel_at_period_end','auto_renew','cancelled_at')) OR (table_name = 'subscription_payments' AND column_name = 'idempotency_key')) ORDER BY table_name, column_name;",
     "-- 3) فحص وجود الدالة الذرية الموحدة save_complete_system_state_atomic (Migration 015) وحماية service_role\nSELECT proname, pg_get_functiondef(oid) LIKE '%assert_service_role_caller(''save_complete_system_state_atomic'')%' AS migration_015_guarded, pg_get_functiondef(oid) LIKE '%pg_advisory_xact_lock%' AS has_advisory_lock FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'save_complete_system_state_atomic';",

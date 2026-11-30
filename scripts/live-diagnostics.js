@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
+import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isUsableApiKey } from '../server/ai-provider.js';
@@ -46,6 +47,34 @@ export const EXPECTED_MIGRATIONS = [
   { version: '022', fileName: '022_stock_audit_sessions.sql', slug: 'stock_audit_sessions' },
   { version: '023', fileName: '023_pos_shifts_and_held_carts.sql', slug: 'pos_shifts_and_held_carts' },
 ];
+
+export function getMigrationRangeLabel(expectedMigrations = EXPECTED_MIGRATIONS) {
+  const list = Array.isArray(expectedMigrations) ? expectedMigrations : [];
+  if (list.length === 0) return '000–000';
+  return `${list[0].version}–${list[list.length - 1].version}`;
+}
+
+export function collectLocalMigrations(rootDir = process.cwd(), expectedMigrations = EXPECTED_MIGRATIONS) {
+  const migDir = path.join(rootDir, 'supabase', 'migrations');
+  const files = fs.existsSync(migDir)
+    ? fs.readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()
+    : [];
+  const expectedByFile = new Map((expectedMigrations || []).map((m) => [m.fileName, m]));
+  const items = files.map((fileName) => {
+    const fullPath = path.join(migDir, fileName);
+    const buf = fs.readFileSync(fullPath);
+    const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+    const exp = expectedByFile.get(fileName);
+    return {
+      version: exp?.version || normalizeMigrationVersion(fileName, fileName),
+      fileName,
+      slug: exp?.slug || normalizeMigrationName(fileName),
+      bytes: buf.length,
+      sha256,
+    };
+  });
+  return { files, items };
+}
 
 function normalizeMigrationVersion(rawVersion, rawName = '') {
   const v = String(rawVersion || '').trim();
@@ -202,6 +231,31 @@ const REQUIRED_RPCS = [
   'save_complete_system_state_atomic',
   'save_tenant_snapshot_atomic',
   'save_tenant_phase11_12_atomic',
+];
+
+const EXTENDED_TABLES_016_023 = [
+  'product_categories', 'product_attributes', 'product_variants', 'variant_stock_movements',
+  'appointment_settings', 'appointments',
+  'repair_tickets', 'repair_ticket_parts',
+  'chart_of_accounts', 'journal_batches', 'supplier_returns', 'supplier_advances',
+  'branches', 'warehouses', 'warehouse_stock_balances', 'stock_transfers', 'stock_transfer_items',
+  'inventory_audit_sessions', 'inventory_audit_lines',
+  'pos_shifts', 'pos_shift_cash_events', 'pos_held_carts',
+];
+
+const EXTENDED_RPCS_016_023 = [
+  'save_tenant_variants_atomic',
+  'save_tenant_appointments_atomic',
+  'save_tenant_repairs_atomic',
+  'update_member_permissions_atomic',
+  'apply_inventory_movement_atomic',
+  'apply_variant_movement_atomic',
+  'seed_default_coa_for_project',
+  'post_journal_batch_atomic',
+  'reverse_journal_batch_atomic',
+  'start_inventory_audit_counting_atomic',
+  'submit_inventory_audit_review_atomic',
+  'approve_stock_audit_quantities_atomic',
 ];
 
 const SENSITIVE_ENV_KEYS = [
@@ -431,22 +485,26 @@ export async function runLiveDiagnostics({
   const hasSmtp = isConfiguredValue(env.SMTP_HOST) && isConfiguredValue(env.SMTP_USER) && isConfiguredValue(env.SMTP_PASS);
   const supaPartial = (hasSupaUrl || hasSupaAnon || hasSupaSvc) && !(hasSupaUrl && hasSupaAnon && hasSupaSvc);
 
-  const migDir = path.join(rootDir, 'supabase', 'migrations');
-  const localMigFiles = fs.existsSync(migDir)
-    ? fs.readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()
-    : [];
+  const migRange = getMigrationRangeLabel(EXPECTED_MIGRATIONS);
+  const { files: localMigFiles, items: localMigChecksums } = collectLocalMigrations(rootDir, EXPECTED_MIGRATIONS);
+  const localMigByVersion = new Map(localMigChecksums.map((m) => [m.version, m]));
   const localMigCheck = verifyMigrationsRegistry({
     expectedMigrations: EXPECTED_MIGRATIONS,
     appliedRows: localMigFiles.map((f) => ({ version: f.slice(0, 3), name: f })),
     localFiles: localMigFiles,
   });
   const hasAllLocalMigs = localMigCheck.ok;
-  let migrationReport = EXPECTED_MIGRATIONS.map((m) => ({
-    version: m.version,
-    fileName: m.fileName,
-    status: 'NOT TESTED',
-    detail: 'لم يُنفّذ فحص سجل Supabase بعد',
-  }));
+  let migrationReport = EXPECTED_MIGRATIONS.map((m) => {
+    const localMeta = localMigByVersion.get(m.version);
+    return {
+      version: m.version,
+      fileName: m.fileName,
+      bytes: localMeta?.bytes ?? null,
+      sha256: localMeta?.sha256 ?? null,
+      status: 'NOT TESTED',
+      detail: 'لم يُنفّذ فحص سجل Supabase بعد',
+    };
+  });
 
   const envEvidence = [
     `SUPABASE_URL: ${hasSupaUrl ? `مهيأ (${maskUrlHost(env.SUPABASE_URL)})` : 'غير مهيأ/غير صالح'}`,
@@ -500,7 +558,7 @@ export async function runLiveDiagnostics({
   addCheck({
     id: 'local_migrations_files',
     section: '1. الإعدادات المحلية',
-    title: `سلامة ملفات الترحيل المحلية (001–015) — لا تثبت التطبيق على السحابة`,
+    title: `سلامة ملفات الترحيل المحلية (${migRange}) — لا تثبت التطبيق على السحابة`,
     status: hasAllLocalMigs ? 'PASS' : 'FAIL',
     severity: 'P1',
     reason: hasAllLocalMigs ? '' : [
@@ -508,7 +566,7 @@ export async function runLiveDiagnostics({
       localMigCheck.duplicates.length ? `مكررة: ${localMigCheck.duplicates.join('، ')}` : '',
       localMigCheck.unknownApplied.length ? `غير معروفة: ${localMigCheck.unknownApplied.join('، ')}` : '',
     ].filter(Boolean).join(' | '),
-    evidence: `عدد الملفات المحلية: ${localMigFiles.length} | آخر ملف: ${localMigFiles[localMigFiles.length - 1] || 'لا يوجد'}`,
+    evidence: `عدد الملفات المحلية: ${localMigFiles.length}/${EXPECTED_MIGRATIONS.length} | آخر ملف: ${localMigFiles[localMigFiles.length - 1] || 'لا يوجد'}`,
     durationMs: 1,
   });
 
@@ -530,9 +588,12 @@ export async function runLiveDiagnostics({
   if (!supaReady) {
     for (const [id, sec, title] of [
       ['supabase_connection', '2. اتصال Supabase', 'الوصول إلى Supabase REST API والتحقق من بيانات الاعتماد'],
-      ['supabase_migrations', '3. الترحيلات (001–015)', 'التحقق الدقيق من تطبيق كل ترحيل بالاسم والإصدار (001–015) في Supabase'],
+      ['supabase_migrations', `3. الترحيلات (${migRange})`, `التحقق الدقيق من تطبيق كل ترحيل بالاسم والإصدار (${migRange}) في Supabase`],
       ['supabase_saas_tables', '4. الجداول والبنية', 'التحقق من جداول وأعمدة SaaS الثمانية والجداول الأساسية (Read-Only)'],
+      ['supabase_extended_tables_016_023', '4. الجداول والبنية', 'التحقق من جداول المراحل الاحترافية (016–023) بالاسم (Read-Only)'],
       ['supabase_rpc_check', '5. دوال RPC', 'التحقق الآمن من وجود وصلاحيات save_complete_system_state_atomic'],
+      ['supabase_extended_rpcs_016_023', '5. دوال RPC', 'التحقق الآمن من دوال RPC الإضافية (016–022) وعدم انكشافها لـ anon'],
+      ['supabase_storage_buckets', '5b. حاويات التخزين (Storage)', 'التحقق القرائي من وجود حاوية صور المنتجات (product-images)'],
       ['supabase_rls_enabled', '6. RLS وعزل المستأجرين', '6.1 التحقق من تفعيل RLS على الجداول الحساسة'],
       ['supabase_rls_policies', '6. RLS وعزل المستأجرين', '6.2 التحقق من وجود سياسات RLS المطلوبة'],
       ['supabase_rls_role_privileges', '6. RLS وعزل المستأجرين', '6.3 التحقق من صلاحيات الأدوار (anon / authenticated / service_role)'],
@@ -574,7 +635,7 @@ export async function runLiveDiagnostics({
       manualAction: restClass.status === 'PASS' ? null : 'تحقق من SUPABASE_URL وSUPABASE_SERVICE_ROLE_KEY واتصال الإنترنت/الجدار الناري.',
     });
 
-    // 3. التحقق الدقيق من سجل الترحيلات (001–015) بالاسم والإصدار — لا يُكتفى بعدّ السجلات ولا يُستنتج من الملفات المحلية!
+    // 3. التحقق الدقيق من سجل الترحيلات بالاسم والإصدار — لا يُكتفى بعدّ السجلات ولا يُستنتج من الملفات المحلية!
     const migStart = Date.now();
     const migResp = await fetchWithTimeout(fetchImpl, `${supaBase}/rest/v1/schema_migrations?select=version,name&limit=100`, {
       method: 'GET',
@@ -591,7 +652,14 @@ export async function runLiveDiagnostics({
         appliedRows: rows,
         localFiles: localMigFiles,
       });
-      migrationReport = migResult.perMigration;
+      migrationReport = migResult.perMigration.map((item) => {
+        const localMeta = localMigByVersion.get(item.version);
+        return {
+          ...item,
+          bytes: localMeta?.bytes ?? null,
+          sha256: localMeta?.sha256 ?? null,
+        };
+      });
       const migReasons = [
         migResult.missing.length ? `إصدارات مفقودة: ${migResult.missing.join('، ')}` : '',
         migResult.gaps.length ? `فجوات في التسلسل: ${migResult.gaps.join('، ')}` : '',
@@ -602,8 +670,8 @@ export async function runLiveDiagnostics({
 
       addCheck({
         id: 'supabase_migrations',
-        section: '3. الترحيلات (001–015)',
-        title: 'التحقق الدقيق من سجل الترحيلات في Supabase بالاسم والإصدار (001–015)',
+        section: `3. الترحيلات (${migRange})`,
+        title: `التحقق الدقيق من سجل الترحيلات في Supabase بالاسم والإصدار (${migRange})`,
         status: migResult.ok ? 'PASS' : 'FAIL',
         severity: migResult.ok ? null : 'P1',
         category: migResult.ok ? 'PASS' : 'Migrations Mismatch',
@@ -613,16 +681,21 @@ export async function runLiveDiagnostics({
         manualAction: migResult.ok ? null : 'راجع جدول الترحيلات التفصيلي أدناه وطبّق أي ترحيل ناقص يدوياً بعد مراجعته في Supabase SQL Editor (لا يُطبّق أي ترحيل تلقائياً).',
       });
     } else {
-      migrationReport = EXPECTED_MIGRATIONS.map((m) => ({
-        version: m.version,
-        fileName: m.fileName,
-        status: 'NOT VERIFIABLE',
-        detail: 'تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST',
-      }));
+      migrationReport = EXPECTED_MIGRATIONS.map((m) => {
+        const localMeta = localMigByVersion.get(m.version);
+        return {
+          version: m.version,
+          fileName: m.fileName,
+          bytes: localMeta?.bytes ?? null,
+          sha256: localMeta?.sha256 ?? null,
+          status: 'NOT VERIFIABLE',
+          detail: 'تعذر الوصول إلى supabase_migrations.schema_migrations عبر PostgREST',
+        };
+      });
       addCheck({
         id: 'supabase_migrations',
-        section: '3. الترحيلات (001–015)',
-        title: 'التحقق الدقيق من سجل الترحيلات في Supabase بالاسم والإصدار (001–015)',
+        section: `3. الترحيلات (${migRange})`,
+        title: `التحقق الدقيق من سجل الترحيلات في Supabase بالاسم والإصدار (${migRange})`,
         status: 'NOT VERIFIABLE',
         category: 'NOT VERIFIABLE',
         reason: 'PostgREST لا يعرض مخطط supabase_migrations افتراضياً — لا يمكن استنتاج التطبيق من وجود ملفات SQL المحلية',
@@ -700,7 +773,41 @@ export async function runLiveDiagnostics({
           ].filter(Boolean).join(' — '),
       evidence: `تم التحقق بنجاح (صفر صفوف مقروءة): ${passedTables.length}/${REQUIRED_SAAS_TABLES.length + CORE_TABLES.length} جدول`,
       durationMs: Date.now() - tblStart,
-      manualAction: tblOk ? null : 'طبّق الترحيلات الناقصة بالترتيب (001 إلى 015) في Supabase SQL Editor ثم أعد تشغيل npm run diagnose:live.',
+      manualAction: tblOk ? null : `طبّق الترحيلات الناقصة بالترتيب (${migRange}) في Supabase SQL Editor ثم أعد تشغيل npm run diagnose:live.`,
+    });
+
+    // 4b. فحص جداول المراحل الاحترافية (016–023) بصفر صفوف (Read-Only)
+    const extTblStart = Date.now();
+    const extMissing = [];
+    const extErrors = [];
+    const extPassed = [];
+    for (const extTbl of EXTENDED_TABLES_016_023) {
+      const r = await fetchWithTimeout(
+        fetchImpl,
+        `${supaBase}/rest/v1/${extTbl}?limit=0`,
+        { method: 'HEAD', headers: svcHeaders },
+        timeoutMs
+      );
+      const cls = classifyRestResponse(r, 'table');
+      if (cls.status === 'PASS') extPassed.push(extTbl);
+      else if (cls.category === 'Table Missing') extMissing.push(extTbl);
+      else extErrors.push(`${extTbl}: ${cls.category} (${r.status || r.networkError})`);
+    }
+    const extTblOk = extMissing.length === 0 && extErrors.length === 0;
+    addCheck({
+      id: 'supabase_extended_tables_016_023',
+      section: '4. الجداول والبنية',
+      title: 'وجود جداول المراحل الاحترافية (016–023) بالاسم (limit=0)',
+      status: extTblOk ? 'PASS' : 'FAIL',
+      severity: 'P1',
+      category: extMissing.length ? 'Table Missing' : extErrors.length ? 'Query Failed' : 'PASS',
+      reason: extTblOk ? '' : [
+        extMissing.length ? `جداول مفقودة (${extMissing.length}): ${extMissing.join('، ')}` : '',
+        extErrors.length ? `أخطاء أخرى: ${extErrors.slice(0, 4).join(' | ')}` : '',
+      ].filter(Boolean).join(' — '),
+      evidence: `موجودة=${extPassed.length}/${EXTENDED_TABLES_016_023.length}`,
+      durationMs: Date.now() - extTblStart,
+      manualAction: extTblOk ? null : 'طبّق الترحيلات 016 إلى 023 بالترتيب في Supabase SQL Editor ثم أعد الفحص.',
     });
 
     // 5. فحص وجود دوال RPC الإلزامية (خاصة save_complete_system_state_atomic) عبر OpenAPI بدون أي كتابة!
@@ -736,6 +843,27 @@ export async function runLiveDiagnostics({
         durationMs: Date.now() - rpcStart,
         manualAction: rpcOk ? null : 'تأكد من مراجعة وتطبيق Migration 015 (save_complete_system_state_atomic) في Supabase SQL Editor ومن سحب EXECUTE عن anon/authenticated.',
       });
+
+      const extMissingRpcs = EXTENDED_RPCS_016_023.filter((fn) => !openApiDoc.paths[`/rpc/${fn}`]);
+      const extExposedAnon = anonOpenApiDoc?.paths
+        ? EXTENDED_RPCS_016_023.filter((fn) => Boolean(anonOpenApiDoc.paths[`/rpc/${fn}`]))
+        : [];
+      const extRpcOk = extMissingRpcs.length === 0 && extExposedAnon.length === 0;
+      addCheck({
+        id: 'supabase_extended_rpcs_016_023',
+        section: '5. دوال RPC',
+        title: 'وجود دوال RPC للمراحل (016–022) وعدم انكشافها لـ anon (Read-Only OpenAPI)',
+        status: extRpcOk ? 'PASS' : 'FAIL',
+        severity: 'P1',
+        category: extMissingRpcs.length ? 'Migration Missing' : extExposedAnon.length ? 'Permission Denied' : 'PASS',
+        reason: extRpcOk ? '' : [
+          extMissingRpcs.length ? `دوال مفقودة (${extMissingRpcs.length}): ${extMissingRpcs.join('، ')}` : '',
+          extExposedAnon.length ? `مكشوفة لـ anon: ${extExposedAnon.join('، ')}` : '',
+        ].filter(Boolean).join(' — '),
+        evidence: `موجودة=${EXTENDED_RPCS_016_023.length - extMissingRpcs.length}/${EXTENDED_RPCS_016_023.length} | مكشوفة لـ anon=${extExposedAnon.length}`,
+        durationMs: 1,
+        manualAction: extRpcOk ? null : 'تأكد من تطبيق الترحيلات 016–022 على Staging.',
+      });
     } else {
       addCheck({
         id: 'supabase_rpc_check',
@@ -748,7 +876,37 @@ export async function runLiveDiagnostics({
         durationMs: Date.now() - rpcStart,
         manualAction: 'استخدم استعلام التحقق من الدوال وصلاحياتها في Supabase SQL Editor المرفق أدناه.',
       });
+      addCheck({
+        id: 'supabase_extended_rpcs_016_023',
+        section: '5. دوال RPC',
+        title: 'وجود دوال RPC للمراحل (016–022)',
+        status: 'NOT VERIFIABLE',
+        category: 'NOT VERIFIABLE',
+        reason: 'تعذر قراءة مستند OpenAPI من PostgREST',
+        evidence: `HTTP ${restResp.status || restResp.networkError}`,
+        durationMs: 0,
+      });
     }
+
+    // 5b. التحقق القرائي من حاوية التخزين (Storage Bucket)
+    const bucketName = String(env.STORAGE_BUCKET_PRODUCTS || 'product-images').trim() || 'product-images';
+    const bStart = Date.now();
+    const bResp = await fetchWithTimeout(fetchImpl, `${supaBase}/storage/v1/bucket/${encodeURIComponent(bucketName)}`, {
+      method: 'GET',
+      headers: svcHeaders,
+    }, timeoutMs);
+    addCheck({
+      id: 'supabase_storage_buckets',
+      section: '5b. حاويات التخزين (Storage)',
+      title: `التحقق القرائي من حاوية صور المنتجات (${bucketName})`,
+      status: bResp.ok ? 'PASS' : 'WARNING',
+      severity: 'P2',
+      category: bResp.ok ? 'PASS' : 'Storage Bucket Missing',
+      reason: bResp.ok ? '' : `الحاوية '${bucketName}' غير موجودة أو تعذر الوصول إليها (HTTP ${bResp.status || bResp.networkError})`,
+      evidence: `Bucket: ${bucketName} | HTTP: ${bResp.status || bResp.networkError}`,
+      durationMs: Date.now() - bStart,
+      manualAction: bResp.ok ? null : `أنشئ حاوية التخزين '${bucketName}' في Supabase Storage أو اضبط صلاحياتها.`,
+    });
 
     // 6. فحوص RLS المفصولة بدقة (STEP 60.7.3 — لا PASS على جداول فارغة أو بدون أدلة كافية)
     const rlsStart = Date.now();
@@ -1177,7 +1335,7 @@ export async function runLiveDiagnostics({
     .map((c) => ({ id: c.id, title: c.title, status: c.status, reason: c.reason }));
 
   const sqlEditorReadOnlyQueries = [
-    "-- 0) فحص سجل الترحيلات الحقيقي بالاسم والإصدار (001–015)\nSELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version;",
+    `-- 0) فحص سجل الترحيلات الحقيقي بالاسم والإصدار (${migRange})\nSELECT version, name FROM supabase_migrations.schema_migrations ORDER BY version;`,
     "-- 1) فحص وجود الجداول الإلزامية (قراءة فقط — آمن تماماً)\nSELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('saas_plans','manual_payment_requests','tenant_usage_metrics','subscriptions','subscription_payments','audit_logs','activation_vouchers','platform_announcements') ORDER BY table_name;",
     "-- 2) فحص أعمدة الإلغاء وidempotency في subscriptions و subscription_payments\nSELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'public' AND ((table_name = 'subscriptions' AND column_name IN ('cancel_at_period_end','auto_renew','cancelled_at')) OR (table_name = 'subscription_payments' AND column_name = 'idempotency_key')) ORDER BY table_name, column_name;",
     "-- 3) فحص وجود الدالة الذرية الموحدة save_complete_system_state_atomic (Migration 015) وحماية service_role\nSELECT proname, pg_get_functiondef(oid) LIKE '%assert_service_role_caller(''save_complete_system_state_atomic'')%' AS migration_015_guarded, pg_get_functiondef(oid) LIKE '%pg_advisory_xact_lock%' AS has_advisory_lock FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'save_complete_system_state_atomic';",
@@ -1206,6 +1364,7 @@ export async function runLiveDiagnostics({
       hasFailures: counts.FAIL > 0,
       issuesByPriority,
     },
+    migrationRange: migRange,
     migrations: migrationReport,
     checks,
     manualActions,
@@ -1251,9 +1410,9 @@ function renderMarkdownReport(r) {
       return `| \`${c.id}\` | ${c.section} | ${c.title} | **${c.status}** | ${c.category} | ${c.durationMs} | ${detail} |`;
     }),
     '',
-    '## حالة الترحيلات التفصيلية (001–015)',
+    `## حالة الترحيلات التفصيلية (${r.migrationRange || getMigrationRangeLabel(EXPECTED_MIGRATIONS)})`,
     '',
-    ...(Array.isArray(r.migrations) ? r.migrations.map((m) => `- **${m.version} ${m.status}** — \`${m.fileName}\`${m.detail ? ` (${m.detail})` : ''}`) : ['- لا توجد بيانات ترحيلات.']),
+    ...(Array.isArray(r.migrations) ? r.migrations.map((m) => `- **${m.version} ${m.status}** — \`${m.fileName}\`${m.sha256 ? ` · \`${m.sha256.slice(0, 12)}...\`` : ''}${m.detail ? ` (${m.detail})` : ''}`) : ['- لا توجد بيانات ترحيلات.']),
     '',
     '## ملخص المشاكل حسب الأولوية (P0 / P1 / P2 / P3)',
     '',

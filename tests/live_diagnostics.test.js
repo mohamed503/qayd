@@ -489,3 +489,37 @@ test('[LOCAL SIMULATION] 12. [STEP 78 / Migration 019] عقد Migration 019 + LE
     /INVALID_PERMISSIONS_JSON/
   );
 });
+
+test('[LOCAL SIMULATION] 13. [Phase 2.1] توحيد سجل الترحيلات وبصمات SHA-256 في live-diagnostics.js عبر المدى الكامل (001–023)', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { getMigrationRangeLabel, collectLocalMigrations } = await import('../scripts/live-diagnostics.js');
+
+  const diagSrc = fs.readFileSync(path.join(process.cwd(), 'scripts', 'live-diagnostics.js'), 'utf8');
+  assert.equal(/001[–-]015/.test(diagSrc), false, 'يجب عدم بقاء أي نص ثابت 001–015 في live-diagnostics.js');
+
+  const expectedRange = getMigrationRangeLabel(EXPECTED_MIGRATIONS);
+  assert.equal(expectedRange, `${EXPECTED_MIGRATIONS[0].version}–${EXPECTED_MIGRATIONS[EXPECTED_MIGRATIONS.length - 1].version}`);
+
+  const collected = collectLocalMigrations(process.cwd(), EXPECTED_MIGRATIONS);
+  assert.equal(collected.items.length, EXPECTED_MIGRATIONS.length);
+  for (const item of collected.items) {
+    assert.match(item.sha256, /^[0-9a-f]{64}$/);
+    assert.ok(item.bytes > 0);
+  }
+
+  const unconfigured = await runLiveDiagnostics({
+    rootDir: process.cwd(),
+    env: {},
+    writeReports: false,
+    runAppSelfCheck: false,
+  });
+  assert.equal(unconfigured.report.migrationRange, expectedRange);
+  assert.equal(unconfigured.report.migrations.length, EXPECTED_MIGRATIONS.length);
+  assert.ok(unconfigured.report.migrations.every((m) => /^[0-9a-f]{64}$/.test(m.sha256 || '')));
+  assert.ok(unconfigured.markdown.includes(expectedRange));
+  assert.equal(/001[–-]015/.test(unconfigured.markdown), false);
+  assert.ok(findCheck(unconfigured.report, 'supabase_extended_tables_016_023'));
+  assert.ok(findCheck(unconfigured.report, 'supabase_extended_rpcs_016_023'));
+  assert.ok(findCheck(unconfigured.report, 'supabase_storage_buckets'));
+});
