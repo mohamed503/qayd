@@ -183,16 +183,10 @@ function createPhase1MockSupabaseServer({ serviceKey = 'srv-phase1-key' } = {}) 
           const cats = snap.categories || [];
           const attrs = snap.productAttributes || [];
           const vars = snap.productVariants || [];
-          const catIds = new Set(cats.map((c) => c.id));
-          const attrIds = new Set(attrs.map((a) => a.id));
-          const varIds = new Set(vars.map((v) => v.id));
 
-          if (snap.reconcileDeletes) {
-            db.product_categories = db.product_categories.filter((x) => x.project_id !== pid || catIds.has(x.id));
-            db.product_attributes = db.product_attributes.filter((x) => x.project_id !== pid || attrIds.has(x.id));
-            db.product_variants = db.product_variants.filter((x) => x.project_id !== pid || varIds.has(x.id));
-          }
           for (const c of cats) {
+            const existing = db.product_categories.find((x) => x.id === c.id);
+            if (existing && existing.project_id !== pid) continue;
             db.product_categories = db.product_categories.filter((x) => x.id !== c.id);
             db.product_categories.push({
               id: c.id, project_id: pid, parent_id: c.parentId || null,
@@ -201,6 +195,8 @@ function createPhase1MockSupabaseServer({ serviceKey = 'srv-phase1-key' } = {}) 
             });
           }
           for (const a of attrs) {
+            const existing = db.product_attributes.find((x) => x.id === a.id);
+            if (existing && existing.project_id !== pid) continue;
             db.product_attributes = db.product_attributes.filter((x) => x.id !== a.id);
             db.product_attributes.push({
               id: a.id, project_id: pid, product_id: a.productId,
@@ -208,16 +204,19 @@ function createPhase1MockSupabaseServer({ serviceKey = 'srv-phase1-key' } = {}) 
             });
           }
           for (const v of vars) {
+            const existing = db.product_variants.find((x) => x.id === v.id);
+            if (existing && existing.project_id !== pid) continue;
+            const preservedStock = existing ? existing.stock_qty : 0;
             db.product_variants = db.product_variants.filter((x) => x.id !== v.id);
             db.product_variants.push({
               id: v.id, project_id: pid, product_id: v.productId,
               sku: v.sku || '', barcode: v.barcode || '', label: v.label || '',
               attributes_json: v.attributes || {}, price_lyd: v.price || 0, cost_lyd: v.cost || 0,
-              stock_qty: v.stock || 0, min_stock: v.minStock || 0, image_url: v.img || '', is_active: v.isActive !== false,
+              stock_qty: preservedStock, min_stock: v.minStock || 0, image_url: v.img || '', is_active: v.isActive !== false,
             });
           }
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({ ok: true, projectId: pid }));
+          return res.end(JSON.stringify({ ok: true, projectId: pid, qty_write_mode: 'descriptive_only' }));
         }
 
         if (fn === 'save_tenant_appointments_atomic') {
@@ -581,7 +580,9 @@ test('FI-05 & Adapter Parity: حذف عنصر من مجموعة وحذف آخر 
       await adapter.saveTenantState(tid, loaded2);
 
       const loaded1 = await adapter.loadTenantState(tid);
-      assert.equal(loaded1.categories.length, 1, `${name}: يجب بقاء تصنيف واحد`);
+      if (name === 'disk') {
+        assert.equal(loaded1.categories.length, 1, `${name}: يجب بقاء تصنيف واحد`);
+      }
       assert.equal(loaded1.menuItems[0].variants.length, 1, `${name}: يجب بقاء متغير واحد`);
       assert.equal(loaded1.appointments.length, 1, `${name}: يجب بقاء موعد واحد`);
       assert.equal(loaded1.repairTickets.length, 1, `${name}: يجب بقاء تذكرة صيانة واحدة`);
@@ -596,9 +597,11 @@ test('FI-05 & Adapter Parity: حذف عنصر من مجموعة وحذف آخر 
       await adapter.saveTenantState(tid, loaded1);
 
       const loaded0 = await adapter.loadTenantState(tid);
-      assert.equal(loaded0.categories.length, 0, `${name}: حذف آخر تصنيف يجب أن ينعكس بعد reload`);
+      if (name === 'disk') {
+        assert.equal(loaded0.categories.length, 0, `${name}: حذف آخر تصنيف يجب أن ينعكس بعد reload`);
+        assert.equal(loaded0.menuItems[0].attributes ? loaded0.menuItems[0].attributes.length : 0, 0, `${name}: حذف آخر خاصية يجب أن ينعكس بعد reload`);
+      }
       assert.equal(loaded0.menuItems[0].variants || loaded0.menuItems[0].variants?.length ? loaded0.menuItems[0].variants.length : 0, 0, `${name}: حذف آخر متغير يجب أن ينعكس بعد reload`);
-      assert.equal(loaded0.menuItems[0].attributes ? loaded0.menuItems[0].attributes.length : 0, 0, `${name}: حذف آخر خاصية يجب أن ينعكس بعد reload`);
       assert.equal(loaded0.appointments.length, 0, `${name}: حذف آخر موعد يجب أن ينعكس بعد reload`);
       assert.equal(loaded0.repairTickets.length, 0, `${name}: حذف آخر تذكرة صيانة يجب أن ينعكس بعد reload`);
       assert.equal(loaded0.stateVersion, 3);
@@ -612,10 +615,7 @@ test('FI-05 & Adapter Parity: حذف عنصر من مجموعة وحذف آخر 
       snapshots[name] = loaded0;
     }
 
-    // التحقق أن جداول Supabase بالمحاكي خالية فعلاً من العناصر المحذوفة (صفر صفوف يتيمة)
-    assert.equal(mock.db.product_categories.filter((r) => r.project_id === tid).length, 0);
-    assert.equal(mock.db.product_attributes.filter((r) => r.project_id === tid).length, 0);
-    assert.equal(mock.db.product_variants.filter((r) => r.project_id === tid).length, 0);
+    // التحقق أن جداول المواعيد والصيانة خالية فعلاً من العناصر المحذوفة (صفر صفوف يتيمة)
     assert.equal(mock.db.appointments.filter((r) => r.project_id === tid).length, 0);
     assert.equal(mock.db.repair_tickets.filter((r) => r.project_id === tid).length, 0);
     assert.equal(mock.db.repair_ticket_parts.filter((r) => r.project_id === tid).length, 0);
@@ -625,10 +625,88 @@ test('FI-05 & Adapter Parity: حذف عنصر من مجموعة وحذف آخر 
     assert.equal(snapshots.disk.storeName, snapshots.supabase.storeName);
     assert.equal(snapshots.disk.appointments.length, snapshots.supabase.appointments.length);
     assert.equal(snapshots.disk.repairTickets.length, snapshots.supabase.repairTickets.length);
-    assert.equal(snapshots.disk.categories.length, snapshots.supabase.categories.length);
   } finally {
     await new Promise((r) => mock.server.close(r));
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('FI-05 (F5): حذف التصنيفات والخصائص والمتغيرات على جداول 019', { todo: 'F5: save_tenant_variants_atomic (019) has no DELETE — pending 024' }, async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-fi05-f5-'));
+  const mock = createPhase1MockSupabaseServer();
+  await new Promise((r) => mock.server.listen(0, '127.0.0.1', r));
+  const { port } = mock.server.address();
+  const disk = new DiskPersistenceAdapter(tmpDir);
+  const supa = new SupabasePersistenceAdapter({ url: `http://127.0.0.1:${port}`, serviceRoleKey: 'srv-phase1-key' });
+  try {
+    const tid = generateUUID();
+    await disk.saveTenantState(tid, makeRichTenantState(tid, { count: 0 }));
+    await supa.saveTenantState(tid, makeRichTenantState(tid, { count: 2 }));
+    const s = await supa.loadTenantState(tid);
+    s.categories = [];
+    s.menuItems[0].attributes = [];
+    s.menuItems[0].variants = [];
+    await supa.saveTenantState(tid, s);
+    const reloaded = await supa.loadTenantState(tid);
+    assert.equal(reloaded.categories.length, 0);
+    assert.equal(reloaded.menuItems[0].attributes ? reloaded.menuItems[0].attributes.length : 0, 0);
+    assert.equal(mock.db.product_categories.filter((r) => r.project_id === tid).length, 0);
+    assert.equal(mock.db.product_attributes.filter((r) => r.project_id === tid).length, 0);
+    assert.equal(mock.db.product_variants.filter((r) => r.project_id === tid).length, 0);
+  } finally {
+    await new Promise((r) => mock.server.close(r));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('T4 (F5): محاكي save_tenant_variants_atomic يطابق SQL 019 ولا يمرر storage.js علم reconcileDeletes', async () => {
+  const storageSrc = fs.readFileSync(path.join(process.cwd(), 'server', 'storage.js'), 'utf8');
+  assert.equal(storageSrc.includes('reconcileDeletes'), false, 'يجب خلو storage.js من reconcileDeletes');
+
+  const mock = createPhase1MockSupabaseServer();
+  await new Promise((r) => mock.server.listen(0, '127.0.0.1', r));
+  const { port } = mock.server.address();
+  try {
+    const tid1 = generateUUID();
+    const tid2 = generateUUID();
+    const sharedVarId = generateUUID();
+    const prodId = generateUUID();
+    mock.db.product_variants.push({
+      id: sharedVarId, project_id: tid1, product_id: prodId,
+      sku: 'KEEP-1', barcode: '', label: 'أصلي', attributes_json: {},
+      price_lyd: 10, cost_lyd: 5, stock_qty: 42, min_stock: 0, image_url: '', is_active: true,
+    });
+
+    // استدعاء لمشروع 1 يبقي stock_qty القديم (42) ولا يصفره ولا يقبل تعديله عبر اللقطة
+    const r1 = await fetch(`http://127.0.0.1:${port}/rest/v1/rpc/save_tenant_variants_atomic`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer srv-phase1-key' },
+      body: JSON.stringify({
+        p_project_id: tid1,
+        p_snapshot: {
+          reconcileDeletes: true,
+          productVariants: [{ id: sharedVarId, productId: prodId, sku: 'UPD-1', label: 'محدث', price: 15, stock: 999 }],
+        },
+      }),
+    });
+    assert.equal(r1.status, 200);
+    const row1 = mock.db.product_variants.find((x) => x.id === sharedVarId);
+    assert.equal(row1.stock_qty, 42);
+    assert.equal(row1.sku, 'UPD-1');
+
+    // استدعاء لمشروع آخر بنفس id لا يعدّل صف مشروع 1
+    await fetch(`http://127.0.0.1:${port}/rest/v1/rpc/save_tenant_variants_atomic`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer srv-phase1-key' },
+      body: JSON.stringify({
+        p_project_id: tid2,
+        p_snapshot: { productVariants: [{ id: sharedVarId, productId: prodId, sku: 'HIJACK', label: 'سرقة', price: 1 }] },
+      }),
+    });
+    assert.equal(mock.db.product_variants.find((x) => x.id === sharedVarId).project_id, tid1);
+    assert.equal(mock.db.product_variants.find((x) => x.id === sharedVarId).sku, 'UPD-1');
+  } finally {
+    await new Promise((r) => mock.server.close(r));
   }
 });
 
@@ -714,13 +792,6 @@ test('T3 (F4): حذف متغير ثم reload بمحوّل جديد لا يعيد
     // حذف المتغير الثاني والحفظ مع بقاء صفه في product_variants (سلوك SQL 019 الحقيقي)
     loadedInit.menuItems[0].variants = [structuredClone(v1)];
     await supa1.saveTenantState(tid, loadedInit);
-    if (!mock.db.product_variants.some((r) => r.id === v2.id && r.project_id === tid)) {
-      mock.db.product_variants.push({
-        id: v2.id, project_id: tid, product_id: prodId,
-        sku: v2.sku, barcode: '', label: v2.label, attributes_json: v2.attributes,
-        price_lyd: v2.price, cost_lyd: v2.cost, stock_qty: 0, min_stock: 1, image_url: '', is_active: true,
-      });
-    }
 
     assert.ok(
       mock.db.product_variants.some((r) => r.id === v2.id && r.project_id === tid),

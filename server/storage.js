@@ -1468,13 +1468,11 @@ export class SupabasePersistenceAdapter {
         p_project_id: tenantId,
         p_snapshot: descriptiveOnly
           ? {
-            reconcileDeletes: true,
             categories: state.categories || [],
             productAttributes,
             productVariants: stripVariantQuantities(productVariants),
           }
           : {
-            reconcileDeletes: true,
             categories: state.categories || [],
             productAttributes,
             productVariants,
