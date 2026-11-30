@@ -16,7 +16,8 @@
     "test:pg": "node tests/pg/run-migrations.mjs",
     "test:backup": "node tests/pg/backup-drill.mjs",
     "perf:baseline": "node tests/perf/baseline.mjs",
-    "perf:pgsize": "node tests/perf/pg-size.mjs"
+    "perf:pgsize": "node tests/perf/pg-size.mjs",
+    "test:browser": "playwright test"
   },
   "engines": {
     "node": ">=18.0.0"
@@ -31,5 +32,8 @@
     "rtl",
     "supabase"
   ],
-  "license": "PROPRIETARY"
+  "license": "PROPRIETARY",
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
 }

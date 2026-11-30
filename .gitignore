@@ -11,3 +11,6 @@ node_modules/
 .remediation_backups/
 review/
 tests/perf/results/
+tests/e2e/results/
+test-results/
+playwright-report/
