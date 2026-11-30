@@ -632,30 +632,61 @@ test('FI-05 & Adapter Parity: حذف عنصر من مجموعة وحذف آخر 
   }
 });
 
-test('Phase 2.3a: createPersistenceAdapter({ dataDir }) يلتزم بالقرص المحلي رغم وجود .env ما لم يُطلب STORAGE_MODE=supabase', async () => {
+test('T2 (F6): createPersistenceAdapter مصفوفة اختيار المخزن تحترم Supabase وSTORAGE_MODE وNODE_ENV', async () => {
   const { createPersistenceAdapter } = await import('../server/storage.js');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-datadir-iso-'));
-  const prevUrl = process.env.SUPABASE_URL;
-  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const prevMode = process.env.STORAGE_MODE;
-  const prevReq = process.env.REQUIRE_SUPABASE;
+  const prev = {
+    url: process.env.SUPABASE_URL,
+    key: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    mode: process.env.STORAGE_MODE,
+    req: process.env.REQUIRE_SUPABASE,
+    nodeEnv: process.env.NODE_ENV,
+  };
+  const setEnv = (k, v) => {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  };
   try {
-    process.env.SUPABASE_URL = 'https://isolated-test.supabase.co';
-    process.env.SUPABASE_SERVICE_ROLE_KEY = 'srv-test-key-isolated-123456';
-    delete process.env.STORAGE_MODE;
-    delete process.env.REQUIRE_SUPABASE;
+    // 1. SUPABASE مهيأ + DATA_DIR + STORAGE_MODE غائب + production => supabase-postgres
+    setEnv('SUPABASE_URL', 'https://isolated-test.supabase.co');
+    setEnv('SUPABASE_SERVICE_ROLE_KEY', 'srv-test-key-isolated-123456');
+    setEnv('STORAGE_MODE', undefined);
+    setEnv('REQUIRE_SUPABASE', undefined);
+    setEnv('NODE_ENV', 'production');
+    assert.equal(createPersistenceAdapter({ dataDir: tmpDir }).mode, 'supabase-postgres');
 
-    const localAdapter = createPersistenceAdapter({ dataDir: tmpDir });
-    assert.equal(localAdapter.mode, 'local-disk');
+    // 2. SUPABASE مهيأ + DATA_DIR + STORAGE_MODE غائب + development => supabase-postgres
+    setEnv('NODE_ENV', 'development');
+    assert.equal(createPersistenceAdapter({ dataDir: tmpDir }).mode, 'supabase-postgres');
 
-    process.env.STORAGE_MODE = 'supabase';
-    const forcedAdapter = createPersistenceAdapter({ dataDir: tmpDir });
-    assert.equal(forcedAdapter.mode, 'supabase-postgres');
+    // 3. SUPABASE مهيأ + DATA_DIR + STORAGE_MODE=local + development => local-disk
+    setEnv('STORAGE_MODE', 'local');
+    setEnv('NODE_ENV', 'development');
+    assert.equal(createPersistenceAdapter({ dataDir: tmpDir }).mode, 'local-disk');
+
+    // 4. SUPABASE مهيأ + DATA_DIR + STORAGE_MODE=local + production => STORAGE_LOCAL_FORBIDDEN
+    setEnv('STORAGE_MODE', 'local');
+    setEnv('NODE_ENV', 'production');
+    assert.throws(
+      () => createPersistenceAdapter({ dataDir: tmpDir }),
+      (err) => err && err.code === 'STORAGE_LOCAL_FORBIDDEN'
+    );
+
+    // 5. URL فقط + DATA_DIR + STORAGE_MODE غائب => SUPABASE_CONFIG_INCOMPLETE
+    setEnv('SUPABASE_URL', 'https://isolated-test.supabase.co');
+    setEnv('SUPABASE_SERVICE_ROLE_KEY', undefined);
+    setEnv('STORAGE_MODE', undefined);
+    setEnv('NODE_ENV', 'development');
+    assert.throws(
+      () => createPersistenceAdapter({ dataDir: tmpDir }),
+      (err) => err && err.code === 'SUPABASE_CONFIG_INCOMPLETE'
+    );
   } finally {
-    if (prevUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = prevUrl;
-    if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
-    if (prevMode === undefined) delete process.env.STORAGE_MODE; else process.env.STORAGE_MODE = prevMode;
-    if (prevReq === undefined) delete process.env.REQUIRE_SUPABASE; else process.env.REQUIRE_SUPABASE = prevReq;
+    setEnv('SUPABASE_URL', prev.url);
+    setEnv('SUPABASE_SERVICE_ROLE_KEY', prev.key);
+    setEnv('STORAGE_MODE', prev.mode);
+    setEnv('REQUIRE_SUPABASE', prev.req);
+    setEnv('NODE_ENV', prev.nodeEnv);
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

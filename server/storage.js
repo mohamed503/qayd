@@ -1655,7 +1655,14 @@ export function createPersistenceAdapter({ dataDir = null } = {}) {
   const hasUrl = isConfiguredEnvValue(url);
   const hasKey = isConfiguredEnvValue(key);
 
-  if (dataDir && !forceSupabase) {
+  const explicitLocal = String(process.env.STORAGE_MODE || '').trim().toLowerCase() === 'local';
+  if (explicitLocal) {
+    if (process.env.NODE_ENV === 'production' || forceSupabase) {
+      const err = new Error('STORAGE_MODE=local ممنوع في الإنتاج أو مع REQUIRE_SUPABASE');
+      err.code = 'STORAGE_LOCAL_FORBIDDEN';
+      err.statusCode = 503;
+      throw err;
+    }
     return new DiskPersistenceAdapter(dataDir);
   }
 
