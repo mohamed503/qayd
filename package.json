@@ -13,7 +13,8 @@
     "release:gate": "node scripts/release-gate.js",
     "diagnose:live": "node scripts/live-diagnostics.js",
     "test:rls-live": "node --test tests/live_rls_tenant_isolation.test.js",
-    "test:pg": "node tests/pg/run-migrations.mjs"
+    "test:pg": "node tests/pg/run-migrations.mjs",
+    "test:backup": "node tests/pg/backup-drill.mjs"
   },
   "engines": {
     "node": ">=18.0.0"
