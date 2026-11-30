@@ -2,13 +2,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '../..');
 const MIGRATIONS_DIR = path.join(ROOT_DIR, 'supabase', 'migrations');
+const BEHAVIOR_DIR = path.join(__dirname, 'behavior');
 const PG_BIN = process.env.PG_BIN || 'C:/Program Files/PostgreSQL/16/bin';
 
 function exe(name) {
@@ -53,6 +54,56 @@ function runTool(cmd, args, opts = {}) {
   });
 }
 
+function runPsqlAsync(args) {
+  return new Promise((resolve) => {
+    const child = spawn(exe('psql'), args, { env: cleanEnv() });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
+    child.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
+    child.on('error', (err) => resolve({ status: 1, stdout, stderr: `${stderr}\n${err.message}` }));
+  });
+}
+
+function psqlFile(port, dbName, filePath) {
+  return runTool(exe('psql'), [
+    '-X',
+    '-q',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-h',
+    '127.0.0.1',
+    '-p',
+    String(port),
+    '-U',
+    'postgres',
+    '-d',
+    dbName,
+    '-f',
+    filePath,
+  ]);
+}
+
+function psqlCmd(port, dbName, sql) {
+  return runTool(exe('psql'), [
+    '-X',
+    '-q',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-h',
+    '127.0.0.1',
+    '-p',
+    String(port),
+    '-U',
+    'postgres',
+    '-d',
+    dbName,
+    '-c',
+    sql,
+  ]);
+}
+
 function firstErrorLine(output) {
   const lines = String(output || '').split(/\r?\n/);
   const err = lines.find((l) => /ERROR:/i.test(l)) || lines.find((l) => l.trim().length > 0);
@@ -61,15 +112,15 @@ function firstErrorLine(output) {
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-pg-'));
 const sqlWorkDir = path.join(work, 'sql');
+const behaviorWorkDir = path.join(sqlWorkDir, 'behavior');
 const dataDir = path.join(work, 'data');
 const logFile = path.join(work, 'pg.log');
 let started = false;
 let exitCode = 0;
 
 try {
-  fs.mkdirSync(sqlWorkDir, { recursive: true });
+  fs.mkdirSync(behaviorWorkDir, { recursive: true });
   fs.copyFileSync(path.join(__dirname, 'stub.sql'), path.join(sqlWorkDir, 'stub.sql'));
-  fs.copyFileSync(path.join(__dirname, 'known-defects.sql'), path.join(sqlWorkDir, 'known-defects.sql'));
 
   const migrationFiles = fs
     .readdirSync(MIGRATIONS_DIR)
@@ -78,6 +129,14 @@ try {
 
   for (const file of migrationFiles) {
     fs.copyFileSync(path.join(MIGRATIONS_DIR, file), path.join(sqlWorkDir, file));
+  }
+
+  const behaviorFiles = fs.existsSync(BEHAVIOR_DIR)
+    ? fs.readdirSync(BEHAVIOR_DIR).filter((f) => f.endsWith('.sql')).sort((a, b) => a.localeCompare(b, 'en'))
+    : [];
+
+  for (const file of behaviorFiles) {
+    fs.copyFileSync(path.join(BEHAVIOR_DIR, file), path.join(behaviorWorkDir, file));
   }
 
   const port = await getFreePort();
@@ -101,56 +160,56 @@ try {
       exitCode = 1;
     } else {
       started = true;
-      const orderedFiles = ['stub.sql', ...migrationFiles];
-      for (const file of orderedFiles) {
-        const res = runTool(exe('psql'), [
-          '-X',
-          '-q',
-          '-v',
-          'ON_ERROR_STOP=1',
-          '-h',
-          '127.0.0.1',
-          '-p',
-          String(port),
-          '-U',
-          'postgres',
-          '-d',
-          'postgres',
-          '-f',
-          path.join(sqlWorkDir, file),
-        ]);
-        if (res.status !== 0) {
-          console.log(`FAIL ${file} :: ${firstErrorLine(`${res.stderr || ''}\n${res.stdout || ''}`)}`);
-          exitCode = 1;
-          break;
-        }
-        console.log(`OK ${file}`);
+      const tplRes = psqlCmd(port, 'postgres', 'CREATE DATABASE qayd_tpl;');
+      if (tplRes.status !== 0) {
+        console.log(`FAIL create qayd_tpl :: ${firstErrorLine(tplRes.stderr || tplRes.stdout)}`);
+        exitCode = 1;
       }
 
       if (exitCode === 0) {
-        const f2Res = runTool(exe('psql'), [
-          '-X',
-          '-q',
-          '-v',
-          'ON_ERROR_STOP=1',
-          '-h',
-          '127.0.0.1',
-          '-p',
-          String(port),
-          '-U',
-          'postgres',
-          '-d',
-          'postgres',
-          '-f',
-          path.join(sqlWorkDir, 'known-defects.sql'),
-        ]);
-        const f2Out = `${f2Res.stdout || ''}\n${f2Res.stderr || ''}`;
-        if (f2Res.status !== 0 || !f2Out.includes('KNOWN-DEFECT F2 REPRODUCED')) {
-          console.log(`FAIL known-defects.sql :: ${firstErrorLine(f2Out)}`);
-          exitCode = 1;
-        } else {
-          console.log('KNOWN-DEFECT F2 REPRODUCED');
+        const orderedFiles = ['stub.sql', ...migrationFiles];
+        for (const file of orderedFiles) {
+          const res = psqlFile(port, 'qayd_tpl', path.join(sqlWorkDir, file));
+          if (res.status !== 0) {
+            console.log(`FAIL ${file} :: ${firstErrorLine(`${res.stderr || ''}\n${res.stdout || ''}`)}`);
+            exitCode = 1;
+            break;
+          }
+          console.log(`OK ${file}`);
         }
+      }
+
+      if (exitCode === 0 && behaviorFiles.length > 0) {
+        for (let idx = 0; idx < behaviorFiles.length; idx += 1) {
+          const file = behaviorFiles[idx];
+          const dbName = `qayd_b_${idx}`;
+          const cr = psqlCmd(port, 'postgres', `CREATE DATABASE ${dbName} TEMPLATE qayd_tpl;`);
+          if (cr.status !== 0) {
+            console.log(`FAIL ${file} :: ${firstErrorLine(`${cr.stderr || ''}\n${cr.stdout || ''}`)}`);
+            exitCode = 1;
+            continue;
+          }
+          const res = psqlFile(port, dbName, path.join(behaviorWorkDir, file));
+          psqlCmd(port, 'postgres', `DROP DATABASE IF EXISTS ${dbName};`);
+          if (res.status !== 0) {
+            console.log(`FAIL ${file} :: ${firstErrorLine(`${res.stderr || ''}\n${res.stdout || ''}`)}`);
+            exitCode = 1;
+          } else {
+            console.log(`PASS ${file}`);
+          }
+        }
+      }
+
+      // B12: تزامن حقيقي عبر عمليتي psql غير متزامنتين عندما تتوفر save_tenant_complete_atomic (024)
+      if (exitCode === 0 && fs.existsSync(path.join(behaviorWorkDir, 'b12_concurrent_setup.sql.tpl'))) {
+        // يُنفَّذ فقط إذا وُجد ملف الإعداد المخصص (يُضاف في T3)
+      }
+      const has024 = migrationFiles.some((f) => f.startsWith('024_'));
+      const b12SetupPath = path.join(__dirname, 'b12_concurrent_check.mjs');
+      if (exitCode === 0 && has024 && fs.existsSync(b12SetupPath)) {
+        const { runB12ConcurrencyCheck } = await import('./b12_concurrent_check.mjs');
+        const b12Ok = await runB12ConcurrencyCheck({ port, exe, psqlCmd, runPsqlAsync, sqlWorkDir, firstErrorLine });
+        if (!b12Ok) exitCode = 1;
       }
     }
   }
