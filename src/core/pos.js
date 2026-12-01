@@ -668,8 +668,31 @@ function resolvePosLineTarget(state, rawItem) {
   return { product, variant, invItem, qty, unitPrice, name };
 }
 
+/** أرصدة ما مسّته العملية فقط، ليحدّث العميل شاشته دون إعادة تحميل المتجر. */
+function buildStockAfter(state, items) {
+  const seen = new Map();
+  for (const it of items || []) {
+    if (!it?.productId) continue;
+    const product = getAllProductsList(state).find((p) => p.id === it.productId);
+    const variant = it.variantId ? (product?.variants || []).find((v) => v.id === it.variantId) : null;
+    const raw = variant ? (variant.qty ?? variant.stock) : product?.stock;
+    seen.set(`${it.productId}:${it.variantId || ''}`, {
+      productId: it.productId,
+      variantId: it.variantId || null,
+      onHand: raw === undefined || raw === null ? null : Number(raw),
+    });
+  }
+  return [...seen.values()];
+}
+
 function deductPosStock(state, warehouseId, target, actor, referenceId, movementType = 'pos_sale') {
   const { variant, invItem, product, qty } = target;
+
+  // منتج له متغيرات لا يُباع إلا بمتغير محدد: وإلا صدرت فاتورة بلا خصم مخزون (F29).
+  // الفحص عند الخصم لا عند تحديد الصنف، حتى يبقى إرجاع الفواتير القديمة ممكناً.
+  if (product && !variant && !invItem && (product.variants || []).length > 0) {
+    throw createPosError('VARIANT_REQUIRED', `اختر المقاس أو اللون للصنف (${product.name})`, 400, { productId: product.id });
+  }
 
   // فحص تجميد الجرد (DEC-05 freeze_scope)
   assertNotFrozenByStockAudit(state, warehouseId, {
@@ -1178,6 +1201,7 @@ export function posCheckout(state, payload = {}, actor = null, hooks = {}) {
       shift,
       journalBatch,
       codes,
+      stockAfter: buildStockAfter(state, invoice.items),
     };
   } catch (err) {
     restoreStateInPlace(state, snapshot);
@@ -1611,6 +1635,7 @@ export function posReturn(state, payload = {}, actor = null) {
 
     return {
       posReturn: record,
+      stockAfter: buildStockAfter(state, record.items || payload.items),
       shift,
       originalInvoice: origInvRef,
       journalBatch,

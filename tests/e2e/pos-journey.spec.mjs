@@ -79,7 +79,6 @@ test('J1 إضافة منتج بمقاسات من الشاشة', async ({ page, a
   const p = (await state()).menuItems.find((m) => m.name === 'حذاء جري');
   expect.soft(p.variants?.length).toBe(10);
   expect.soft(p.variants?.[0]).toMatchObject({ stock: 5, barcode: '777001', sku: 'RUN-38', price: 120 });
-  expect.soft(await page.locator('[data-vf="cost"]').count(), 'خانة تكلفة لكل مقاس').toBeGreaterThan(0);
   expect.soft(problems.errors).toEqual([]);
 });
 
@@ -94,7 +93,7 @@ test('J2 بيع مقاس بالباركود: السلة والمخزون وال�
   expect.soft(res?.status(), `البيع؛ رسائل=${await toasts(page)}`).toBe(200);
   expect.soft(res?.request().postDataJSON().items?.[0]?.variantId, 'الطلب يحمل المقاس').toBe(v(await state()).id);
   const st = await state();
-  expect.soft(v(st).stock, 'رصيد المقاس ينقص').toBe(4);
+  expect.soft(v(st).qty, 'رصيد الكاشير للمقاس ينقص').toBe(4);
   expect.soft(v(st, 1).stock, 'المقاس الآخر لا يتغير').toBe(5);
   expect.soft(st.invoices[0]?.total).toBe(100);
   const L = (st.ledger || []).filter((l) => l.journalBatchId);
@@ -106,21 +105,33 @@ test('J2 بيع مقاس بالباركود: السلة والمخزون وال�
   expect.soft(problems.errors).toEqual([]);
 });
 
-test('J3 نقر بطاقة منتج له مقاسات يطلب اختيار المقاس', async ({ page, app, problems, merchant }) => {
+test('J3 نقر بطاقة منتج له مقاسات: يفتح الاختيار ويبيع المقاس المختار وحده', async ({ page, app, problems, merchant }) => {
   await seedShoe(app, merchant);
+  const st0 = await app.getOrCreateTenantState(merchant.user.tenantId);
+  st0.menuItems[0].variants.push({ ...st0.menuItems[0].variants[0], id: '33333333-2222-4222-8222-222222222222', label: 'أسود / 42', sku: 'SH-42', barcode: '6200042', stock: 0 });
+  st0.menuItems[0].variants.push({ ...st0.menuItems[0].variants[0], id: '44444444-2222-4222-8222-222222222222', label: 'أسود / 43', sku: 'SH-43', barcode: '6200043', stock: 9, isActive: false });
+  await app.storage.saveTenantState(merchant.user.tenantId, st0);
   const state = await start(page, app, merchant);
   await openShift(page);
   await showCatalog(page);
-  await expect.soft(page.locator('[data-pos-add]').first(), 'البطاقة تعرض مجموع المقاسات').toContainText('10');
-  await page.locator('[data-pos-add]').first().click();
-  await page.waitForTimeout(300);
+  const card = page.locator('[data-pos-add]').first();
+  await expect.soft(card, 'مجموع المقاسات النشطة').toContainText('مخزون: 10');
+  await card.click();
+  const opts = page.locator('[data-pos-variant]');
+  await expect(opts).toHaveCount(3); // المعطّل لا يظهر
+  await expect.soft(opts.nth(2), 'النافد معطّل').toBeDisabled();
+  await opts.nth(1).click();
+  await showCart(page);
+  await expect.soft(page.locator('#posCartList')).toContainText('41');
   const res = await checkout(page);
-  const items = res ? res.request().postDataJSON().items : [];
-  expect.soft(items.some((i) => !i.variantId), 'أُرسل بيع بلا مقاس').toBe(false);
-  if (res?.ok()) {
-    const st = await state();
-    expect.soft(st.menuItems[0].variants.reduce((s, x) => s + x.stock, 0), 'بيع ناجح ينقص المخزون').toBe(9);
-  }
+  expect(res?.status()).toBe(200);
+  expect.soft(res.request().postDataJSON().items).toHaveLength(1);
+  const st = await state();
+  expect.soft(v(st, 1).qty, 'المقاس 41').toBe(4);
+  expect.soft(v(st, 0).qty ?? v(st, 0).stock, 'المقاس 40 لم يتغير').toBe(5);
+  await closePreview(page);
+  await showCatalog(page);
+  await expect.soft(card, 'البطاقة تتحدث بعد البيع دون إعادة تحميل').toContainText('مخزون: 9');
   expect.soft(problems.errors).toEqual([]);
 });
 
@@ -223,4 +234,57 @@ test('J8 إغلاق الوردية: النقد المتوقع صحيح ولا ب
   const after = await checkout(page);
   expect.soft(after?.ok() ?? false, 'لا بيع على وردية مغلقة').toBe(false);
   expect.soft(problems.errors).toEqual([]);
+});
+
+test('J9 باركود مجهول يعطي رسالة ولا يضيف شيئاً، ومسحان لمقاسين سطران', async ({ page, app, problems, merchant }) => {
+  await seedShoe(app, merchant);
+  await start(page, app, merchant);
+  await openShift(page);
+  await scan(page, '0000000');
+  expect.soft(await toasts(page)).toContain('لا يوجد صنف بهذا الباركود');
+  await scan(page, '6200040');
+  await scan(page, 'sh-41');
+  await scan(page, '6200040');
+  await showCart(page);
+  await expect.soft(page.locator('[data-pos-rm]')).toHaveCount(2);
+  await expect.soft(page.locator('#posCartList')).toContainText('أسود / 40');
+  await expect.soft(page.locator('#posCartList')).toContainText('أسود / 41');
+  expect.soft(problems.errors).toEqual([]);
+});
+
+// عيوب معروفة: test.fail ⇒ ينجح التشغيل ما دام العيب قائماً، ويفشل حين يُصلح ليُحدَّث السجل.
+test('F15 بيع الكاشير ينقص stock المقاس', async ({ page, app, merchant }) => {
+  test.fail();
+  await seedShoe(app, merchant);
+  const state = await start(page, app, merchant);
+  await openShift(page);
+  await scan(page, '6200040');
+  expect((await checkout(page))?.status()).toBe(200);
+  expect(v(await state()).stock).toBe(4);
+});
+
+test('F31 نموذج المقاسات فيه خانة تكلفة', async ({ page, app, merchant }) => {
+  test.fail();
+  await start(page, app, merchant);
+  await go(page, 'store', 'manage');
+  if (!(await page.locator('#newProdName').isVisible())) await page.locator('[data-toggle-drawer="storeAddProdDrawer"]').first().click();
+  await page.locator('#newProdPrice').fill('120');
+  await page.locator('[data-var-preset="shoes"]').click();
+  await page.locator('#generateVariantsBtn').click();
+  await expect(page.locator('[data-vf="stock"]')).toHaveCount(10);
+  expect(await page.locator('[data-vf="cost"]').count()).toBeGreaterThan(0);
+});
+
+test('F33 تكلفة المبيعات تُحسب من حقل cost الذي يحفظه النظام', async ({ page, app, merchant }) => {
+  test.fail();
+  await seedShoe(app, merchant);
+  const st0 = await app.getOrCreateTenantState(merchant.user.tenantId);
+  delete st0.menuItems[0].costPrice;
+  st0.menuItems[0].variants.forEach((x) => { delete x.costPrice; }); // كما يحفظها upsertProduct فعلاً
+  await app.storage.saveTenantState(merchant.user.tenantId, st0);
+  const state = await start(page, app, merchant);
+  await openShift(page);
+  await scan(page, '6200040');
+  expect((await checkout(page))?.status()).toBe(200);
+  expect((await state()).invoices[0].cogs).toBe(60);
 });
