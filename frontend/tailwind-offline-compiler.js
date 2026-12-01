@@ -271,12 +271,37 @@ function compileSingleUtility(util) {
   return null;
 }
 
+function stripComments(css) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+function standaloneClasses(css) {
+  const out = new Set();
+  for (const m of stripComments(css).matchAll(/([^{}]+)\{/g)) {
+    for (const sel of m[1].split(',')) {
+      const x = sel.trim().match(/^\.([a-zA-Z_-][\w-]*)(?:::?[a-z-]+(?:\([^)]*\))?)*$/);
+      if (x) out.add(x[1]);
+    }
+  }
+  return out;
+}
+
+function mentionedClasses(html) {
+  const out = new Set();
+  const head = html.slice(0, html.search(/<script/i) === -1 ? html.length : html.search(/<script/i));
+  for (const st of head.matchAll(/<style(?![^>]*tw-offline-compiled)[^>]*>([\s\S]*?)<\/style>/g)) {
+    for (const x of stripComments(st[1]).matchAll(/\.([a-zA-Z_-][\w-]*)/g)) out.add(x[1]);
+  }
+  return out;
+}
+
 export function extractUtilityClasses(html) {
   const withoutCompiled = html.replace(/<style id="tw-offline-compiled">[\s\S]*?<\/style>/, '');
   const styleIdx = withoutCompiled.indexOf('<style>');
   const styleEnd = withoutCompiled.indexOf('</style>');
   const styleBlock = styleIdx >= 0 && styleEnd > styleIdx ? withoutCompiled.slice(styleIdx, styleEnd) : '';
-  const customDefined = new Set([...styleBlock.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)].map((x) => x[1]));
+  // صنف «معرّف» = محدد مستقل بالكامل (.card أو .card:hover). ذكره داخل محدد مركّب (.x.hidden) لا يعرّفه.
+  const customDefined = standaloneClasses(styleBlock);
 
   const raw = new Set();
   for (const m of withoutCompiled.matchAll(/\bclass="([^"]*)"/g)) {
@@ -310,10 +335,13 @@ export function extractUtilityClasses(html) {
 
 export function compileOfflineTailwind(html) {
   const classes = extractUtilityClasses(html);
+  const mentioned = mentionedClasses(html);
   const baseRules = [];
+  let hiddenRule = ''; // آخر القواعد الأساسية: يغلب inline-flex وأخواتها كما في Tailwind
   const hoverRules = [];
   const bpRules = { sm: [], md: [], lg: [] };
   const missing = [];
+  let componentOnly = 0;
 
   for (const cls of classes) {
     let bp = null;
@@ -328,13 +356,16 @@ export function compileOfflineTailwind(html) {
 
     const res = compileSingleUtility(core);
     if (!res) {
-      missing.push(cls);
+      // صنف مخصص يظهر فقط ضمن محددات مركّبة (مثل open) ليس أداة Tailwind ناقصة
+      if (!mentioned.has(cls)) missing.push(cls);
+      else componentOnly += 1;
       continue;
     }
     const sel = `.${cssEscape(cls)}${isHover ? ':hover' : ''}${res.childSuffix || ''}`;
     const rule = `${sel}{${res.decl}}`;
     if (bp) bpRules[bp].push(rule);
     else if (isHover) hoverRules.push(rule);
+    else if (cls === 'hidden') hiddenRule = rule;
     else baseRules.push(rule);
   }
 
@@ -349,7 +380,7 @@ export function compileOfflineTailwind(html) {
     'a{color:inherit;text-decoration:inherit}',
   ].join('');
 
-  const parts = [preflight, baseRules.join('')];
+  const parts = [preflight, baseRules.join('') + hiddenRule];
   if (hoverRules.length) {
     parts.push(`@media (hover:hover) and (pointer:fine){${hoverRules.join('')}}`);
   }
@@ -361,8 +392,8 @@ export function compileOfflineTailwind(html) {
 
   return {
     css: parts.join(''),
-    compiledCount: classes.length - missing.length,
-    totalCount: classes.length,
+    compiledCount: classes.length - missing.length - componentOnly,
+    totalCount: classes.length - componentOnly,
     missing,
   };
 }
