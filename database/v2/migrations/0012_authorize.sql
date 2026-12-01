@@ -118,26 +118,40 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp 
     AND g.role_id = app_private.owner_role() AND g.revoked_at IS NULL)
 $$;
 
--- قواعد العضو الحية للمفتاح، مصفّاة بالنشاط: السماح يحتاج كل السطور من نشاطه، والمنع يكفيه سطر أو نشاط مجهول.
-CREATE FUNCTION app_private.live_rules(p_company uuid, p_membership uuid, p_permission text, p_activities uuid[])
-RETURNS TABLE (effect text, branch_id uuid, warehouse_id uuid, register_id uuid)
-LANGUAGE sql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
-  SELECT 'allow', g.branch_id, g.warehouse_id, g.register_id
+-- قواعد العضو الحية للمفتاح مجمّعة مرة واحدة، مصفّاة بالنشاط: السماح يحتاج كل السطور من نشاطه، والمنع يكفيه سطر أو نشاط مجهول.
+-- plpgsql لا SQL: خطتها تُخزَّن (دالة SQL تُخطَّط كل استدعاء، وكان ذلك أغلب زمن القرار).
+CREATE FUNCTION app_private.rules_of(p_company uuid, p_membership uuid, p_permission text, p_activities uuid[],
+  OUT a_all boolean, OUT d_all boolean, OUT d_any boolean, OUT ab uuid[], OUT aw uuid[], OUT ar uuid[], OUT db uuid[], OUT dw uuid[], OUT dr uuid[])
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
+BEGIN
+  SELECT coalesce(bool_or(num_nonnulls(g.branch_id, g.warehouse_id, g.register_id) = 0), false),
+    coalesce(array_agg(g.branch_id) FILTER (WHERE g.branch_id IS NOT NULL), '{}'),
+    coalesce(array_agg(g.warehouse_id) FILTER (WHERE g.warehouse_id IS NOT NULL), '{}'),
+    coalesce(array_agg(g.register_id) FILTER (WHERE g.register_id IS NOT NULL), '{}')
+  INTO a_all, ab, aw, ar
   FROM app.role_grants g
   JOIN app.roles r ON r.id = g.role_id AND r.status = 'active'
   JOIN app.role_permissions rp ON rp.role_id = g.role_id AND rp.permission_key = p_permission
   WHERE g.company_id = p_company AND g.membership_id = p_membership AND g.revoked_at IS NULL
     AND (g.expires_at IS NULL OR g.expires_at > now())
-    AND (g.activity_id IS NULL OR (cardinality(p_activities) > 0 AND p_activities <@ ARRAY[g.activity_id]))
-  UNION ALL
-  SELECT e.effect, e.branch_id, e.warehouse_id, e.register_id
+    AND (g.activity_id IS NULL OR (cardinality(p_activities) > 0 AND p_activities <@ ARRAY[g.activity_id]));
+  SELECT a_all OR coalesce(bool_or(e.effect = 'allow' AND num_nonnulls(e.branch_id, e.warehouse_id, e.register_id) = 0), false),
+    coalesce(bool_or(e.effect = 'deny' AND num_nonnulls(e.branch_id, e.warehouse_id, e.register_id) = 0), false),
+    coalesce(bool_or(e.effect = 'deny'), false),
+    ab || coalesce(array_agg(e.branch_id) FILTER (WHERE e.effect = 'allow' AND e.branch_id IS NOT NULL), '{}'),
+    aw || coalesce(array_agg(e.warehouse_id) FILTER (WHERE e.effect = 'allow' AND e.warehouse_id IS NOT NULL), '{}'),
+    ar || coalesce(array_agg(e.register_id) FILTER (WHERE e.effect = 'allow' AND e.register_id IS NOT NULL), '{}'),
+    coalesce(array_agg(e.branch_id) FILTER (WHERE e.effect = 'deny' AND e.branch_id IS NOT NULL), '{}'),
+    coalesce(array_agg(e.warehouse_id) FILTER (WHERE e.effect = 'deny' AND e.warehouse_id IS NOT NULL), '{}'),
+    coalesce(array_agg(e.register_id) FILTER (WHERE e.effect = 'deny' AND e.register_id IS NOT NULL), '{}')
+  INTO a_all, d_all, d_any, ab, aw, ar, db, dw, dr
   FROM app.permission_exceptions e
   WHERE e.company_id = p_company AND e.membership_id = p_membership AND e.revoked_at IS NULL AND e.permission_key = p_permission
     AND (e.expires_at IS NULL OR e.expires_at > now())
     AND (e.activity_id IS NULL OR CASE e.effect
       WHEN 'allow' THEN cardinality(p_activities) > 0 AND p_activities <@ ARRAY[e.activity_id]
-      ELSE cardinality(p_activities) = 0 OR e.activity_id = ANY (p_activities) END)
-$$;
+      ELSE cardinality(p_activities) = 0 OR e.activity_id = ANY (p_activities) END);
+END $$;
 
 -- هدف موجود ومتسق؟ يكمل فرع نقطة البيع وعهدة المخزن والفروع التي يخدمها. ok=false لأي معرّف مجهول أو من شركة أخرى.
 CREATE FUNCTION app_private.resolve_target(p_company uuid, p_permission text, p_branch uuid, p_warehouse uuid, p_register uuid, p_activities uuid[],
@@ -176,18 +190,33 @@ BEGIN
   ok := true;
 END $$;
 
--- هل يغطي نطاق القاعدة (b/w/r) الهدف المحلول؟ بلا مكان في الهدف = مستوى الشركة.
-CREATE FUNCTION app_private.covers(g_branch uuid, g_warehouse uuid, g_register uuid,
+-- هل تغطي مجموعة قواعد (الكل، فروع، مخازن، نقاط) الهدف المحلول؟ بلا مكان في الهدف = مستوى الشركة.
+CREATE FUNCTION app_private.covers(g_all boolean, g_branches uuid[], g_warehouses uuid[], g_registers uuid[],
   t_branch uuid, t_warehouse uuid, t_register uuid, t_asked_branch uuid, t_home uuid, t_served uuid[]) RETURNS boolean
-LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, app, pg_temp AS $$
-  SELECT CASE
-    WHEN g_branch IS NOT NULL THEN (t_branch IS NULL OR t_branch = g_branch)
-      AND CASE WHEN t_warehouse IS NULL THEN t_branch IS NOT NULL ELSE t_home = g_branch OR g_branch = ANY (t_served) END
-    WHEN g_warehouse IS NOT NULL THEN coalesce(t_warehouse = g_warehouse, false) AND t_register IS NULL AND t_asked_branch IS NULL
-    WHEN g_register IS NOT NULL THEN coalesce(t_register = g_register, false) AND (t_warehouse IS NULL OR t_branch = ANY (t_served))
-    ELSE true
-  END
-$$;
+LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, app, pg_temp AS $$
+BEGIN
+  IF g_all THEN
+    RETURN true;
+  END IF;
+  -- فرع: كل جزء من الهدف داخله؛ والمخزن عهدته، أو يخدمه لمفتاح يقبل ذلك
+  IF t_warehouse IS NULL THEN
+    IF t_branch = ANY (g_branches) THEN
+      RETURN true;
+    END IF;
+  ELSIF t_branch IS NULL THEN
+    IF t_home = ANY (g_branches) OR t_served && g_branches THEN
+      RETURN true;
+    END IF;
+  ELSIF t_branch = ANY (g_branches) AND (t_home = t_branch OR t_branch = ANY (t_served)) THEN
+    RETURN true;
+  END IF;
+  -- مخزن: الهدف هو وحده
+  IF t_register IS NULL AND t_asked_branch IS NULL AND t_warehouse = ANY (g_warehouses) THEN
+    RETURN true;
+  END IF;
+  -- نقطة بيع: عليها، ومن مخزن يبيع منه فرعها
+  RETURN coalesce(t_register = ANY (g_registers), false) AND (t_warehouse IS NULL OR t_branch = ANY (t_served));
+END $$;
 
 -- القرار الواحد: 'ok' أو سبب. كل ما عداه يمر به.
 CREATE FUNCTION app_private.decide(p_company uuid, p_user uuid, p_session uuid, p_permission text,
@@ -196,9 +225,8 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_t
 DECLARE
   w record;
   t record;
+  r record;
   v_acts uuid[] := coalesce(p_activities, '{}');
-  v_allow boolean;
-  v_deny boolean;
 BEGIN
   SELECT * INTO w FROM app_private.principal(p_company, p_user, p_session, p_permission);
   IF w.reason IS NOT NULL THEN
@@ -208,13 +236,11 @@ BEGIN
   IF NOT t.ok THEN
     RETURN 'target';
   END IF;
-  SELECT coalesce(bool_or(l.effect = 'allow'), false), coalesce(bool_or(l.effect = 'deny'), false) INTO v_allow, v_deny
-  FROM app_private.live_rules(p_company, w.membership, p_permission, v_acts) l
-  WHERE app_private.covers(l.branch_id, l.warehouse_id, l.register_id, t.branch, p_warehouse, p_register, p_branch, t.home, t.served);
-  IF v_deny THEN
+  SELECT * INTO r FROM app_private.rules_of(p_company, w.membership, p_permission, v_acts);
+  IF r.d_any AND app_private.covers(r.d_all, r.db, r.dw, r.dr, t.branch, p_warehouse, p_register, p_branch, t.home, t.served) THEN
     RETURN 'denied';
   END IF;
-  IF NOT v_allow THEN
+  IF NOT app_private.covers(r.a_all, r.ab, r.aw, r.ar, t.branch, p_warehouse, p_register, p_branch, t.home, t.served) THEN
     RETURN 'no_grant';
   END IF;
   IF p_mfa AND NOT w.mfa_ok THEN
@@ -239,9 +265,7 @@ DECLARE
   w record;
   v_acts uuid[] := coalesce(p_activities, '{}');
   v_served boolean := app_private.served_key(p_permission);
-  ab uuid[]; aw uuid[]; ar uuid[];
-  db uuid[]; dw uuid[]; dr uuid[];
-  a_all boolean; d_all boolean; d_any boolean;
+  r record;
 BEGIN
   is_all := false;
   company := false;
@@ -258,66 +282,74 @@ BEGIN
     reason := 'target';
     RETURN;
   END IF;
-  SELECT coalesce(bool_or(l.effect = 'allow' AND num_nonnulls(l.branch_id, l.warehouse_id, l.register_id) = 0), false),
-    coalesce(bool_or(l.effect = 'deny' AND num_nonnulls(l.branch_id, l.warehouse_id, l.register_id) = 0), false),
-    coalesce(bool_or(l.effect = 'deny'), false),
-    coalesce(array_agg(l.branch_id) FILTER (WHERE l.effect = 'allow' AND l.branch_id IS NOT NULL), '{}'),
-    coalesce(array_agg(l.warehouse_id) FILTER (WHERE l.effect = 'allow' AND l.warehouse_id IS NOT NULL), '{}'),
-    coalesce(array_agg(l.register_id) FILTER (WHERE l.effect = 'allow' AND l.register_id IS NOT NULL), '{}'),
-    coalesce(array_agg(l.branch_id) FILTER (WHERE l.effect = 'deny' AND l.branch_id IS NOT NULL), '{}'),
-    coalesce(array_agg(l.warehouse_id) FILTER (WHERE l.effect = 'deny' AND l.warehouse_id IS NOT NULL), '{}'),
-    coalesce(array_agg(l.register_id) FILTER (WHERE l.effect = 'deny' AND l.register_id IS NOT NULL), '{}')
-  INTO a_all, d_all, d_any, ab, aw, ar, db, dw, dr
-  FROM app_private.live_rules(p_company, w.membership, p_permission, v_acts) l;
-  IF d_all OR NOT (a_all OR cardinality(ab || aw || ar) > 0) THEN
-    reason := CASE WHEN d_all THEN 'denied' ELSE 'no_grant' END;
+  SELECT * INTO r FROM app_private.rules_of(p_company, w.membership, p_permission, v_acts);
+  IF r.d_all OR NOT (r.a_all OR cardinality(r.ab || r.aw || r.ar) > 0) THEN
+    reason := CASE WHEN r.d_all THEN 'denied' ELSE 'no_grant' END;
     RETURN;
   END IF;
   IF NOT w.mfa_ok THEN
     reason := 'mfa';
     RETURN;
   END IF;
-  company := a_all;
-  IF a_all AND NOT d_any THEN
+  company := r.a_all;
+  IF r.a_all AND NOT r.d_any THEN
     is_all := true;
     RETURN; -- الكل: لا قوائم تُحسب
   END IF;
   SELECT coalesce(array_agg(b.id), '{}') INTO branches FROM app.branches b
-  WHERE b.company_id = p_company AND (a_all OR b.id = ANY (ab)) AND b.id <> ALL (db);
+  WHERE b.company_id = p_company AND (r.a_all OR b.id = ANY (r.ab)) AND b.id <> ALL (r.db);
   SELECT coalesce(array_agg(x.id), '{}') INTO warehouses FROM app.warehouses x
   WHERE x.company_id = p_company
-    AND (a_all OR x.home_branch_id = ANY (ab) OR x.id = ANY (aw)
-      OR (v_served AND EXISTS (SELECT 1 FROM app.branch_warehouses bw WHERE bw.company_id = p_company AND bw.warehouse_id = x.id AND bw.branch_id = ANY (ab))))
-    AND NOT (x.home_branch_id = ANY (db) OR x.id = ANY (dw)
-      OR (v_served AND EXISTS (SELECT 1 FROM app.branch_warehouses bw WHERE bw.company_id = p_company AND bw.warehouse_id = x.id AND bw.branch_id = ANY (db))));
-  SELECT coalesce(array_agg(r.id), '{}') INTO registers FROM app.pos_registers r
-  WHERE r.company_id = p_company AND (a_all OR r.branch_id = ANY (ab) OR r.id = ANY (ar)) AND NOT (r.branch_id = ANY (db) OR r.id = ANY (dr));
+    AND (r.a_all OR x.home_branch_id = ANY (r.ab) OR x.id = ANY (r.aw)
+      OR (v_served AND EXISTS (SELECT 1 FROM app.branch_warehouses bw WHERE bw.company_id = p_company AND bw.warehouse_id = x.id AND bw.branch_id = ANY (r.ab))))
+    AND NOT (x.home_branch_id = ANY (r.db) OR x.id = ANY (r.dw)
+      OR (v_served AND EXISTS (SELECT 1 FROM app.branch_warehouses bw WHERE bw.company_id = p_company AND bw.warehouse_id = x.id AND bw.branch_id = ANY (r.db))));
+  SELECT coalesce(array_agg(p.id), '{}') INTO registers FROM app.pos_registers p
+  WHERE p.company_id = p_company AND (r.a_all OR p.branch_id = ANY (r.ab) OR p.id = ANY (r.ar)) AND NOT (p.branch_id = ANY (r.db) OR p.id = ANY (r.dr));
   IF NOT company AND cardinality(branches || warehouses || registers) = 0 THEN
     reason := 'denied';
   END IF;
 END $$;
 
 CREATE FUNCTION app_private.scope_is_all(p_permission text, p_activities uuid[] DEFAULT NULL) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
-  SELECT s.is_all FROM app_private.current_ctx() c, app_private.scope_of(c.company, c.usr, c.session, p_permission, p_activities) s
-$$;
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
+DECLARE c record;
+BEGIN
+  SELECT * INTO c FROM app_private.current_ctx();
+  RETURN (SELECT s.is_all FROM app_private.scope_of(c.company, c.usr, c.session, p_permission, p_activities) s);
+END $$;
 
 -- القوائم الفعلية دائماً، ولو كان النطاق «الكل».
 CREATE FUNCTION app_private.scope_branches(p_permission text, p_activities uuid[] DEFAULT NULL) RETURNS uuid[]
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
-  SELECT CASE WHEN s.is_all THEN ARRAY(SELECT b.id FROM app.branches b WHERE b.company_id = c.company) ELSE s.branches END
-  FROM app_private.current_ctx() c, app_private.scope_of(c.company, c.usr, c.session, p_permission, p_activities) s
-$$;
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
+DECLARE
+  c record;
+  s record;
+BEGIN
+  SELECT * INTO c FROM app_private.current_ctx();
+  SELECT * INTO s FROM app_private.scope_of(c.company, c.usr, c.session, p_permission, p_activities);
+  RETURN CASE WHEN s.is_all THEN ARRAY(SELECT x.id FROM app.branches x WHERE x.company_id = c.company) ELSE s.branches END;
+END $$;
 CREATE FUNCTION app_private.scope_warehouses(p_permission text, p_activities uuid[] DEFAULT NULL) RETURNS uuid[]
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
-  SELECT CASE WHEN s.is_all THEN ARRAY(SELECT w.id FROM app.warehouses w WHERE w.company_id = c.company) ELSE s.warehouses END
-  FROM app_private.current_ctx() c, app_private.scope_of(c.company, c.usr, c.session, p_permission, p_activities) s
-$$;
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
+DECLARE
+  c record;
+  s record;
+BEGIN
+  SELECT * INTO c FROM app_private.current_ctx();
+  SELECT * INTO s FROM app_private.scope_of(c.company, c.usr, c.session, p_permission, p_activities);
+  RETURN CASE WHEN s.is_all THEN ARRAY(SELECT x.id FROM app.warehouses x WHERE x.company_id = c.company) ELSE s.warehouses END;
+END $$;
 CREATE FUNCTION app_private.scope_registers(p_permission text, p_activities uuid[] DEFAULT NULL) RETURNS uuid[]
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
-  SELECT CASE WHEN s.is_all THEN ARRAY(SELECT r.id FROM app.pos_registers r WHERE r.company_id = c.company) ELSE s.registers END
-  FROM app_private.current_ctx() c, app_private.scope_of(c.company, c.usr, c.session, p_permission, p_activities) s
-$$;
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
+DECLARE
+  c record;
+  s record;
+BEGIN
+  SELECT * INTO c FROM app_private.current_ctx();
+  SELECT * INTO s FROM app_private.scope_of(c.company, c.usr, c.session, p_permission, p_activities);
+  RETURN CASE WHEN s.is_all THEN ARRAY(SELECT x.id FROM app.pos_registers x WHERE x.company_id = c.company) ELSE s.registers END;
+END $$;
 
 -- أعلى سقف بين المنح المغطية. لا سقف = صفر (K6)؛ المالك بلا حد، ومئة للنسبة.
 CREATE FUNCTION app_private.limit_for(p_company uuid, p_user uuid, p_limit text, p_branch uuid, p_warehouse uuid, p_register uuid, p_activities uuid[]) RETURNS numeric
@@ -350,7 +382,8 @@ BEGIN
   JOIN app.role_limits rl ON rl.role_id = g.role_id AND rl.limit_key = p_limit AND (rl.currency IS NULL OR rl.currency = v_currency)
   WHERE g.company_id = p_company AND g.membership_id = v_member AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > now())
     AND (g.activity_id IS NULL OR (cardinality(v_acts) > 0 AND v_acts <@ ARRAY[g.activity_id]))
-    AND app_private.covers(g.branch_id, g.warehouse_id, g.register_id, t.branch, p_warehouse, p_register, p_branch, t.home, t.served);
+    AND app_private.covers(num_nonnulls(g.branch_id, g.warehouse_id, g.register_id) = 0, ARRAY[g.branch_id], ARRAY[g.warehouse_id], ARRAY[g.register_id],
+      t.branch, p_warehouse, p_register, p_branch, t.home, t.served);
   RETURN coalesce(v, 0);
 END $$;
 CREATE FUNCTION app_private.effective_limit(p_limit text, p_branch uuid DEFAULT NULL, p_warehouse uuid DEFAULT NULL, p_register uuid DEFAULT NULL, p_activities uuid[] DEFAULT NULL) RETURNS numeric

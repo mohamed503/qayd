@@ -237,7 +237,7 @@ test('P31 قالب القراءة على مليوني صف: محصور ≤ 500 �
   const w = await world();
   const { su } = w;
   await su.query(`INSERT INTO app.branches (id, company_id, code, name) SELECT md5('big' || i)::uuid, '${ID.company(1)}', 'G' || i, 'x' FROM generate_series(1, 48) i`);
-  await su.query(`CREATE TABLE test_fixture.docs (company_id uuid NOT NULL, branch_id uuid NOT NULL, id uuid NOT NULL, at timestamptz NOT NULL, body text NOT NULL, PRIMARY KEY (company_id, id));
+  await su.query(`SET maintenance_work_mem = '512MB'; CREATE UNLOGGED TABLE test_fixture.docs (company_id uuid NOT NULL, branch_id uuid NOT NULL, id uuid NOT NULL, at timestamptz NOT NULL, body text NOT NULL);
     WITH b AS (SELECT id, (row_number() OVER ()) - 1 AS n FROM app.branches WHERE company_id = '${ID.company(1)}')
     INSERT INTO test_fixture.docs SELECT CASE WHEN i % 5 = 0 THEN '${ID.company(1)}'::uuid ELSE md5('co' || (i % 2000))::uuid END, CASE WHEN i % 5 = 0 THEN b.id ELSE md5('br' || (i % 2000))::uuid END,
       md5('d' || i)::uuid, timestamptz '2026-01-01' + make_interval(secs => i), repeat('x', 60) FROM generate_series(1, 2000000) i JOIN b ON b.n = (i / 5) % 50;
@@ -279,7 +279,7 @@ test('P31 قالب القراءة على مليوني صف: محصور ≤ 500 �
   assert.ok(out.fifty.pages <= 8000, `${out.fifty.pages}`);
   // صحة الدمج: = الاستعلام المباشر، وصفحة عميقة بالكلفة نفسها
   const page = async (u) => w.tx(u, 1, async (c) => (await c.query("SELECT id FROM app.t_docs('2026-01-15', 'ffffffff-ffff-ffff-ffff-ffffffffffff')")).rows.map((r) => r.id), { commit: false });
-  const direct = async (list) => (await su.query("SELECT id FROM test_fixture.docs WHERE company_id = $1 AND branch_id = ANY ($2) AND at < '2026-01-15' ORDER BY at DESC, id DESC LIMIT 101", [ID.company(1), list])).rows.map((r) => r.id);
+  const direct = async (list) => (await su.query("SELECT id FROM test_fixture.docs WHERE company_id = $1 AND branch_id = ANY ($2) AND at <= '2026-01-15' ORDER BY at DESC, id DESC LIMIT 101", [ID.company(1), list])).rows.map((r) => r.id);
   assert.deepEqual(await page(fifty), await direct(ids.slice(0, 49)));
   assert.deepEqual(await page(one), await direct([A]));
   assert.deepEqual(await page(w.OWNER), await direct(ids));
@@ -313,7 +313,7 @@ test('P33 السحب يسري في الطلب التالي عبر HTTP بلا ca
 test('P34 لا أمر كتابة متاح لـ qayd_app', async () => {
   const { name, su } = await database();
   const cmds = (await su.query("SELECT p.oid::regprocedure::text AS f, p.prosecdef AS d, has_function_privilege('qayd_app', p.oid, 'EXECUTE') AS x, has_function_privilege('qayd_worker', p.oid, 'EXECUTE') AS y FROM pg_proc p WHERE p.pronamespace = 'app_private'::regnamespace AND p.proname LIKE 'cmd\\_%'")).rows;
-  assert.equal(cmds.length, 23);
+  assert.equal(cmds.length, 22);
   assert.deepEqual(cmds.filter((c) => c.x || c.y || c.d), []);
   assert.equal((await su.query("SELECT count(*)::int AS n FROM pg_proc p WHERE p.pronamespace = 'app_private'::regnamespace AND (has_function_privilege('qayd_app', p.oid, 'EXECUTE') OR has_function_privilege('qayd_worker', p.oid, 'EXECUTE'))")).rows[0].n, 0);
   // ما ينفذه qayd_app من هذه الدفعة قراءة: STABLE، ويعمل في معاملة READ ONLY، ولا نص كتابة
