@@ -87,7 +87,7 @@ test('P21 لا طريق آخر لتوقيع سياق', async () => {
   const w = await world();
   const sign = `SELECT app_private.sign_context('${ID.company(2)}', '${ID.user(1)}', '${uid(950001)}')`;
   await fails(w.app.query(sign), '42501');
-  for (const r of ['qayd_owner', 'qayd_authz', 'qayd_worker', 'qayd_backup', 'qayd_support', 'qayd_migrator', 'qayd_app']) {
+  for (const r of ['qayd_owner', 'qayd_authz', 'qayd_ops', 'qayd_worker', 'qayd_backup', 'qayd_support', 'qayd_migrator', 'qayd_app']) {
     await w.su.query(`SET ROLE ${r}`);
     await fails(w.su.query(sign), '42501');
     await w.su.query('RESET ROLE');

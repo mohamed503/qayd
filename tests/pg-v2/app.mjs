@@ -4,6 +4,7 @@ import http from 'node:http';
 import { after } from 'node:test';
 import { loadConfig } from '../../server/v2/config.js';
 import { createHandler } from '../../server/v2/http/router.js';
+import { Worker } from '../../server/v2/worker/worker.js';
 import { sha256 } from '../../server/v2/auth/tokens.js';
 import { totpAt, stepAt } from '../../server/v2/auth/totp.js';
 import { database, ID, pool as makePool, ROLE } from './harness.mjs';
@@ -24,15 +25,16 @@ export async function startApp({ db, environment = env(), config: over = {}, che
   const pool = makePool(d.name, { max, idleTimeoutMillis: 200 });
   const mailer = { sent: [], fail: false, async send(m) { if (this.fail) throw Object.assign(new Error('smtp down'), { code: 'ESMTP' }); this.sent.push(m); } };
   const logs = [];
-  const { listener, service } = createHandler({ pool, config, mailer, log: (x) => logs.push(x) });
+  const { listener, service } = createHandler({ pool, config, log: (x) => logs.push(x) });
+  const worker = new Worker({ pool: makePool(d.name, { user: 'qayd_worker', max: 4, idleTimeoutMillis: 200 }), origin: config.origin, mailer, log: (x) => logs.push(x) });
   const server = http.createServer(listener);
   await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
   servers.push(server);
   const port = server.address().port;
   return {
-    ...d, config, environment, pool, mailer, logs, service, port,
+    ...d, config, environment, pool, mailer, logs, service, worker, port,
     client: (opts) => new Client(port, opts),
-    async mails(to) { while (service.background.size) await Promise.all([...service.background]); return mailer.sent.filter((m) => !to || m.to === to); },
+    async mails(to) { while (service.background.size) await Promise.all([...service.background]); while (await worker.deliverOnce() > 0); return mailer.sent.filter((m) => !to || m.to === to); },
     async link(to, path) { return new RegExp(`/${path}#([\\w-]{43})`).exec((await this.mails(to)).findLast((m) => m.text.includes(`/${path}#`))?.text)?.[1]; },
     async user(email, password = PW, name = 'سالم') {
       const c = this.client();

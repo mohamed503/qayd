@@ -6,6 +6,7 @@ import test from 'node:test';
 import { cleanEnv } from '../pg/lib.mjs';
 import { adminCommand } from '../../database/v2/migrate.mjs';
 import { COMPANY_READS, MEMBERSHIP, readSql } from '../../server/v2/authz/registry.js';
+import { COMMANDS, commandPath } from '../../server/v2/commands/registry.js';
 import { ROUTES } from '../../server/v2/http/router.js';
 import { connect, database, fails, HOST, ID, PORT, ROLE, uid } from './harness.mjs';
 import { must, startApp } from './app.mjs';
@@ -33,7 +34,8 @@ async function site() {
 }
 
 const companyRoutes = (routes) => routes.filter((r) => r.path.includes('/companies/'));
-const undeclared = (routes, reads) => companyRoutes(routes).filter((r) => !(r.method === 'GET' && reads[r.path]?.permissions?.length && reads[r.path].scope)).map((r) => r.path);
+const COMMAND_PATHS = Object.entries(COMMANDS).filter(([, c]) => c.scope === 'company').map(([t, c]) => commandPath(t, c));
+const undeclared = (routes, reads) => companyRoutes(routes).filter((r) => !(r.method === 'POST' && COMMAND_PATHS.includes(r.path)) && !(r.method === 'GET' && reads[r.path]?.permissions?.length && reads[r.path].scope)).map((r) => r.path);
 
 /** مسارات تعلن صلاحية ولا تفحصها: عضو يملك كل شيء إلا المعلن يجب أن يُرفض، وصاحب المعلن وحده يُقبل. */
 async function unchecked(w, reads) {
@@ -61,7 +63,7 @@ async function unchecked(w, reads) {
 test('P26 كل مسار شركة يعلن صلاحية ونطاقاً ويفحصها فعلاً، والفاحص يكشف المخالفين', async () => {
   const w = await world();
   assert.deepEqual(undeclared(ROUTES, COMPANY_READS), []);
-  assert.equal(companyRoutes(ROUTES).length, Object.keys(COMPANY_READS).length);
+  assert.equal(companyRoutes(ROUTES).length, Object.keys(COMPANY_READS).length + COMMAND_PATHS.length);
   assert.ok(companyRoutes(ROUTES).every((r) => r.auth === 'session'));
   assert.deepEqual(await unchecked(w, COMPANY_READS), []);
   // مخالفات محقونة
@@ -87,7 +89,7 @@ test('P27 qayd_app بلا SELECT على أي جدول، وكل دالة قراء
   assert.deepEqual((await su.query(priv)).rows, []);
   assert.deepEqual((await su.query(UNGUARDED)).rows, []);
   const reads = (await su.query("SELECT count(*)::int AS n FROM pg_proc p WHERE p.pronamespace = 'app'::regnamespace AND p.proowner = 'qayd_owner'::regrole AND has_function_privilege('qayd_app', p.oid, 'EXECUTE')")).rows[0].n;
-  assert.equal(reads, 11);
+  assert.equal(reads, 13);
   // member_scope نفسها تفحص
   assert.match((await su.query("SELECT prosrc FROM pg_proc WHERE proname = 'member_scope'")).rows[0].prosrc, /can\('members\.suspend'\)[\s\S]*require_any\('members\.invite'\)/);
   await su.query("GRANT SELECT (name) ON app.branches TO qayd_app; SET ROLE qayd_owner; CREATE FUNCTION app.naked() RETURNS int LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS 'SELECT 1'; GRANT EXECUTE ON FUNCTION app.naked() TO qayd_app; RESET ROLE");
@@ -310,7 +312,7 @@ test('P33 السحب يسري في الطلب التالي عبر HTTP بلا ca
   assert.equal((await soon.get(`${base()}/branches`)).status, 403);
 });
 
-test('P34 لا أمر كتابة متاح لـ qayd_app', async () => {
+test('P34 لا أمر كتابة متاح لـ qayd_app إلا بابا الغلاف', async () => {
   const { name, su } = await database();
   const cmds = (await su.query("SELECT p.oid::regprocedure::text AS f, p.prosecdef AS d, has_function_privilege('qayd_app', p.oid, 'EXECUTE') AS x, has_function_privilege('qayd_worker', p.oid, 'EXECUTE') AS y FROM pg_proc p WHERE p.pronamespace = 'app_private'::regnamespace AND p.proname LIKE 'cmd\\_%'")).rows;
   assert.equal(cmds.length, 22);
@@ -318,14 +320,14 @@ test('P34 لا أمر كتابة متاح لـ qayd_app', async () => {
   assert.equal((await su.query("SELECT count(*)::int AS n FROM pg_proc p WHERE p.pronamespace = 'app_private'::regnamespace AND (has_function_privilege('qayd_app', p.oid, 'EXECUTE') OR has_function_privilege('qayd_worker', p.oid, 'EXECUTE'))")).rows[0].n, 0);
   // ما ينفذه qayd_app من هذه الدفعة قراءة: STABLE، ويعمل في معاملة READ ONLY، ولا نص كتابة
   const reads = (await su.query("SELECT p.proname AS f, p.provolatile AS v, p.prosrc AS s FROM pg_proc p WHERE p.pronamespace = 'app'::regnamespace AND p.proowner = 'qayd_owner'::regrole AND has_function_privilege('qayd_app', p.oid, 'EXECUTE')")).rows;
-  for (const r of reads) { assert.equal(r.v, 's', r.f); assert.doesNotMatch(r.s, /\b(INSERT|UPDATE|DELETE|TRUNCATE)\b/i, r.f); }
+  for (const r of reads.filter((x) => x.f !== 'run_command')) { assert.equal(r.v, 's', r.f); assert.doesNotMatch(r.s, /\b(INSERT|UPDATE|DELETE|TRUNCATE)\b/i, r.f); }
   // قائمة كاملة بما يكتب: دوال R3-2 وحدها
   const writers = (await su.query("SELECT p.proname AS f FROM pg_proc p WHERE p.pronamespace = 'app'::regnamespace AND p.provolatile = 'v' AND has_function_privilege('qayd_app', p.oid, 'EXECUTE') ORDER BY 1")).rows.map((r) => r.f);
-  assert.ok(writers.every((f) => /^(auth_|mfa_|begin_context$|accept_invitation$)/.test(f)), writers.join());
+  assert.ok(writers.every((f) => /^(auth_|mfa_|begin_context$|accept_invitation$|run_command$|run_account_command$|inbox_receive$)/.test(f)), writers.join());
   const app = await connect(name, 'qayd_app');
   for (const c of cmds) await fails(app.query(`SELECT ${c.f.replace(/\(.*\)/, '')}(${c.f.match(/\((.*)\)/)[1].split(',').filter(Boolean).map((t) => `NULL::${t}`).join(',')})`), '42501');
-  // حتى بتنفيذ: التدقيق مغلق
-  await fails(su.query("SET ROLE qayd_owner; SELECT app_private.record_company_event(gen_random_uuid(), gen_random_uuid(), 'x', gen_random_uuid())"), '0A000');
+  // بلا سياق لا يكتب المالك تدقيقاً
+  await fails(su.query("SET ROLE qayd_owner; SELECT app_private.record_company_event(gen_random_uuid(), gen_random_uuid(), 'xxx', gen_random_uuid())"), '42501');
   await su.query('RESET ROLE');
 });
 

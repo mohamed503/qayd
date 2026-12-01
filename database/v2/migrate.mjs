@@ -1,5 +1,5 @@
 // مشغّل ترحيلات v2 (R3-01 §3). محلي فقط؛ لا يقرأ .env ولا متغيرات Supabase.
-// node database/v2/migrate.mjs <up|ensure-key|rotate-key|purge-keys|post-restore|purge-auth> --db qayd_v2_dev [--port 5432] [--host 127.0.0.1] [--user qayd_migrator]
+// node database/v2/migrate.mjs <up|ensure-key|rotate-key|purge-keys|post-restore|purge-auth|seal-audit|verify-audit> --db qayd_v2_dev [--port 5432] [--host 127.0.0.1] [--user qayd_migrator]
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -82,6 +82,8 @@ const COMMANDS = {
   'purge-keys': ['qayd_context', 'app_private.purge_context_keys()'],
   'post-restore': ['qayd_auth', 'app_private.post_restore()'], // إلزامي بعد كل استعادة (R3-02 H9)
   'purge-auth': ['qayd_auth', 'app_private.purge_auth()'],
+  'seal-audit': ['qayd_ops', 'app_private.seal_audit()'],
+  'verify-audit': ['qayd_ops', 'app_private.verify_audit()'], // خلاصته تُحفظ خارج القاعدة مع كل نسخة
 };
 
 export async function adminCommand(command, options) {

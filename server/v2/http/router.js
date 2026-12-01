@@ -1,14 +1,15 @@
 // مسارات v2 المعلنة. مسار بلا صف لا يعمل (R3-02 §10).
 import crypto from 'node:crypto';
-import { AuthError, AuthService } from '../auth/service.js';
-import { BusyError } from '../auth/passwords.js';
+import { AuthService } from '../auth/service.js';
 import { decodeToken, normalizeEmail } from '../auth/tokens.js';
 import { COMPANY_READS, readSql } from '../authz/registry.js';
+import { COMMANDS, commandBody, commandPath } from '../commands/registry.js';
+import { runCommand } from '../commands/run.js';
 import { ContextDeniedError, withCompanyContext } from '../db/context.js';
+import { classify, ERRORS } from '../errors.js';
+import { bad, UUID } from './fields.js';
 import { checkCsrf, clientIp, deviceCookie, HttpError, readCookies, readJson, sessionCookie } from './security.js';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const bad = (field) => { throw Object.assign(new HttpError(422, 'FIELD_INVALID'), { field }); };
 
 const F = {
   email: (v, f) => normalizeEmail(v) ?? bad(f),
@@ -24,8 +25,6 @@ const F = {
 };
 
 const label = (req) => String(req.headers['user-agent'] || '').replace(/[^\x20-\x7e]/g, '').slice(0, 80) || null;
-// قرار القاعدة ⇒ رد واحد لا يقول لماذا، إلا MFA لصاحبه.
-const DECISIONS = { 28000: [403, 'COMPANY_FORBIDDEN'], 42501: [403, 'FORBIDDEN'], QDMFA: [403, 'MFA_REQUIRED'], P0002: [404, 'NOT_FOUND'] };
 
 // قراءة شركة واحدة: دالة تفحص وتحصر، ثم ترقيم وETag على المحتوى (سحب الصلاحية رفض، فلا 304 لمن فقدها).
 const companyRead = (r) => async (s, x) => {
@@ -78,18 +77,22 @@ export const ROUTES = [
   ['POST', '/api/v2/auth/invitations/register', 'none', { token: F.token, displayName: F.name, password: F.anyPassword },
     async (s, x) => signedIn(await s.registerInvited({ token: x.body.token, name: x.body.displayName, password: x.body.password, label: x.label }))],
   ...Object.entries(COMPANY_READS).map(([path, r]) => ['GET', path, 'session', null, companyRead(r)]),
+  // مسار لكل أمر معلن: نوع بلا صف لا مسار له
+  ...Object.entries(COMMANDS).map(([type, c]) => ['POST', commandPath(type, c), 'session', commandBody(c),
+    async (s, x) => ({ body: await runCommand({ pool: s.pool, log: x.log }, { type, command: c, token: x.session, companyId: x.params.id, body: x.body, requestId: x.requestId }) })]),
 ].map(([method, path, auth, schema, run]) => ({
-  method, path, auth, schema, run,
-  pattern: new RegExp(`^${path.replace(/\{(\w+)\}/g, '(?<$1>[0-9A-Za-z-]{1,64})')}$`),
+  method, path, auth, schema, run, command: path.includes('/commands/'),
+  pattern: new RegExp(`^${path.replaceAll('.', '\\.').replace(/\{(\w+)\}/g, '(?<$1>[0-9A-Za-z-]{1,64})')}$`),
 }));
 
 function parse(schema, body) {
+  if (typeof schema === 'function') return schema(body, 'body');
   for (const k of Object.keys(body)) if (!Object.hasOwn(schema, k)) bad(String(k).slice(0, 40));
   return Object.fromEntries(Object.entries(schema).map(([k, f]) => [k, f(body[k], k)]));
 }
 
-export function createHandler({ pool, config, mailer, log = () => {} }) {
-  const service = new AuthService({ pool, config, mailer, onError: (err) => log({ level: 'error', event: 'background_failed', code: err.code || 'MAIL' }) });
+export function createHandler({ pool, config, log = () => {} }) {
+  const service = new AuthService({ pool, config, onError: (err) => log({ level: 'error', event: 'background_failed', code: String(err.code || err.name) }) });
 
   async function handle(req, url, started) {
     const route = ROUTES.find((r) => r.method === req.method && r.pattern.test(url.pathname));
@@ -97,6 +100,9 @@ export function createHandler({ pool, config, mailer, log = () => {} }) {
     if (req.method !== 'GET') checkCsrf(req, config.origin);
     const x = { ...readCookies(req), ip: clientIp(req, config.trustedProxies), label: label(req), query: url.searchParams, params: route.pattern.exec(url.pathname).groups || {} };
     started.route = route.path;
+    started.command = route.command;
+    x.log = log;
+    x.requestId = started.id;
     if (route.schema) x.body = parse(route.schema, await readJson(req));
     if (route.auth !== 'none') {
       x.me = await service.me(x.session);
@@ -130,15 +136,13 @@ export function createHandler({ pool, config, mailer, log = () => {} }) {
         if (req.headers['if-none-match'] === headers.ETag) status = 304;
       }
     } catch (err) {
-      if (err instanceof ContextDeniedError) [status, code] = [403, 'COMPANY_FORBIDDEN'];
-      else if (err instanceof BusyError) [status, code] = [503, 'BUSY'];
-      else if (err.routine === 'exec_stmt_raise' && Object.hasOwn(DECISIONS, err.code ?? '')) [status, code] = DECISIONS[err.code];
-      else if (err instanceof AuthError || err instanceof HttpError) [status, code] = [err.status, err.code];
-      else [status, code] = [500, 'INTERNAL'];
+      const c = classify(err, { command: started.command === true });
+      code = c.code;
+      status = ERRORS[code].status;
       if (err.retryAfter) headers['Retry-After'] = String(err.retryAfter);
-      if (status === 503) headers['Retry-After'] = '2';
+      else if (ERRORS[code].retry === 'auto' && status !== 500) headers['Retry-After'] = '2';
       if (status === 413) headers.Connection = 'close';
-      body = { error: code, requestId: started.id, ...(err instanceof HttpError && err.field ? { field: err.field } : {}) };
+      body = { error: code, message: ERRORS[code].ar, requestId: started.id, ...(c.field ? { field: c.field } : {}), ...(c.details ? { details: c.details } : {}) };
       // رمز الخطأ واسمه فقط: الرسالة والمكدس قد يحملان قيماً
       if (status === 500) log({ level: 'error', event: 'internal', request_id: started.id, code: String(err.code || err.name) });
     }

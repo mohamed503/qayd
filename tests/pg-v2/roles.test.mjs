@@ -6,13 +6,13 @@ test('T1 خصائص الأدوار', async () => {
   const { su } = await database({ seeded: false });
   const { rows } = await su.query(`SELECT rolname AS n, rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication AS power,
     rolbypassrls AS bypass, rolcanlogin AS login, rolpassword IS NOT NULL AS pw FROM pg_authid WHERE rolname LIKE 'qayd%' ORDER BY 1`);
-  assert.deepEqual(rows.map((r) => r.n), ['qayd_app', 'qayd_auth', 'qayd_authz', 'qayd_backup', 'qayd_context', 'qayd_migrator', 'qayd_owner', 'qayd_support', 'qayd_worker']);
+  assert.deepEqual(rows.map((r) => r.n), ['qayd_app', 'qayd_auth', 'qayd_authz', 'qayd_backup', 'qayd_context', 'qayd_migrator', 'qayd_ops', 'qayd_owner', 'qayd_support', 'qayd_worker']);
   assert.ok(rows.every((r) => !r.power && !r.pw));
   assert.deepEqual(rows.filter((r) => r.bypass).map((r) => r.n), ['qayd_backup']);
-  assert.deepEqual(rows.filter((r) => !r.login).map((r) => r.n), ['qayd_auth', 'qayd_authz', 'qayd_context', 'qayd_owner', 'qayd_support']);
+  assert.deepEqual(rows.filter((r) => !r.login).map((r) => r.n), ['qayd_auth', 'qayd_authz', 'qayd_context', 'qayd_ops', 'qayd_owner', 'qayd_support']);
   const m = await su.query(`SELECT r.rolname AS role, u.rolname AS member, inherit_option AS i, set_option AS s, admin_option AS a
     FROM pg_auth_members JOIN pg_roles r ON r.oid = roleid JOIN pg_roles u ON u.oid = member WHERE u.rolname LIKE 'qayd%' ORDER BY 1`);
-  assert.deepEqual(m.rows, ['qayd_auth', 'qayd_authz', 'qayd_context', 'qayd_owner'].map((role) => ({ role, member: 'qayd_migrator', i: false, s: true, a: false })));
+  assert.deepEqual(m.rows, ['qayd_auth', 'qayd_authz', 'qayd_context', 'qayd_ops', 'qayd_owner'].map((role) => ({ role, member: 'qayd_migrator', i: false, s: true, a: false })));
   const owners = await su.query(`SELECT DISTINCT pg_get_userbyid(relowner) AS o FROM pg_class WHERE relnamespace = 'app'::regnamespace`);
   assert.deepEqual(owners.rows, [{ o: 'qayd_owner' }]);
 });
@@ -49,7 +49,7 @@ test('T2 qayd_app بلا أي كتابة أو إنشاء أو تبديل دور'
   await denied("CREATE FUNCTION app.x() RETURNS int LANGUAGE sql AS 'SELECT 1'");
   await denied('SELECT 1 FROM app_migrations.ledger');
   await denied("SELECT ext.hmac('a'::bytea, 'b'::bytea, 'sha256')");
-  for (const r of ['qayd_owner', 'qayd_context', 'qayd_auth', 'qayd_authz', 'qayd_migrator', 'qayd_backup', 'postgres']) await denied(`SET ROLE ${r}`);
+  for (const r of ['qayd_owner', 'qayd_context', 'qayd_auth', 'qayd_authz', 'qayd_ops', 'qayd_migrator', 'qayd_backup', 'postgres']) await denied(`SET ROLE ${r}`);
   await app.query('ROLLBACK');
 });
 
@@ -64,7 +64,7 @@ test('T3 كل دالة: search_path بـ pg_temp أخيراً وبلا PUBLIC، 
   assert.ok(total.rows[0].n >= 15, `functions: ${total.rows[0].n}`);
   assert.deepEqual((await su.query(badFunctions)).rows, []);
   // DEFINER = بالضبط ما ينفذه qayd_app، ومساعدان يستدعيهما المالك
-  const definer = await su.query(`SELECT p.proname AS f, p.prosecdef AS d, has_function_privilege('qayd_app', p.oid, 'EXECUTE') AS x
+  const definer = await su.query(`SELECT p.proname AS f, p.prosecdef AS d, has_function_privilege('qayd_app', p.oid, 'EXECUTE') OR has_function_privilege('qayd_worker', p.oid, 'EXECUTE') AS x
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname LIKE 'app%' ORDER BY 1`);
   const HELPERS = ['contact_is_member', 'revoke_if_no_membership',
     // R3-3: قرار يقرؤه qayd_authz لغيره، وتوقيع داخلي، وأقفال وفحوص triggers (المؤجل بهوية صاحب COMMIT)
@@ -72,24 +72,29 @@ test('T3 كل دالة: search_path بـ pg_temp أخيراً وبلا PUBLIC، 
     'grace_on_grant', 'grace_on_role', 'grant_violation', 'group_member_active', 'guard_exception', 'guard_role_company', 'is_owner_member', 'limit_for', 'lock_company',
     'lock_owner_change', 'member_live', 'member_names', 'my_scopes', 'require', 'require_any', 'require_member', 'role_holders', 'role_is_high', 'role_keys',
     'scope_branches', 'scope_is_all', 'scope_of', 'scope_registers', 'scope_warehouses', 'session_fresh', 'sign_context', 'sod_check_document', 'sod_check_user',
-    'sod_conflicts', 'sod_enforce_blockers', 'sod_mode', 'start_mfa_grace', 'why'];
+    'sod_conflicts', 'sod_enforce_blockers', 'sod_mode', 'start_mfa_grace', 'why', 'ops_post_restore'];
   for (const r of definer.rows) assert.equal(r.d, r.x || HELPERS.includes(r.f), r.f);
   // مخالفات متعمدة
   await su.query("CREATE FUNCTION app.bad1() RETURNS int LANGUAGE sql SET search_path = pg_catalog, app AS 'SELECT 1'; REVOKE ALL ON FUNCTION app.bad1() FROM PUBLIC");
   await su.query("CREATE FUNCTION app.bad2() RETURNS int LANGUAGE sql SET search_path = pg_catalog, app, pg_temp AS 'SELECT 1'");
   assert.deepEqual((await su.query(badFunctions)).rows.map((r) => r.f).sort(), ['app.bad1()', 'app.bad2()']);
   // الامتياز الافتراضي يسحب PUBLIC آلياً من دوال المالكين
-  for (const r of ['qayd_owner', 'qayd_context', 'qayd_auth', 'qayd_authz']) {
+  for (const r of ['qayd_owner', 'qayd_context', 'qayd_auth', 'qayd_authz', 'qayd_ops']) {
     await su.query(`SET ROLE ${r}; CREATE FUNCTION app.ok_${r}() RETURNS int LANGUAGE sql SET search_path = pg_catalog, app, pg_temp AS 'SELECT 1'; RESET ROLE`);
   }
   assert.equal((await su.query(badFunctions)).rows.length, 2);
 });
 
-test('T20 qayd_worker وqayd_support بلا وصول', async () => {
+test('T20 qayd_worker دوال worker_ وحدها، وqayd_support بلا وصول، وqayd_ops لا يرى هوية ولا عملاً', async () => {
   const { name, su } = await database();
   const worker = await connect(name, 'qayd_worker');
   for (const t of [...TABLES, 'company_groups']) await fails(worker.query(`SELECT 1 FROM app.${t}`), '42501');
   await fails(worker.query('SELECT app.company_id()'), '42501');
+  const own = (await su.query("SELECT p.proname AS f FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname LIKE 'app%' AND has_function_privilege('qayd_worker', p.oid, 'EXECUTE')")).rows;
+  assert.ok(own.length >= 8 && own.every((r) => r.f.startsWith('worker_')));
+  const ops = (await su.query("SELECT DISTINCT table_name AS t, string_agg(DISTINCT column_name, ',') AS c FROM information_schema.column_privileges WHERE grantee = 'qayd_ops' AND table_schema = 'app' GROUP BY 1 ORDER BY 1")).rows;
+  assert.deepEqual(ops.map((r) => r.t), ['account_operations', 'audit_changes', 'audit_events', 'audit_seals', 'audit_state', 'companies', 'inbox', 'jobs', 'operations', 'outbox', 'outbox_attempts', 'outbox_topics', 'users']);
+  assert.deepEqual(ops.filter((r) => ['companies', 'users'].includes(r.t)).map((r) => r.c), ['id', 'id']);
   await fails(connect(name, 'qayd_support'));
   await su.query('SET ROLE qayd_support');
   for (const t of TABLES) await fails(su.query(`SELECT 1 FROM app.${t}`), '42501');

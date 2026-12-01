@@ -60,7 +60,7 @@ test('T24 المشغّل: تكرار، تزامن، تعديل، فشل، ورف
   const clean = await database({ direct: true });
   await clean.su.end();
   assert.deepEqual(await dropDev({ port: PORT, database: clean.name, user: 'postgres' }), [], 'shared roles are kept');
-  assert.equal((await su.query("SELECT count(*)::int AS n FROM pg_roles WHERE rolname LIKE 'qayd%'")).rows[0].n, 9);
+  assert.equal((await su.query("SELECT count(*)::int AS n FROM pg_roles WHERE rolname LIKE 'qayd%'")).rows[0].n, 10);
   await fails(connect(clean.name), '3D000');
 });
 

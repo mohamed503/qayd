@@ -14,7 +14,8 @@ const company = (n) => `/companies/${ID.company(n)}`;
 const WRITES = ROUTES.filter((r) => r.method !== 'GET');
 const urlOf = (r) => r.path.replace(/\{\w+\}/g, () => crypto.randomUUID());
 const SAMPLE = { email: 'fuzz@x.test', password: PW, token: crypto.randomBytes(32).toString('base64url'), displayName: 'س', code: '000000', recoveryCode: 'ABCDEFGHIJKLMNOP' };
-const bodyFor = (r) => Object.fromEntries(Object.keys(r.schema).map((k) => [k, SAMPLE[k]]));
+const fieldsOf = (r) => r.schema.keys ?? Object.keys(r.schema); // حمولة الأوامر نفسها في C2
+const bodyFor = (r) => Object.fromEntries(fieldsOf(r).map((k) => [k, SAMPLE[k]]));
 
 test('S13 شركتان وتبويبان متشابكان عبر HTTP بلا تسرب', async () => {
   const app = await startApp({ max: 3 });
@@ -170,7 +171,7 @@ test('S32 حقن ونصوص غريبة في كل حقل لكل مسار', async 
   const before = await dump();
   let n = 0;
   for (const r of WRITES) {
-    for (const field of Object.keys(r.schema)) {
+    for (const field of fieldsOf(r)) {
       for (const v of [...evil, ...types]) {
         await app.resetThrottle();
         const cl = app.client();
@@ -186,7 +187,7 @@ test('S32 حقن ونصوص غريبة في كل حقل لكل مسار', async 
   }
   for (const r of ROUTES.filter((x) => x.path.includes('{id}'))) for (const v of evil) {
     const res = await c.raw(r.method, r.path.replace('{id}', encodeURIComponent(v.replace(/[\ud800-\udfff]/g, '')) || 'x'), { body: r.method === 'GET' ? undefined : '{}', headers: { origin: ORIGIN, 'content-type': 'application/json', 'x-qayd-request': '1' } });
-    assert.ok([400, 401, 403, 404].includes(res.status), `${r.path}: ${res.status}`);
+    assert.ok([400, 401, 403, 404, ...(r.method === 'GET' ? [] : [422])].includes(res.status), `${r.path}: ${res.status}`);
   }
   assert.ok(n > 400, `${n}`);
   assert.deepEqual(await dump(), before);
@@ -219,7 +220,7 @@ test('S33 أجسام كبيرة وعميقة ومجهولة ⇒ 4xx، وخطأ �
   // خطأ داخلي متعمد
   await app.su.query('ALTER FUNCTION app.auth_me(bytea) RENAME TO auth_me_x');
   const r = must(await c.get('/auth/me'), 500);
-  assert.deepEqual(Object.keys(r.body).sort(), ['error', 'requestId']);
+  assert.deepEqual(Object.keys(r.body).sort(), ['error', 'message', 'requestId']);
   assert.equal(r.body.error, 'INTERNAL');
   const l = app.logs.find((x) => x.event === 'internal');
   assert.equal(l.request_id, r.body.requestId);

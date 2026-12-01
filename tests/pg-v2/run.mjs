@@ -38,7 +38,7 @@ try {
     const dropped = await dropDev({ port: cluster.port, database: 'qayd_v2_tpl', user: 'postgres' });
     const rest = cluster.psql("SELECT count(*) FROM pg_roles WHERE rolname LIKE 'qayd%'", { tuplesOnly: true }).trim();
     console.log(`rollback: dropped ${dropped.length} roles, remaining ${rest}`);
-    if (dropped.length !== 9 || rest !== '0') status = 1;
+    if (dropped.length !== 10 || rest !== '0') status = 1;
   }
 } catch (err) {
   status = 1;

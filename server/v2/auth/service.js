@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import { PasswordHasher, passwordProblem } from './passwords.js';
 import { base32, matchTotp, newRecoveryCodes, openSecret, recoveryBytes, sealSecret } from './totp.js';
-import { encodeToken, keyed, newToken, sha256 } from './tokens.js';
+import { keyed, newToken, sha256 } from './tokens.js';
 
 export class AuthError extends Error {
   constructor(status, code, extra = {}) {
@@ -16,8 +16,8 @@ const denied = () => new AuthError(401, 'AUTH_FAILED');
 const wait = (s) => new AuthError(429, 'TOO_MANY', { retryAfter: s });
 
 export class AuthService {
-  constructor({ pool, config, mailer, onError = () => {} }) {
-    Object.assign(this, { pool, config, mailer, onError });
+  constructor({ pool, config, onError = () => {} }) {
+    Object.assign(this, { pool, config, onError });
     this.hasher = new PasswordHasher(config);
     this.background = new Set();
   }
@@ -29,23 +29,7 @@ export class AuthService {
   accountKey(email) { return keyed(this.config.hmacKey, 'account', email); }
   ipKey(ip) { return keyed(this.config.hmacKey, 'ip', ip); }
 
-  /** بعد الرد لا قبله: زمن الإرسال لا يكشف وجود الحساب. */
-  #mail(to, kind, link = null) {
-    const texts = {
-      verify: ['تأكيد بريدك في قيد', `أكمل إنشاء حسابك (صالح 24 ساعة):\n${link}`],
-      exists: ['لديك حساب في قيد', 'طُلب إنشاء حساب بهذا البريد، وهو مسجل فعلاً. استعمل الدخول أو استعادة كلمة المرور.'],
-      reset: ['استعادة كلمة المرور', `ضع كلمة جديدة (صالح 15 دقيقة، مرة واحدة):\n${link}`],
-      changed: ['تغيّرت كلمة المرور', 'إن لم تكن أنت فاستعد كلمة المرور فوراً.'],
-      attack: ['محاولات دخول كثيرة', 'رُصدت محاولات دخول كثيرة على حسابك. لم يُقفل الحساب. فعّل رمز الهاتف إن لم تفعل.'],
-      mfaOn: ['فُعّل رمز الهاتف', 'إن لم تكن أنت فاستعد كلمة المرور فوراً.'],
-      mfaOff: ['أُوقف رمز الهاتف', 'إن لم تكن أنت فاستعد كلمة المرور فوراً.'],
-      mfaReset: ['طلب إزالة رمز الهاتف', link],
-      mfaResetOn: ['ستُزال حماية رمز الهاتف بعد 48 ساعة', 'إن لم تكن أنت فاستعمل رابط الإلغاء في الرسالة السابقة وغيّر كلمة المرور.'],
-    };
-    const [subject, text] = texts[kind];
-    this.#later(() => this.mailer.send({ to, subject, text }));
-  }
-
+  /** بعد الرد لا قبله: زمن العمل لا يكشف وجود الحساب. */
   #later(work) {
     const job = new Promise((resolve) => { setImmediate(resolve); })
       .then(work)
@@ -53,8 +37,6 @@ export class AuthService {
       .finally(() => this.background.delete(job));
     this.background.add(job);
   }
-
-  #link(path, token) { return `${this.config.origin}/${path}#${encodeToken(token)}`; }
 
   async #challenge(email) {
     const d = this.hasher.defaults;
@@ -83,7 +65,6 @@ export class AuthService {
     const accountKey = this.accountKey(email);
     const ipKey = this.ipKey(ip);
     const reserve = await this.#one('SELECT * FROM app.auth_reserve($1, $2, $3, $4)', [email, accountKey, ipKey, device]);
-    if (reserve.alert) this.#mail(email, 'attack');
     if (reserve.wait_s > 0) throw wait(reserve.wait_s);
     const session = newToken();
     const newDevice = newToken();
@@ -101,19 +82,18 @@ export class AuthService {
     return { session, mfaRequired: r.mfa_required, device: r.mfa_required ? null : newDevice };
   }
 
-  async #requestEmail(purpose, email, ip, path) {
+  async #requestEmail(purpose, email, ip) {
     const { w } = await this.#one('SELECT app.auth_mail_gate($1) AS w', [this.ipKey(ip)]);
     if (w > 0) throw wait(w);
     this.#later(async () => {
-      const token = newToken();
-      const { send } = await this.#one('SELECT app.auth_request_email($1, $2, $3, $4) AS send',
-        [purpose, email, sha256(token), keyed(this.config.hmacKey, `mail-${purpose}`, email)]);
-      if (send !== 'none') this.#mail(email, send, this.#link(path, token));
+      // بصمة رمز لا يعرفه أحد: رمز الرابط يولد في العامل لحظة الإرسال
+      await this.#one('SELECT app.auth_request_email($1, $2, $3, $4)',
+        [purpose, email, sha256(newToken()), keyed(this.config.hmacKey, `mail-${purpose}`, email)]);
     });
   }
 
-  register({ email, ip }) { return this.#requestEmail('verify', email, ip, 'verify'); }
-  forgot({ email, ip }) { return this.#requestEmail('reset', email, ip, 'reset'); }
+  register({ email, ip }) { return this.#requestEmail('verify', email, ip); }
+  forgot({ email, ip }) { return this.#requestEmail('reset', email, ip); }
 
   async #newPassword(password, who) {
     const problem = passwordProblem(password, who);
@@ -150,7 +130,6 @@ export class AuthService {
     const r = await this.#one('SELECT app.auth_reset($1, $2, $3, $4, $5, $6, $7, $8) AS email',
       [token, n.salt, n.memory, n.passes, n.parallelism, n.kid, n.derived, this.accountKey(email)]);
     if (!r.email) throw new AuthError(400, 'LINK_INVALID');
-    this.#mail(r.email, 'changed');
   }
 
   async me(session) {
@@ -214,7 +193,6 @@ export class AuthService {
     const { ok } = await this.#one('SELECT app.auth_set_password($1, $2, $3, $4, $5, $6, $7, $8) AS ok',
       [session, n.salt, n.memory, n.passes, n.parallelism, n.kid, n.derived, sha256(next)]);
     if (!ok) throw denied();
-    this.#mail(me.email, 'changed');
     return { session: next };
   }
 
@@ -241,7 +219,6 @@ export class AuthService {
     const next = newToken();
     const { ok } = await this.#one('SELECT app.mfa_confirm($1, $2, $3, $4) AS ok', [session, step, hashes, sha256(next)]);
     if (!ok) throw denied();
-    this.#mail(me.email, 'mfaOn');
     return { session: next, codes };
   }
 
@@ -257,19 +234,15 @@ export class AuthService {
     this.#requireFresh(me);
     const { ok } = await this.#one('SELECT app.mfa_disable($1) AS ok', [session]);
     if (!ok) throw new AuthError(409, 'MFA_OFF');
-    this.#mail(me.email, 'mfaOff');
   }
 
   async mfaResetRequest({ session }) {
-    const [confirm, cancel] = [newToken(), newToken()];
-    const { email } = await this.#one('SELECT app.mfa_reset_request($1, $2, $3) AS email', [session, sha256(confirm), sha256(cancel)]);
-    if (email) this.#mail(email, 'mfaReset', `للتأكيد (تُزال الحماية بعد 48 ساعة):\n${this.#link('mfa-reset', confirm)}\nإن لم تكن أنت، ألغِ الآن:\n${this.#link('mfa-cancel', cancel)}`);
+    await this.#one('SELECT app.mfa_reset_request($1, $2, $3)', [session, sha256(newToken()), sha256(newToken())]);
   }
 
   async mfaResetConfirm({ token }) {
     const { email } = await this.#one('SELECT app.mfa_reset_confirm($1) AS email', [token]);
     if (!email) throw new AuthError(400, 'LINK_INVALID');
-    this.#mail(email, 'mfaResetOn');
   }
 
   async mfaResetCancel({ token }) {

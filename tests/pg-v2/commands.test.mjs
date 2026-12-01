@@ -1,0 +1,270 @@
+// أوامر العضوية والأدوار والشركة والمجموعة عبر HTTP (H15).
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import test from 'node:test';
+import { assertCommands, COMMANDS } from '../../server/v2/commands/registry.js';
+import { ID, pool as makePool, ROLE, uid } from './harness.mjs';
+import { must, PW, startApp } from './app.mjs';
+import { person, snapshot, v7 } from './ops-kit.mjs';
+
+const START = async () => {
+  const app = await startApp();
+  await app.su.query('CREATE SCHEMA test_domain');
+  return app;
+};
+const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
+const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
+
+test('C1 الـ22 أمراً عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+  const app = await START();
+  const boss = await person(app, 'owner', { mfa: true });
+  const done = new Set();
+  /** ينفذ ثم يعيد بالمعرّف نفسه. */
+  const run = async (who, type, payload, { action, entity, expected, company, replayable = true } = {}) => {
+    const op = v7();
+    const r = must(await who.run(type, payload, { op, expected, company }), 200).body;
+    assert.deepEqual([r.operationId, r.status, r.replayed, r.warnings], [op, 'committed', false, []], type);
+    assert.match(r.result.id, /^[0-9a-f-]{36}$/);
+    if (action) {
+      const e = await last(app);
+      assert.deepEqual([e.action, e.operation_id, e.actor_id, e.entity_type], [action, op, who.id, entity], type);
+      assert.ok(e.session_id);
+    } else {
+      assert.equal((await app.su.query('SELECT kind FROM app.security_events WHERE user_id = $1 ORDER BY id DESC LIMIT 1', [who.id])).rows[0].kind, type.replace('.', '_'));
+    }
+    if (replayable) {
+      const before = await snapshot(app.su);
+      const again = must(await who.run(type, payload, { op, expected, company }), 200).body;
+      assert.deepEqual([again.replayed, again.result], [true, r.result], type);
+      assert.deepEqual(await snapshot(app.su), before, type);
+    }
+    done.add(type);
+    return r.result;
+  };
+  // الدعوة: رسالة، قبول فعلي، عضوية
+  const inv = await run(boss, 'members.invite', { email: 'New.Staff@x.test', grants: [{ role: ROLE.cashier, branch: ID.branch(1) }] }, { action: 'member_invited', entity: 'invitation' });
+  const staff = app.client();
+  must(await staff.post('/auth/invitations/register', { token: await app.link('new.staff@x.test', 'invitation'), displayName: 'كاشير', password: PW }), 200);
+  staff.id = (await staff.get('/auth/me')).body.id;
+  assert.equal((await last(app)).action, 'invitation_accepted');
+  assert.equal((await last(app)).operation_id, null);
+  must(await staff.get(`/companies/${ID.company(1)}/registers`), 200);
+  assert.equal((await app.su.query('SELECT used_by FROM app.invitations WHERE id = $1', [inv.id])).rows[0].used_by, staff.id);
+  const inv2 = await run(boss, 'members.invite', { email: 'gone@x.test', grants: [] }, { action: 'member_invited', entity: 'invitation' });
+  const goneLink = await app.link('gone@x.test', 'invitation');
+  await run(boss, 'members.revoke_invitation', { invitation: inv2.id }, { action: 'invitation_revoked', entity: 'invitation' });
+  must(await app.client().post('/auth/invitations/register', { token: goneLink, displayName: 'x', password: PW }), 400);
+
+  const role = await run(boss, 'roles.create', { key: 'sales', name: 'مبيعات', permissions: ['orders.view', 'pos.sell'], limits: [] }, { action: 'role_created', entity: 'role' });
+  const role2 = await run(boss, 'roles.update', { role: role.id, name: 'مبيعات 2', status: 'active', permissions: ['orders.view', 'pos.discount'], limits: [{ limit_key: 'pos.discount_max_pct', value: 5 }] }, { action: 'role_updated', entity: 'role', expected: 1 });
+  assert.equal(role2.version, 2);
+  const changes = (await app.su.query('SELECT c.field, c.old_value AS o, c.new_value AS n FROM app.audit_changes c JOIN app.audit_events e ON e.id = c.event_id WHERE e.entity_id = $1 ORDER BY 1', [role.id])).rows;
+  assert.deepEqual(changes, [{ field: 'limits', o: null, n: [['pos.discount_max_pct', 5, null]] }, { field: 'name', o: 'مبيعات', n: 'مبيعات 2' }, { field: 'permissions', o: ['orders.view', 'pos.sell'], n: ['orders.view', 'pos.discount'] }]);
+
+  const sm = (await app.su.query('SELECT id FROM app.company_memberships WHERE user_id = $1', [staff.id])).rows[0].id;
+  const g = await run(boss, 'roles.grant', { membership: sm, role: role.id, branch: null, expires: new Date(Date.now() + 1e8).toISOString(), reason: 'مؤقت للموسم' }, { action: 'role_granted', entity: 'role_grant' });
+  assert.equal((await last(app)).reason, 'مؤقت للموسم');
+  await run(boss, 'roles.revoke', { grant: g.id, reason: 'انتهى الموسم' }, { action: 'role_revoked', entity: 'role_grant', expected: g.version });
+  const x = await run(boss, 'roles.set_exception', { membership: sm, permission: 'pos.sell', effect: 'deny', branch: ID.branch(1) }, { action: 'exception_deny', entity: 'permission_exception' });
+  await run(boss, 'roles.revoke_exception', { exception: x.id }, { action: 'exception_revoked', entity: 'permission_exception', expected: x.version });
+  await run(boss, 'members.set_status', { membership: sm, status: 'suspended' }, { action: 'member_suspended', entity: 'membership', expected: await version(app, 'company_memberships', sm) });
+  assert.deepEqual((await app.su.query("SELECT field, old_value AS o, new_value AS n FROM app.audit_changes c JOIN app.audit_events e ON e.id = c.event_id WHERE e.action = 'member_suspended'")).rows, [{ field: 'status', o: 'active', n: 'suspended' }]);
+  await run(boss, 'members.set_status', { membership: sm, status: 'active' }, { action: 'member_active', entity: 'membership', expected: await version(app, 'company_memberships', sm) });
+
+  // الملكية
+  const heir = await person(app, 'cashier', { mfa: true });
+  const o1 = await run(boss, 'org.offer_ownership', { membership: heir.membership }, { action: 'ownership_offered', entity: 'ownership_offer' });
+  await run(boss, 'org.cancel_ownership', { offer: o1.id }, { action: 'ownership_cancelled', entity: 'ownership_offer' });
+  const o2 = await run(boss, 'org.offer_ownership', { membership: heir.membership }, { action: 'ownership_offered', entity: 'ownership_offer' });
+  await run(heir, 'org.accept_ownership', { offer: o2.id }, { action: 'ownership_accepted', entity: 'ownership_offer' });
+  await run(boss, 'org.set_sod_mode', { mode: 'self_approval_logged' }, { action: 'sod_self_approval_logged', entity: 'company' });
+
+  // شركة جديدة ومجموعة ونقل
+  const founder = await person(app, null, { n: 0, mfa: true });
+  const spec = { name: 'متجر جديد', currency: 'LYD', timezone: 'Africa/Tripoli', activity: { code: 'A1', name: 'ملابس', sector: 'clothing' }, branch: { code: 'B1', name: 'الرئيسي' }, warehouse: { code: 'W1', name: 'المحل' } };
+  const made = await run(founder, 'org.create_company', spec, { action: 'company_created', entity: 'company' });
+  assert.equal(await (async () => (await app.su.query('SELECT count(*)::int AS n FROM app.companies WHERE created_by = $1', [founder.id])).rows[0].n)(), 1);
+  const burst = v7();
+  const many = await Promise.all(Array.from({ length: 10 }, () => founder.run('org.create_company', spec, { op: burst })));
+  assert.deepEqual([...new Set(many.map((r) => must(r, 200).body.result.id))].length, 1);
+  const group = (await app.su.query('SELECT group_id AS g FROM app.companies WHERE id = $1', [made.id])).rows[0].g;
+  const peer = await person(app, null, { n: 0 });
+  const gm = await run(founder, 'org.group_add_member', { group, user: peer.id });
+  await run(founder, 'org.group_set_permission', { membership: gm.id, permission: 'group.companies.create', on: true });
+  const rep = await run(founder, 'org.grant_reports', { groupMembership: gm.id }, { action: 'group_granted', entity: 'group_grant', company: made.id });
+  await run(founder, 'org.revoke_reports', { grant: rep.id }, { action: 'group_revoked', entity: 'group_grant', company: made.id });
+  await run(founder, 'org.group_set_status', { membership: gm.id, status: 'suspended' });
+  const other = await person(app, null, { n: 0, mfa: true });
+  const target = (await run(other, 'org.create_company', { ...spec, name: 'شركة الآخر' }, { action: 'company_created', entity: 'company' })).id;
+  const toGroup = (await app.su.query('SELECT group_id AS g FROM app.companies WHERE id = $1', [target])).rows[0].g;
+  const t1 = await run(founder, 'org.request_transfer', { toGroup }, { action: 'transfer_requested', entity: 'company_transfer', company: made.id });
+  await run(founder, 'org.cancel_transfer', { transfer: t1.id }, { action: 'transfer_cancelled', entity: 'company_transfer', company: made.id });
+  const t2 = await run(founder, 'org.request_transfer', { toGroup }, { action: 'transfer_requested', entity: 'company_transfer', company: made.id });
+  await run(other, 'org.accept_transfer', { transfer: t2.id }, { action: 'transfer_accepted', entity: 'company_transfer' });
+  assert.equal((await app.su.query('SELECT group_id AS g FROM app.companies WHERE id = $1', [made.id])).rows[0].g, toGroup);
+  // مالك يخرج نفسه: الأمر تم، وإعادته بلا صلاحية رفض بلا أثر
+  const og = (await app.su.query('SELECT id, version FROM app.role_grants WHERE membership_id = $1 AND role_id = $2 AND revoked_at IS NULL', [boss.membership, ROLE.owner])).rows[0];
+  await run(boss, 'roles.revoke', { grant: og.id }, { action: 'role_revoked', entity: 'role_grant', expected: og.version, replayable: false });
+  assert.deepEqual([...done].sort(), Object.keys(COMMANDS).sort());
+  assert.equal(app.logs.filter((l) => l.status === 500).length, 0);
+});
+
+test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خاطئ ⇒ 422 بلا أثر، لكل حقل في كل أمر', async () => {
+  const app = await START();
+  const boss = await person(app, 'owner', { mfa: true });
+  const id = crypto.randomUUID();
+  const sample = { email: 'a@b.test', grants: [], invitation: id, membership: id, status: 'active', key: 'kk', name: 'اسم', permissions: ['orders.view'], limits: [], role: id, branch: id, warehouse: id, register: id, activity: id,
+    expires: new Date(Date.now() + 1e7).toISOString(), reason: 'سبب كاف', grant: id, permission: 'orders.view', effect: 'deny', offer: id, mode: 'enforced', groupMembership: id, toGroup: id, transfer: id, group: id, currency: 'LYD', timezone: 'UTC', user: id, on: true };
+  const place = { activity: { code: 'A', name: 'x', sector: 'shop' }, branch: { code: 'B', name: 'x' }, warehouse: { code: 'W', name: 'x' } };
+  const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}) });
+  const evil = ["'; DROP TABLE app.roles; --", '\u0000', '\ud800', 'A'.repeat(700), 0, -1, 1e308, true, [], {}, [[1]], { $ne: null }, '<script>'];
+  const before = await snapshot(app.su);
+  let n = 0;
+  for (const [type, c] of Object.entries(COMMANDS)) {
+    const send = (payload, extra = {}) => boss.run(type, payload, { expected: c.needsVersion ? 1 : undefined, ...extra });
+    must(await send({ ...good(type), extra: 1 }), 422);
+    must(await boss.run(type, good(type), { expected: c.needsVersion ? 1 : undefined, sneaky: 1 }), 422);
+    must(await boss.run(type, good(type), { expected: c.needsVersion ? undefined : 1 }), 422);
+    for (const op of ['x', crypto.randomUUID(), 5, null]) must(await boss.run(type, good(type), { op, expected: c.needsVersion ? 1 : undefined }), 422);
+    for (const version of [2, '1', null]) must(await boss.run(type, good(type), { expected: c.needsVersion ? 1 : undefined, version }), 422);
+    for (const k of c.payload.keys) {
+      for (const v of evil) {
+        if (['name', 'reason'].includes(k) && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // نص حر سليم
+        if (Array.isArray(v) && v.length === 0 && ['grants', 'permissions', 'limits'].includes(k)) continue; // قائمة فارغة سليمة
+        const r = await send({ ...good(type), [k]: v });
+        assert.ok([403, 404, 409, 422].includes(r.status), `${type} ${k} ${JSON.stringify(v)}: ${r.status} ${r.text}`);
+        assert.doesNotMatch(r.text, /syntax|relation|PL\/pgSQL|node_modules|invalid input|constraint/i);
+        n += 1;
+      }
+    }
+  }
+  assert.ok(n > 600, `${n}`);
+  // أنواع لا مسار لها
+  for (const t of ['members.hack', 'test.sale', 'constructor', '__proto__', 'membersXinvite']) must(await boss.post(`/companies/${ID.company(1)}/commands/${t}`, { operationId: v7(), version: 1, payload: {} }), 404);
+  const after = await snapshot(app.su);
+  // «إنشاء شركة» قد يقبل نصاً غريباً كاسم؛ ما عداه بلا أثر
+  for (const t of ['app.roles', 'app.role_permissions', 'app.invitations', 'app.company_memberships', 'app.outbox', 'app.audit_changes']) if (t !== 'app.company_memberships') assert.equal(after[t], before[t], t);
+  assert.equal(app.logs.filter((l) => l.status === 500).length, 0);
+  // القاعدة نفسها ترفض المجهول ولو تجاوز أحدهم Node
+  const raw = (payload, type = 'roles.create') => app.pool.query('SELECT * FROM app.run_command($1, $2, $3, $4, 1, $5, NULL, NULL, NULL)', [boss.session, ID.company(1), v7(), type, JSON.stringify(payload)]);
+  for (const [p, t] of [[{ key: 'kk', name: 'x', permissions: [], limits: [], extra: 1 }], [[]], [null], [{}, 'no.such'], [{ key: 'kk', name: 'x', permissions: Array(201).fill('orders.view') }]]) await assert.rejects(raw(p, t), (e) => e.code === 'QDVAL');
+});
+
+test('C3 الخادم لا يقلع بأمر يخالف القاعدة', async () => {
+  const app = await START();
+  const p = makePool(app.name);
+  await assertCommands(p);
+  const one = COMMANDS['members.invite'];
+  await assert.rejects(assertCommands(p, { ...COMMANDS, 'members.invite': { ...one, payload: { keys: ['email'] } } }), /COMMAND_MISMATCH: members.invite/);
+  await assert.rejects(assertCommands(p, { ...COMMANDS, 'members.invite': { ...one, version: 2 } }), /COMMAND_MISMATCH/);
+  await assert.rejects(assertCommands(p, { ...COMMANDS, 'members.invite': { ...one, needsVersion: true } }), /COMMAND_MISMATCH/);
+  await assert.rejects(assertCommands(p, { ...COMMANDS, 'members.new': one }), /COMMAND_UNDECLARED: members.new/);
+  const { 'members.invite': gone, ...rest } = COMMANDS;
+  await assert.rejects(assertCommands(p, rest), /COMMAND_MISMATCH: members.invite/);
+  // الكتالوج بترحيل فقط
+  await app.su.query('SET ROLE qayd_owner');
+  await assert.rejects(app.su.query("INSERT INTO app.command_types (type, version, scope, handler, scope_source, risk, payload_keys) VALUES ('x.yy', 1, 'company', 'do_xxx', 'company', 'normal', '{}')"));
+  await app.su.query('RESET ROLE');
+});
+
+test('C4 بلا صلاحية أو بصلاحية ناقصة: كل أمر يُرفض بلا صف واحد، ولو بمعرّفات صحيحة', async () => {
+  const app = await START();
+  const boss = await person(app, 'owner', { mfa: true });
+  const cashier = await person(app, 'cashier', { scope: { branch: ID.branch(1) }, mfa: true });
+  const none = await person(app, null, {});
+  const out = await person(app, 'owner', { n: 2, mfa: true });
+  const role = (await boss.run('roles.create', { key: 'rr', name: 'x', permissions: ['orders.view'], limits: [] }, { status: 200 })).body.result.id;
+  const inv = (await boss.run('members.invite', { email: 'i@x.test', grants: [] }, { status: 200 })).body.result.id;
+  const exc = (await boss.run('roles.set_exception', { membership: cashier.membership, permission: 'pos.view', effect: 'deny' }, { status: 200 })).body.result.id;
+  const offer = (await boss.run('org.offer_ownership', { membership: cashier.membership }, { status: 200 })).body.result.id;
+  const tries = [['members.invite', { email: 'z@x.test', grants: [] }], ['members.invite', { email: 'z@x.test', grants: [{ role: ROLE.cashier, branch: ID.branch(1) }] }], ['members.revoke_invitation', { invitation: inv }],
+    ['members.set_status', { membership: boss.membership, status: 'suspended' }, 1], ['roles.create', { key: 'no', name: 'x', permissions: [], limits: [] }],
+    ['roles.update', { role, name: 'x', status: 'active', permissions: [], limits: [] }, 1], ['roles.grant', { membership: cashier.membership, role: ROLE.owner }], ['roles.grant', { membership: cashier.membership, role }],
+    ['roles.revoke', { grant: boss.grantId }, 1], ['roles.set_exception', { membership: boss.membership, permission: 'pos.view', effect: 'deny' }], ['roles.revoke_exception', { exception: exc }, 1],
+    ['org.offer_ownership', { membership: cashier.membership }], ['org.cancel_ownership', { offer }], ['org.set_sod_mode', { mode: 'enforced' }], ['org.grant_reports', { groupMembership: uid(1) }],
+    ['org.revoke_reports', { grant: uid(1) }], ['org.request_transfer', { toGroup: uid(2) }], ['org.cancel_transfer', { transfer: uid(1) }]];
+  const before = await snapshot(app.su);
+  for (const u of [cashier, none, out]) {
+    for (const [type, payload, expected] of tries) {
+      const r = await u.run(type, payload, { expected, company: ID.company(1) });
+      assert.equal(r.status, 403, `${type} ${r.text}`);
+    }
+  }
+  for (const u of [none, out]) must(await u.run('org.accept_ownership', { offer }, { company: ID.company(1) }), u === out ? 403 : 404);
+  for (const [type, payload] of [['org.group_add_member', { group: uid(1), user: none.id }], ['org.group_set_status', { membership: uid(1), status: 'ended' }], ['org.group_set_permission', { membership: uid(1), permission: 'group.members.manage', on: true }]]) must(await none.run(type, payload), 403);
+  must(await none.run('org.accept_transfer', { transfer: uid(1) }), 404);
+  must(await none.run('org.create_company', { group: uid(1), name: 'x', currency: 'LYD', timezone: 'UTC', activity: { code: 'A', name: 'x', sector: 'shop' }, branch: { code: 'B', name: 'x' }, warehouse: { code: 'W', name: 'x' } }), 403);
+  assert.deepEqual(await snapshot(app.su), before);
+  // بلا دخول
+  must(await app.client().post(`/companies/${ID.company(1)}/commands/roles.create`, { operationId: v7(), version: 1, payload: { key: 'q', name: 'x', permissions: [], limits: [] } }), 422);
+  must(await app.client().post(`/companies/${ID.company(1)}/commands/roles.create`, { operationId: v7(), version: 1, payload: { key: 'qq', name: 'x', permissions: [], limits: [] } }), 401);
+});
+
+test('C5 الأسباب لمن يملكها: 404 لغير الموجود وخارج النطاق بلا فرق، 409 بالنسخة والتصعيد وآخر مالك والحالة، MFA وإعادة المصادقة', async () => {
+  const app = await START();
+  const boss = await person(app, 'owner', { mfa: true });
+  const a = await person(app, 'cashier', { scope: { branch: ID.branch(1) } });
+  const b = await person(app, 'cashier', { scope: { branch: ID.branch(1, 2) } });
+  // مدير فرع 1 بصلاحية أدوار على فرعه
+  const lead = (await boss.run('roles.create', { key: 'lead', name: 'x', permissions: ['roles.manage', 'pos.sell', 'orders.view'], limits: [] }, { status: 200 })).body.result.id;
+  const manager = await person(app, null, { mfa: true });
+  await app.grant(manager.id, 1, lead, { branch: ID.branch(1) });
+  const same = async (r1, r2) => { const [x, y] = [must(await r1, 404).body, must(await r2, 404).body]; assert.deepEqual([x.error, x.message, Object.keys(x)], [y.error, y.message, Object.keys(y)]); };
+  await same(manager.run('roles.revoke', { grant: b.grantId }, { expected: 1 }), manager.run('roles.revoke', { grant: crypto.randomUUID() }, { expected: 1 }));
+  await same(manager.run('roles.revoke', { grant: b.grantId }, { expected: 9 }), manager.run('roles.revoke', { grant: (await person(app, 'owner', { n: 2 })).grantId }, { expected: 1 }));
+  assert.deepEqual(must(await manager.run('roles.revoke', { grant: a.grantId }, { expected: 7 }), 409).body.details, { currentVersion: 1 });
+  // تصعيد: يُسمّى
+  const v = must(await manager.run('roles.grant', { membership: a.membership, role: ROLE.branch_manager, branch: ID.branch(1) }), 409).body;
+  assert.equal(v.error, 'GRANT_REFUSED');
+  assert.equal(v.details.reason, 'NOT_HELD');
+  assert.ok(v.details.keys.includes('inventory.view'));
+  assert.equal(must(await boss.run('roles.grant', { membership: boss.membership, role: ROLE.cashier }), 409).body.details.reason, 'SELF');
+  // مدخلات يرفضها العمل لا القاعدة
+  for (const [type, payload] of [['roles.create', { key: 'k1', name: 'x', permissions: ['no.such_key'], limits: [] }], ['roles.create', { key: 'k2', name: 'x', permissions: ['coa.manage'], limits: [] }],
+    ['roles.create', { key: 'k3', name: 'x', permissions: ['orders.view'], limits: [{ limit_key: 'pos.discount_max_pct', value: 5 }] }], ['roles.grant', { membership: a.membership, role: ROLE.cashier, expires: '2020-01-01T00:00:00Z' }],
+    ['roles.set_exception', { membership: a.membership, permission: 'orders.view', effect: 'allow', reason: 'سبب كاف' }], ['roles.set_exception', { membership: a.membership, permission: 'orders.view', effect: 'allow', expires: new Date(Date.now() + 1e7).toISOString() }],
+    ['roles.set_exception', { membership: a.membership, permission: 'no.such', effect: 'deny' }], ['org.request_transfer', { toGroup: uid(1) }], ['org.request_transfer', { toGroup: crypto.randomUUID() }]]) {
+    assert.equal(must(await boss.run(type, payload), 422).body.error, 'VALIDATION', type);
+  }
+  must(await boss.run('roles.create', { key: 'lead', name: 'x', permissions: [], limits: [] }), 409);
+  assert.equal(must(await boss.run('members.invite', { email: (await app.su.query('SELECT subject AS s FROM app.user_identities WHERE user_id = $1', [a.id])).rows[0].s, grants: [] }), 409).body.error, 'CONFLICT');
+  // حالة العضوية
+  assert.equal(must(await boss.run('members.set_status', { membership: a.membership, status: 'active' }, { expected: 1 }), 409).body.error, 'STATE_CONFLICT');
+  await boss.run('members.set_status', { membership: a.membership, status: 'ended' }, { expected: 1, status: 200 });
+  assert.equal(must(await boss.run('members.set_status', { membership: a.membership, status: 'active' }, { expected: 2 }), 409).body.error, 'STATE_CONFLICT');
+  // آخر مالك: الفحص عند COMMIT نفسه
+  const seed = (await app.su.query('SELECT id, version FROM app.role_grants WHERE membership_id = $1', [uid(1051)])).rows[0];
+  await boss.run('roles.revoke', { grant: seed.id }, { expected: seed.version, status: 200 });
+  const mine = (await app.su.query('SELECT version AS v FROM app.role_grants WHERE id = $1', [boss.grantId])).rows[0].v;
+  const before = await snapshot(app.su);
+  assert.equal(must(await boss.run('roles.revoke', { grant: boss.grantId }, { expected: mine }), 409).body.error, 'LAST_OWNER');
+  assert.deepEqual(await snapshot(app.su), before);
+  // إعادة المصادقة ثم MFA
+  await app.su.query('UPDATE app.sessions SET reauth_at = NULL WHERE user_id = $1', [boss.id]);
+  assert.equal(must(await boss.run('org.offer_ownership', { membership: b.membership }), 403).body.error, 'REAUTH_REQUIRED');
+  await app.su.query("UPDATE app.sessions SET mfa_at = NULL WHERE user_id = $1", [boss.id]);
+  await app.su.query("ALTER TABLE app.users DISABLE TRIGGER t30_grace; UPDATE app.users SET mfa_grace_started_at = now() - interval '15 days'; ALTER TABLE app.users ENABLE TRIGGER t30_grace");
+  assert.equal(must(await boss.run('roles.create', { key: 'mfa', name: 'x', permissions: [], limits: [] }), 403).body.error, 'MFA_REQUIRED');
+  // فصل المهام: يُسمّى الزوج
+  await app.su.query('UPDATE app.sessions SET mfa_at = now(), reauth_at = now() WHERE user_id = $1', [boss.id]);
+  const s = must(await boss.run('roles.create', { key: 'sod', name: 'x', permissions: ['reservations.record_collection', 'reservations.settle'], limits: [] }), 200).body.result.id;
+  const sod = must(await boss.run('roles.grant', { membership: b.membership, role: s }), 409).body;
+  assert.deepEqual([sod.error, sod.details.pairs], ['SOD_CONFLICT', ['reservations.record_collection x reservations.settle']]);
+  assert.equal(app.logs.filter((l) => l.status === 500).length, 0);
+});
+
+test('C6 ‏20 أمراً مختلفاً متزامناً على شركة واحدة: لا deadlock ولا خطأ داخلي', async () => {
+  const app = await START();
+  const boss = await person(app, 'owner', { mfa: true });
+  const staff = await person(app, 'cashier', { scope: { branch: ID.branch(1) } });
+  const role = (await boss.run('roles.create', { key: 'base', name: 'x', permissions: ['orders.view'], limits: [] }, { status: 200 })).body.result.id;
+  const results = await Promise.all(Array.from({ length: 20 }, (_, i) => [
+    () => boss.run('roles.create', { key: `c${i}x`, name: 'x', permissions: ['orders.view'], limits: [] }),
+    () => boss.run('members.invite', { email: `c${i}@x.test`, grants: [{ role: ROLE.cashier, branch: ID.branch(1) }] }),
+    () => boss.run('roles.grant', { membership: staff.membership, role, branch: i % 2 ? ID.branch(1) : ID.branch(1, 2) }),
+    () => boss.run('roles.update', { role, name: `n${i}`, status: 'active', permissions: ['orders.view'], limits: [] }, { expected: 1 }),
+  ][i % 4]()));
+  assert.ok(results.every((r) => [200, 409].includes(r.status)), results.map((r) => r.status).join());
+  assert.ok(results.filter((r) => r.status === 409).every((r) => ['CONFLICT', 'VERSION_CONFLICT', 'LOCK_TIMEOUT'].includes(r.body.error)));
+  assert.equal(app.logs.filter((l) => l.event === 'command' && l.code === 'INTERNAL').length, 0);
+});

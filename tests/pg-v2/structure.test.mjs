@@ -28,7 +28,16 @@ const FILL = `
   INSERT INTO app.company_transfers (id, company_id, from_group_id, to_group_id, requested_by, expires_at) VALUES ('${uid(980015)}', '${ID.company(1)}', '${uid(1)}', '${uid(2)}', '${ID.user(1)}', now());
   INSERT INTO app.platform_admins VALUES ('${ID.user(1)}');
   INSERT INTO app.invitations (id, company_id, contact, token_hash, invited_by_membership_id, expires_at) VALUES ('${uid(980005)}', '${ID.company(1)}', 'i@x.test', sha256('f'), '${uid(1051)}', now()), ('${uid(980006)}', '${ID.company(2)}', 'j@x.test', sha256('g'), '${uid(2051)}', now());
-  INSERT INTO app.invitation_grants (id, company_id, invitation_id, role_id) VALUES ('${uid(980016)}', '${ID.company(1)}', '${uid(980005)}', '${uid(980010)}');`;
+  INSERT INTO app.invitation_grants (id, company_id, invitation_id, role_id) VALUES ('${uid(980016)}', '${ID.company(1)}', '${uid(980005)}', '${uid(980010)}');
+  INSERT INTO app.operations (company_id, operation_id, type, payload_version, request_hash, actor_id, session_id) VALUES ('${ID.company(1)}', '${uid(980020)}', 'x.y', 1, sha256('o'), '${ID.user(1)}', '${uid(950001)}');
+  INSERT INTO app.account_operations (user_id, operation_id, type, payload_version, request_hash, session_id) VALUES ('${ID.user(1)}', '${uid(980021)}', 'x.y', 1, sha256('o'), '${uid(950001)}');
+  INSERT INTO app.audit_events (company_id, id, actor_id, action, entity_type, entity_id, epoch) VALUES ('${ID.company(1)}', '${uid(980022)}', '${ID.user(1)}', 'act', 'role', '${uid(1)}', 1), ('${ID.company(2)}', '${uid(980023)}', '${ID.user(1)}', 'act', 'role', '${uid(1)}', 1);
+  INSERT INTO app.audit_changes (company_id, event_id, field) VALUES ('${ID.company(1)}', '${uid(980022)}', 'name');
+  INSERT INTO app.audit_seals (company_id, seq, epoch, from_tx, upto_tx, events, prev_hash, hash) VALUES ('${ID.company(1)}', 1, 1, 0, 1, 1, sha256('p'), sha256('h'));
+  INSERT INTO app.outbox (id, company_id, topic, aggregate_key, entity_id) VALUES ('${uid(980024)}', '${ID.company(1)}', 'mail.invitation', 'key', '${uid(1)}');
+  INSERT INTO app.outbox_attempts (outbox_id, attempt, outcome) VALUES ('${uid(980024)}', 1, 'failed');
+  INSERT INTO app.jobs (id, company_id, kind, next_operation_id) VALUES ('${uid(980025)}', '${ID.company(1)}', 'x.yy', '${uid(1)}');
+  INSERT INTO app.document_counters (company_id, branch_id, doc_type, year, last_no) VALUES ('${ID.company(1)}', '${ID.branch(1)}', 'invoice', 2026, 1);`;
 
 async function insertCopy(su, table, row) {
   const gen = await su.query('SELECT attname FROM pg_attribute WHERE attrelid = $1::regclass AND attgenerated <> $2', [table, '']);
@@ -41,7 +50,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
   const { su } = await database();
   await su.query(FILL);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 78);
+  assert.equal(fks.length, 89);
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
   const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id)/;
   const pick = async (t, n) => {
@@ -62,6 +71,8 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if ('is_default' in row) row.is_default = false;
     if (fk.src === 'app.permission_limits') row.key = 'zz.limit';
     if (fk.src === 'app.roles') row.key = `k${k}`;
+    if (fk.src === 'app.command_types') row.type = 'zz.limit';
+    if (fk.src === 'app.audit_changes') row.field = 'other';
     // الفهارس الجزئية للمفتوح والحي: النسخة مغلقة كي لا يسبق التفردُ المفتاحَ الأجنبي
     if (['app.role_grants', 'app.permission_exceptions'].includes(fk.src)) row.revoked_at = new Date();
     if (fk.src === 'app.role_grants') row.role_id = uid(980010);
@@ -73,7 +84,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       continue;
     }
     if (fk.cols.length === 1) {
-      assert.ok(['app.companies', 'app.company_groups', 'app.users', 'app.sessions', 'app.roles', 'app.permissions', 'app.permission_limits', 'app.group_memberships'].includes(fk.dst), fk.name);
+      assert.ok(['app.companies', 'app.company_groups', 'app.users', 'app.sessions', 'app.roles', 'app.permissions', 'app.permission_limits', 'app.group_memberships', 'app.outbox'].includes(fk.dst), fk.name);
       row[fk.cols[0]] = uid(799999);
       if (fk.cols[0] === 'used_by') row.used_at = new Date();
     } else {
@@ -88,7 +99,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (err.code !== '23503') throw new Error(`${fk.name}: ${err.code} ${err.message}`);
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 24);
+  assert.equal(crossed, 26);
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });

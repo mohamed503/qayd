@@ -4,31 +4,36 @@ import { connect, count, database, fails, inContext, token, uid, ID, TABLES } fr
 
 const PLATFORM = ['auth_throttle', 'email_tokens', 'login_devices', 'mfa_recovery_codes', 'mfa_reset_requests', 'mfa_totp', 'password_credentials', 'security_events', 'sessions', 'user_identities', 'users'];
 // R3-3: كتالوج بلا شركة (قراءة)، وجداول شركة، وجداول مجموعة ومنصة لـ qayd_auth وحده.
-const CATALOG = { permissions: ['authz_read', 'catalog_read'], permission_limits: ['authz_read', 'catalog_read'], sod_rules: ['authz_read', 'catalog_read'] };
+const CATALOG = { command_types: ['catalog_read'], outbox_topics: ['catalog_read'], audit_state: ['catalog_read', 'ops_access'], permissions: ['authz_read', 'catalog_read'], permission_limits: ['authz_read', 'catalog_read'], sod_rules: ['authz_read', 'catalog_read'] };
 const RBAC = { roles: ['authz_read', 'template_read', 'tenant'], role_permissions: ['authz_read', 'role_read', 'role_write'], role_limits: ['authz_read', 'role_read', 'role_write'],
   role_grants: ['auth_access', 'authz_read', 'tenant'], permission_exceptions: ['authz_read', 'tenant'], invitation_grants: ['auth_read', 'tenant'], ownership_offers: ['auth_access', 'tenant'],
   group_grants: ['auth_access', 'tenant'], company_transfers: ['auth_access', 'tenant'],
   platform_settings: ['auth_access'], platform_admins: ['auth_access'], group_memberships: ['auth_access'], group_member_permissions: ['auth_access'] };
+// R3-4: عمليات وتدقيق وطابور؛ qayd_ops للعامل، وqayd_auth للحساب والبريد وحدهما.
+const OPS = { operations: ['ops_access', 'tenant'], account_operations: ['auth_access', 'ops_access'], audit_events: ['auth_insert', 'ops_access', 'tenant'], audit_changes: ['ops_access', 'tenant'],
+  audit_seals: ['ops_access'], outbox: ['auth_access', 'ops_access', 'tenant'], outbox_attempts: ['ops_access'], inbox: ['ops_access'], jobs: ['ops_access'], document_counters: ['tenant'] };
 const EXPECTED = {
-  ...CATALOG, ...RBAC,
+  ...CATALOG, ...RBAC, ...OPS,
   company_groups: ['auth_access'],
   ...Object.fromEntries(TABLES.map((t) => [t, ['tenant']])),
   ...Object.fromEntries(PLATFORM.map((t) => [t, ['auth_only']])),
   ...Object.fromEntries(['activities', 'branches', 'warehouses', 'branch_warehouses', 'pos_registers'].map((t) => [t, ['authz_read', 'tenant']])),
-  companies: ['auth_read', 'auth_update', 'authz_read', 'context_bootstrap', 'tenant'],
+  companies: ['auth_read', 'auth_update', 'authz_read', 'context_bootstrap', 'ops_read', 'tenant'],
   company_memberships: ['auth_access', 'authz_read', 'context_bootstrap', 'tenant'],
   invitations: ['auth_access', 'tenant'],
   sessions: ['auth_only', 'authz_read', 'context_bootstrap'],
-  users: ['auth_only', 'authz_read', 'context_bootstrap'],
+  users: ['auth_only', 'authz_read', 'context_bootstrap', 'ops_read'],
 };
-const ROLES = { tenant: '{qayd_app,qayd_owner}', auth_only: '{qayd_auth}', auth_access: '{qayd_auth}', auth_read: '{qayd_auth}', auth_update: '{qayd_auth}', authz_read: '{qayd_authz}', catalog_read: '{qayd_owner}', template_read: '{qayd_owner}', role_read: '{qayd_owner}', role_write: '{qayd_owner}', context_bootstrap: '{qayd_context}' };
+const ROLES = { tenant: '{qayd_app,qayd_owner}', auth_only: '{qayd_auth}', auth_access: '{qayd_auth}', auth_read: '{qayd_auth}', auth_update: '{qayd_auth}', authz_read: '{qayd_authz}', catalog_read: '{qayd_owner}', auth_insert: '{qayd_auth}', ops_access: '{qayd_ops}', ops_read: '{qayd_ops}', template_read: '{qayd_owner}', role_read: '{qayd_owner}', role_write: '{qayd_owner}', context_bootstrap: '{qayd_context}' };
 async function violations(su) {
   const tables = (await su.query(`SELECT c.relname AS t, c.relkind AS k, c.relrowsecurity AS e, c.relforcerowsecurity AS f FROM pg_class c
     WHERE c.relnamespace = 'app'::regnamespace AND c.relkind IN ('r', 'p', 'm', 'v', 'f') ORDER BY 1`)).rows;
   const policies = (await su.query("SELECT tablename AS t, policyname AS n, roles::text AS r, cmd, qual, with_check AS w FROM pg_policies WHERE schemaname = 'app' ORDER BY 1, 2")).rows;
-  const good = (p) => p.r === ROLES[p.n] && (p.n === 'tenant'
+  const CATALOG_ROLES = { command_types: '{qayd_auth,qayd_owner}', audit_state: '{qayd_auth,qayd_owner}', outbox_topics: '{qayd_auth,qayd_ops,qayd_owner}' };
+  const roleSet = (r) => `{${r.slice(1, -1).split(',').sort().join()}}`;
+  const good = (p) => roleSet(p.r) === roleSet((p.n === 'catalog_read' && CATALOG_ROLES[p.t]) || ROLES[p.n]) && (p.n === 'tenant'
     ? p.cmd === 'ALL' && p.qual === p.w && p.qual === `(${p.t === 'companies' ? 'id' : 'company_id'} = ( SELECT app.company_id() AS company_id))`
-    : p.cmd === ({ auth_update: 'UPDATE' }[p.n] ?? (/_read$|^context_bootstrap$/.test(p.n) ? 'SELECT' : 'ALL')) && (p.n !== 'role_write' || p.qual === p.w && /app\.company_id\(\)/.test(p.qual)));
+    : p.cmd === ({ auth_update: 'UPDATE', auth_insert: 'INSERT' }[p.n] ?? (/_read$|^context_bootstrap$/.test(p.n) ? 'SELECT' : 'ALL')) && (p.n !== 'role_write' || p.qual === p.w && /app\.company_id\(\)/.test(p.qual)));
   return tables.filter((x) => {
     const mine = policies.filter((p) => p.t === x.t);
     return !(x.k === 'r' && x.e && x.f && EXPECTED[x.t] && mine.map((p) => p.n).join() === EXPECTED[x.t].join() && mine.every(good));
@@ -62,7 +67,7 @@ test('T5 بلا سياق ⇒ صفر في كل جدول من الكتالوج، �
   assert.deepEqual(tables, Object.keys(EXPECTED).sort());
   const app = await connect(name, 'qayd_app');
   for (const t of tables) {
-    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC, `${t} has rows`);
+    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS, `${t} has rows`);
     await fails(app.query(`SELECT 1 FROM app.${t}`), '42501');
     await su.query('GRANT SELECT ON app.' + t + ' TO qayd_app'); // جدار RLS وحده، ثم نسحبه
     assert.equal(await count(app, t), 0, t);

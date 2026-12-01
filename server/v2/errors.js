@@ -1,0 +1,89 @@
+// جدول الرموز الواحد (R2-03 §7): الرمز ثابت، والنص العربي هنا وحده. retry: no | user | auto (بالمعرّف نفسه).
+import { AuthError } from './auth/service.js';
+import { BusyError } from './auth/passwords.js';
+import { ContextDeniedError } from './db/context.js';
+import { HttpError } from './http/security.js';
+
+const E = (status, retry, ar) => ({ status, retry, ar });
+export const ERRORS = {
+  BAD_JSON: E(400, 'no', 'الطلب غير مقروء.'),
+  LINK_INVALID: E(400, 'no', 'الرابط غير صالح أو انتهى. اطلب رابطاً جديداً.'),
+  AUTH_FAILED: E(401, 'no', 'البيانات غير صحيحة.'),
+  SIGN_IN_REQUIRED: E(401, 'no', 'سجّل الدخول أولاً.'),
+  SUBSCRIPTION_READ_ONLY: E(402, 'no', 'الشركة للقراءة فقط الآن. جدّد الاشتراك للمتابعة.'),
+  ORIGIN_REFUSED: E(403, 'no', 'الطلب مرفوض.'),
+  COMPANY_FORBIDDEN: E(403, 'no', 'لا يمكنك فتح هذه الشركة.'),
+  FORBIDDEN: E(403, 'no', 'ليست لديك صلاحية لهذا.'),
+  MFA_REQUIRED: E(403, 'no', 'فعّل رمز الهاتف ثم ادخل به لتنفيذ هذا.'),
+  REAUTH_REQUIRED: E(403, 'user', 'أدخل كلمة المرور مرة أخرى للتأكيد.'),
+  NOT_FOUND: E(404, 'no', 'غير موجود.'),
+  VERSION_CONFLICT: E(409, 'user', 'عدّله شخص آخر قبلك. راجع النسخة الجديدة ثم أعد.'),
+  STATE_CONFLICT: E(409, 'user', 'لا يمكن هذا من الحالة الحالية.'),
+  CONFLICT: E(409, 'user', 'موجود مسبقاً.'),
+  SOD_CONFLICT: E(409, 'user', 'يجمع مهمتين لا يجوز جمعهما بلا سبب مكتوب.'),
+  GRANT_REFUSED: E(409, 'user', 'لا يمكنك منح ما لا تملكه.'),
+  LAST_OWNER: E(409, 'user', 'لا بد أن يبقى للشركة مالك فعّال.'),
+  LIMIT_REACHED: E(409, 'user', 'بلغت الحد المسموح.'),
+  MFA_ALREADY_ON: E(409, 'no', 'رمز الهاتف مفعّل.'),
+  MFA_OFF: E(409, 'no', 'رمز الهاتف غير مفعّل.'),
+  LOCK_TIMEOUT: E(409, 'auto', 'النظام مزدحم الآن. ستُعاد المحاولة.'),
+  BODY_TOO_LARGE: E(413, 'no', 'الطلب كبير جداً.'),
+  JSON_ONLY: E(415, 'no', 'الطلب مرفوض.'),
+  FIELD_INVALID: E(422, 'no', 'قيمة غير صحيحة.'),
+  VALIDATION: E(422, 'no', 'بيانات غير صحيحة.'),
+  OPERATION_ID_REUSED: E(422, 'no', 'معرّف العملية مستعمل لعملية أخرى.'),
+  OPERATION_TIME_INVALID: E(422, 'no', 'وقت الجهاز غير صحيح. اضبطه ثم أعد.'),
+  CODE_INVALID: E(422, 'no', 'الرمز غير صحيح.'),
+  PASSWORD_INVALID: E(422, 'no', 'كلمة المرور غير صالحة.'),
+  PASSWORD_SHORT: E(422, 'no', 'كلمة المرور قصيرة: 12 حرفاً على الأقل.'),
+  PASSWORD_LONG: E(422, 'no', 'كلمة المرور طويلة جداً.'),
+  PASSWORD_WEAK: E(422, 'no', 'كلمة المرور سهلة التخمين.'),
+  PASSWORD_COMMON: E(422, 'no', 'كلمة المرور شائعة.'),
+  PASSWORD_PERSONAL: E(422, 'no', 'كلمة المرور تحوي اسمك أو بريدك.'),
+  TOO_MANY: E(429, 'auto', 'محاولات كثيرة. انتظر قليلاً.'),
+  INTERNAL: E(500, 'auto', 'حدث خطأ. سُجّل وسنراجعه.'),
+  BUSY: E(503, 'auto', 'النظام مزدحم الآن. ستُعاد المحاولة.'),
+  OUTCOME_UNKNOWN: E(503, 'auto', 'لم نعرف هل تمت العملية. اضغط «تحقق» ولا تكررها.'),
+};
+
+/** النتيجة مجهولة: أُرسل الأمر ولم يصل جواب. */
+export class OutcomeUnknownError extends Error {}
+/** لم يُرسل شيء (لا اتصال بالقاعدة). */
+export class UnavailableError extends Error {}
+
+// ما ترفعه دوالنا عمداً (RAISE). الرمز نفسه من غير RAISE خلل أو امتياز ناقص ⇒ 500.
+const RAISED = {
+  28000: 'COMPANY_FORBIDDEN', 42501: 'FORBIDDEN', P0002: 'NOT_FOUND', QDMFA: 'MFA_REQUIRED', QDRAU: 'REAUTH_REQUIRED', QDVIO: 'GRANT_REFUSED', QDSOD: 'SOD_CONFLICT',
+  QDVER: 'VERSION_CONFLICT', QDSTA: 'STATE_CONFLICT', QDVAL: 'VALIDATION', QDTIM: 'OPERATION_TIME_INVALID', QDOPR: 'OPERATION_ID_REUSED', QDRON: 'SUBSCRIPTION_READ_ONLY',
+  23505: 'CONFLICT', 23514: 'VALIDATION', 22023: 'VALIDATION', 23503: 'VALIDATION', 54000: 'LIMIT_REACHED',
+};
+// من القاعدة نفسها ويُتوقع مع مدخل سليم الشكل: مرجع غير موجود، تكرار، ازدحام. قيد CHECK ليس هنا عمداً (L13).
+const TRANSIENT = { '55P03': 'LOCK_TIMEOUT', 57014: 'BUSY', '40P01': 'LOCK_TIMEOUT', 40001: 'LOCK_TIMEOUT' };
+const ENGINE = { 23505: 'CONFLICT', 23503: 'VALIDATION' };
+
+const own = (map, key) => (Object.hasOwn(map, key ?? '') ? map[key] : undefined);
+
+/** أي خطأ ⇒ رمز من الجدول وتفاصيل آمنة. غير المعروف INTERNAL بلا تفاصيل. command: أخطاء قيود القاعدة ترد برمزها. */
+export function classify(err, { command = false } = {}) {
+  if (err instanceof OutcomeUnknownError) return { code: 'OUTCOME_UNKNOWN' };
+  if (err instanceof UnavailableError || err instanceof BusyError) return { code: 'BUSY' };
+  if (err instanceof ContextDeniedError) return { code: 'COMPANY_FORBIDDEN' };
+  if (err instanceof AuthError || err instanceof HttpError) return Object.hasOwn(ERRORS, err.code) ? { code: err.code, field: err.field } : { code: 'INTERNAL' };
+  const raised = err.routine === 'exec_stmt_raise';
+  if (raised && err.constraint === 'company_has_owner') return { code: 'LAST_OWNER' };
+  // خارج الأوامر يبقى ما كان: القرار وحده يُعلن.
+  let code;
+  if (command) code = own(TRANSIENT, err.code) ?? own(raised ? RAISED : ENGINE, err.code);
+  else if (raised && ['28000', '42501', 'QDMFA', 'P0002'].includes(err.code)) code = RAISED[err.code];
+  if (!code) return { code: 'INTERNAL' };
+  const detail = String(err.detail ?? '');
+  if (code === 'VERSION_CONFLICT') return { code, details: { currentVersion: Number(detail) } };
+  if (code === 'OPERATION_TIME_INVALID') return { code, details: { serverTime: Number(detail) } };
+  if (err.code === 'QDVAL') return { code, field: detail };
+  if (code === 'GRANT_REFUSED') {
+    const [reason, keys = ''] = detail.split(':');
+    return { code, details: { reason, keys: keys.split(',').filter(Boolean) } };
+  }
+  if (code === 'SOD_CONFLICT') return { code, details: { pairs: String(err.message).replace(/^[^:]*: /, '').split(',') } };
+  return { code };
+}

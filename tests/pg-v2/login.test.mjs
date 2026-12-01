@@ -233,5 +233,5 @@ test('S20 التسجيل: رد واحد، ولا حساب قبل البريد، 
   app.mailer.fail = true;
   must(await app.client().post('/auth/register', { email: 'down@x.test' }), 202);
   await app.mails();
-  assert.ok(app.logs.some((l) => l.event === 'background_failed' && l.code === 'ESMTP'));
+  assert.ok(app.logs.some((l) => l.event === 'outbox_retry' && l.code === 'ESMTP'));
 });

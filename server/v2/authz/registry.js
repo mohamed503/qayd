@@ -13,6 +13,7 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/members': { permissions: ['members.invite', 'members.suspend'], scope: 'grant', fn: 'app.list_members', page: 100 },
   '/api/v2/companies/{id}/members/{member}/grants': { permissions: ['members.invite', 'members.suspend'], scope: 'grant', fn: 'app.list_member_grants', page: 50, param: 'member' },
   '/api/v2/companies/{id}/roles': { permissions: ['roles.manage'], scope: 'any', fn: 'app.list_roles', page: 100 },
+  '/api/v2/companies/{id}/audit': { permissions: ['audit.view'], scope: 'company', fn: 'app.list_audit', page: 100 },
   '/api/v2/companies/{id}/roles/{role}/holders': { permissions: ['roles.manage'], scope: 'grant', fn: 'app.list_role_holders', page: 100, param: 'role' },
 };
 
