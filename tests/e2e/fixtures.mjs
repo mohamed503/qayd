@@ -35,3 +35,11 @@ export const test = base.extend({
   },
 });
 export { expect };
+
+/** يفتح تطبيق التاجر بجلسة حقيقية (الجلسة تُحفظ JSON كما تفعل صفحة الهبوط). */
+export async function openApp(page, app, merchant, hash = '') {
+  await page.addInitScript((t) => localStorage.setItem('mashroui_v5_bearer_token', JSON.stringify(t)), merchant.token);
+  const state = page.waitForResponse((r) => r.url().endsWith('/api/project/state'));
+  await page.goto(`${app.url}/app${hash}`);
+  expect((await state).status()).toBe(200);
+}
