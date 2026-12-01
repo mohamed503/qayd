@@ -107,6 +107,8 @@ END $$;
 CREATE FUNCTION app_private.finish_mfa_login(p_token bytea, p_user uuid, p_session uuid, p_new_hash bytea, p_device_hash bytea, p_kind text) RETURNS boolean
 LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, app, pg_temp AS $$
 BEGIN
+  -- العدّاد قبل الجلسة كما في mfa_attempt.
+  PERFORM 1 FROM app.auth_throttle WHERE kind = 'mfa' AND key_hash = sha256(uuid_send(p_user)) FOR UPDATE;
   IF NOT app_private.rotate_session(p_token, p_new_hash) THEN
     RETURN false;
   END IF;
@@ -178,6 +180,7 @@ BEGIN
   IF l.user_id IS NULL OR NOT l.fresh THEN
     RETURN false;
   END IF;
+  PERFORM 1 FROM app.auth_throttle WHERE kind = 'mfa' AND key_hash = sha256(uuid_send(l.user_id)) FOR UPDATE;
   UPDATE app.mfa_totp SET confirmed_at = now(), last_step = p_step WHERE user_id = l.user_id AND confirmed_at IS NULL;
   IF NOT FOUND OR NOT app_private.rotate_session(p_token, p_new_hash) THEN
     RETURN false;
@@ -291,13 +294,14 @@ BEGIN
   IF NOT ok THEN
     RETURN;
   END IF;
+  -- العنوان قبل الحساب دائماً كما في auth_reserve: ترتيب معاكس = deadlock.
+  UPDATE app.auth_throttle SET failures = greatest(0, failures - 1) WHERE kind = 'ip' AND key_hash = p_ip_key;
   -- يُعاد العدّاد المستعمل وحده: دخول صاحب المتصفح المعروف لا يمحو عدّاد من يهاجم حسابه.
   IF app_private.device_user(p_device) = v_user THEN
     DELETE FROM app.auth_throttle WHERE kind = 'device' AND key_hash = sha256(p_device);
   ELSE
     DELETE FROM app.auth_throttle WHERE kind = 'account' AND key_hash = p_account_key;
   END IF;
-  UPDATE app.auth_throttle SET failures = greatest(0, failures - 1) WHERE kind = 'ip' AND key_hash = p_ip_key;
   PERFORM app_private.apply_mfa_reset(v_user);
   user_id := v_user;
   mfa_required := app_private.mfa_enrolled(v_user);

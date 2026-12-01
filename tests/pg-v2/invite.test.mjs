@@ -43,7 +43,7 @@ test('S27 الدعوة: سباق، وكل سبب رفض بالرد نفسه', as
   await refused(c, encodeToken(newToken()));
   const d = await app.user('emp2@x.test');
   const j = await invite(boss, 'emp2@x.test');
-  await refused(c, j.token); // بريد آخر
+  await refused(await app.user('thief@x.test'), j.token); // بريد آخر، غير عضو
   await app.su.query("UPDATE app.user_identities SET verified_at = NULL WHERE subject = 'emp2@x.test'");
   await refused(d, j.token); // بريد غير موثّق
   await app.su.query("UPDATE app.user_identities SET verified_at = now() WHERE subject = 'emp2@x.test'");
@@ -128,6 +128,9 @@ test('S29 العقود المغلقة: لا أمر شركة يعمل لـ qayd_a
   for (const sql of [`SELECT app_private.cmd_invite(gen_random_uuid(), 'a@b.c', decode(repeat('00', 32), 'hex'))`, 'SELECT app_private.cmd_revoke_invitation(gen_random_uuid())',
     `SELECT app_private.cmd_set_membership_status(gen_random_uuid(), 'ended', 1)`, `SELECT app_private.authorize(gen_random_uuid(), gen_random_uuid(), 'x')`,
     'SELECT app_private.post_restore()', 'SELECT app_private.revoke_if_no_membership(gen_random_uuid())', `SELECT app_private.redeem_invitation(gen_random_uuid(), '\\x00')`]) await fails(inside(sql), '42501');
+  const open = await app.su.query("SELECT p.oid::regprocedure::text AS f FROM pg_proc p WHERE p.pronamespace IN ('app_private'::regnamespace) AND has_function_privilege('qayd_app', p.oid, 'EXECUTE')");
+  assert.deepEqual(open.rows, []);
+  assert.equal((await app.su.query("SELECT has_schema_privilege('qayd_app', 'app_private', 'USAGE') AS u")).rows[0].u, false);
   // المالك نفسه: الصلاحية المغلقة ترفض
   await app.su.query(`SET ROLE qayd_owner; CREATE FUNCTION app.t29() RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $f$ SELECT app_private.cmd_invite(gen_random_uuid(), 'a@b.c', decode(repeat('00', 32), 'hex')) $f$;
     GRANT EXECUTE ON FUNCTION app.t29() TO qayd_app; RESET ROLE`);

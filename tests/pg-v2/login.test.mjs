@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import test from 'node:test';
 import { withCompanyContext } from '../../server/v2/db/context.js';
-import { ID, token } from './harness.mjs';
+import { connect, ID, token } from './harness.mjs';
 import { legacyUser, must, PW, PW2, startApp } from './app.mjs';
 
 const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
@@ -35,6 +36,9 @@ test('S6 1000 محاولة موزعة ⇒ إبطاء وتنبيه واحد بل�
   const stranger = await app.user('stranger@x.test');
   const thief = app.client({ ip: '10.8.8.8' });
   thief.jar['__Host-qd'] = stranger.jar['__Host-qd'];
+  await app.su.query("INSERT INTO app.auth_throttle SELECT 'account', $1, 9, now(), now() + interval '30 seconds' ON CONFLICT (kind, key_hash) DO UPDATE SET next_allowed_at = excluded.next_allowed_at", [app.service.accountKey('victim@x.test')]);
+  must(await thief.login('victim@x.test'), 429); // حتى بالكلمة الصحيحة
+  await app.su.query("UPDATE app.auth_throttle SET failures = 0, next_allowed_at = now() WHERE kind = 'account'");
   const codes = [];
   for (let i = 0; i < 8; i += 1) codes.push((await thief.login('victim@x.test', 'wrong wrong wrong')).status);
   assert.deepEqual(codes.filter((x) => x === 401).length <= 6 && codes.includes(429), true, codes.join());
@@ -58,6 +62,23 @@ test('S7 100 طلب متزامن لا تتجاوز المسموح، وحد ال�
   const rs = await Promise.all(Array.from({ length: 100 }, () => app.client().login('burst@x.test', 'wrong wrong wrong')));
   assert.equal(rs.filter((r) => r.status === 401).length, 5);
   assert.equal(rs.filter((r) => r.status === 429).length, 95);
+  await app.resetThrottle();
+  // حجز ونجاح متشابكان للحساب والعنوان نفسيهما: ترتيب أقفال واحد، لا deadlock
+  const cred = (await app.su.query("SELECT c.* FROM app.password_credentials c JOIN app.user_identities i USING (user_id) WHERE i.subject = 'burst@x.test'")).rows[0];
+  const derived = await app.service.hasher.derive(PW, { scheme: 'argon2id', salt: cred.salt, memory: cred.memory_kib, passes: cred.passes, parallelism: cred.parallelism, kid: cred.pepper_kid });
+  const [ak, ik] = [app.service.accountKey('burst@x.test'), app.service.ipKey('9.9.9.9')];
+  const workers = await Promise.all(Array.from({ length: 6 }, () => connect(app.name, 'qayd_app')));
+  let oks = 0;
+  await Promise.all(workers.map(async (w, k) => {
+    for (let n = 0; n < 150; n += 1) {
+      if (k % 2) await w.query('SELECT * FROM app.auth_reserve($1, $2, $3, NULL)', ['burst@x.test', ak, ik]);
+      else {
+        const { ok } = (await w.query('SELECT ok FROM app.auth_complete($1, $2, $3, $4, NULL, $5, NULL, NULL)', ['burst@x.test', derived, ak, ik, crypto.randomBytes(32)])).rows[0];
+        if (ok) oks += 1;
+      }
+    }
+  }));
+  assert.equal(oks, 450);
   await app.resetThrottle();
   // عنوان واحد على حسابات كثيرة
   const many = [];
