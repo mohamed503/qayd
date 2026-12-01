@@ -15,12 +15,13 @@
 - المسار عربي: استخدم `fileURLToPath`، ولا تستخدم `URL.pathname`.
 
 ## أوامر التحقق
-`npm.cmd test` (353 + 1 todo) · `npm.cmd run test:pg` (23 OK + F2 متوقع) · `npm.cmd run test:backup` (K1–K7) · `npm.cmd run perf:baseline -- S M` · `npm.cmd run perf:pgsize` · بصمة الواجهة `a1d766c7`.
+`npm.cmd test` (353 + 1 todo) · `npm.cmd run test:pg` (23 OK + F2 متوقع) · `npm.cmd run test:backup` (K1–K7) · `npm.cmd run perf:baseline -- S M` · `npm.cmd run perf:pgsize` · بصمة الواجهة `46af880e` · `npm.cmd install` ثم `npm.cmd run test:browser` (16).
 
 ## العيوب المفتوحة
 | # | الشدة | العيب | الإثبات | يُحل في |
 |---|---|---|---|---|
-| F25 | **P0 حاجب** | تطبيق التاجر `/app` لا يُقلع في المتصفح: كود لوحة إدارة محذوفة من HTML يوقف السكربت (`index.html:8067-8069,8082`؛ 15 معرّفاً مفقوداً)، ثم `esc is not defined` (`:16936`)، وبعدها أخطاء لم تُحصر. `/api/project/state` لا يُطلب أصلاً. موجود منذ `e900676` | Playwright في `D:\qayd-e2e` (فرع `e2e-playwright`)، حاسوب وجوال | قرار المالك |
+| F25 | مغلق | تطبيق التاجر يُقلع ويعمل: حُذف كود الإدارة الميت، وُحّد 242 موضعاً على الدوال الأصلية، وأُصلح مترجم CSS الذي أسقط `.hidden` | `npm run test:browser` 16/16 حاسوب وجوال | — |
+| F26 | P1 | لوحة القيادة تعرض رسماً وهمياً (أعمدة ستة أشهر و«هامش 74%») لمتجر مبيعاته صفر | لقطة شاشة | قرار المالك |
 | F2 | P0 | trigger في 019 يرفض كل متغير | test:pg | R4 |
 | F3 | P0 | الكميات لا تُحفظ في Supabase | تشغيل | R4 |
 | F8–F10 | P0 | الذرية غير موصولة، الإصدار في الذاكرة، كيانات 020–023 لا تُحفظ | قراءة/بحث | R3–R6 |
