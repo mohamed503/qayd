@@ -39,7 +39,7 @@
 | `posting_roles` | `company, role, activity?, branch?, category?, account, valid_from` | الأخص يغلب؛ بإصدار؛ نوع الحساب = نوع الدور |
 | `cost_centers` | شجرة | — |
 | `journal_entries` | `no, entry_date, posted_at, period, source_document, operation_id, reverses_id?, late_of?, description` | `UNIQUE (company, reverses_id)`؛ `UNIQUE (company, operation_id, entry_seq)`؛ إدراج فقط |
-| `journal_lines` | `entry, line_no, account, amount` (موقّع: + مدين), `currency, amount_tx, rate_id?, branch, activity?, cost_center?, party?, open_item?` | `amount ≠ 0`؛ **مجموع القيد = 0** و≥ سطرين (`CONSTRAINT TRIGGER` مؤجل)؛ سطر المراقبة يلزمه طرف/خزينة/مخزن؛ `numeric` لا float |
+| `journal_lines` | `entry, line_no, account, amount` (موقّع: + مدين), `currency, amount_tx, rate_id?, branch, activity?, cost_center?, party?, open_item?` | `amount ≠ 0`؛ **مجموع القيد = 0** و≥ سطرين (`CONSTRAINT TRIGGER` مؤجل **على القيد لا على السطر**، والسطور لا تُدرج إلا بدالة القيد: R2-05)؛ سطر المراقبة يلزمه طرف/خزينة/مخزن؛ `numeric` لا float |
 | `fiscal_years / periods` | `open, soft_closed, closed` | بلا تداخل ولا فجوات |
 | `branch_locks` | `branch, locked_through` | **القفل الفعلي = الأبعد من قفل الشركة وقفل الفرع**: الفرع يقفل قبل غيره ولا يفتح ما أقفلته الشركة (توضيح عبارة R2-01 §14) |
 | `period_balances` | لقطة كل حساب/بُعد عند الإقفال + بصمة | لا تتغير؛ إعادة الفتح تُبطل ما بعدها |
@@ -58,7 +58,7 @@
 **الأبعاد:** الفرع إلزامي لكل سطر. **التقريب:** لكل عملة دقتها (الدينار 3)؛ فرق التحويل إلى دور `rounding` وبسقف معلن، وأكبر منه يُرفض.
 
 ## 4. الأقفال (L6 مفصّل)
-1. `periods` **مشترك** (الإقفال حصري؛ نفس آلية L2 وتُقاس معها) · 2. `open_items` بالمعرّف · 3. `party_balances` ثم `treasury_balances` بالمعرّف · 4. إدراج القيد وسطوره. ثم L7 الأرقام. يُفحص الإقفال مبكراً للرد السريع، والحاسم هو القفل.
+1. `periods` **مشترك** (advisory؛ الإقفال حصري) · 2. `open_items` بالمعرّف · 3. `party_balances` ثم `treasury_balances` بالمعرّف · 4. إدراج القيد وسطوره. ثم L7 الأرقام. يُفحص الإقفال مبكراً للرد السريع، والحاسم هو القفل.
 
 ## 5. خريطة القيود (للمراجعة المحاسبية)
 م = مدين، د = دائن. التكلفة من `value_delta` (`R2-02`).
@@ -150,7 +150,7 @@
 | سعر | `fx_rates (company, pair, type, effective_at DESC) WHERE status='approved'` | فوري |
 | تسوية بنك | `bank_statement_lines (company, treasury, matched, date, id)` جزئي | فوري |
 
-الفلاتر الأخرى (فرع، مركز تكلفة) فهارس تُضاف بقياس فقط. **أهداف غير مقاسة (L):** جزء القيد في البيع p95 ≤ 15ms؛ ميزان شهر ≤ 300ms؛ ميزان سنة ≤ 800ms؛ إقفال شهر ≤ 60 ثانية كمهمة. عدد السطور المتوقع ≈6 لكل بيع؛ التقسيم في R2-05.
+الفلاتر الأخرى (فرع، مركز تكلفة) فهارس تُضاف بقياس فقط. **أهداف غير مقاسة (L):** جزء القيد في البيع p95 ≤ 15ms؛ ميزان شهر ≤ 300ms؛ ميزان سنة ≤ 800ms؛ إقفال شهر ≤ 60 ثانية كمهمة. عدد السطور المتوقع ≈6 لكل بيع؛ لا تقسيم عند الإطلاق (R2-05).
 
 ## 11. ملاءمة الجداول (17؛ المجموع 41 من 59)
 | الجدول | الحكم |

@@ -67,7 +67,7 @@ erDiagram
 ```
 
 ## 4. الجداول والقيود
-كل جدول شركة: `UNIQUE (company_id, id)`، و`company_id` غير قابل للتعديل، والوقت من الخادم. المعرّف UUIDv7 يولّده التطبيق أو الجهاز. **شكل PK للجداول الضخمة يُقرَّر بعد تجربة التقسيم (R2-05)**؛ جداول هذه الدفعة صغيرة (≈75 ألف منح لعشرة آلاف شركة).
+كل جدول شركة: `UNIQUE (company_id, id)`، و`company_id` غير قابل للتعديل، والوقت من الخادم. المعرّف UUIDv7 يولّده التطبيق أو الجهاز. **PK الجداول الضخمة يبدأ بـ`company_id`، ولا تقسيم عند الإطلاق (R2-05 §4)**؛ جداول هذه الدفعة صغيرة (≈75 ألف منح لعشرة آلاف شركة).
 
 ### الهيكل
 | الجدول | أعمدة جوهرية | قيود |
@@ -143,6 +143,7 @@ erDiagram
 الـ43 الحالية تبقى بأسمائها، وتُضاف إليها:
 - **شركة:** `company.manage, company.export, warehouses.manage, registers.manage, devices.approve, devices.transfer, members.invite, members.suspend, roles.manage`. (`rbac.manage` يتوزع على الثلاثة الأخيرة ثم يُلغى.)
 - **قراءات ناقصة:** `branches.view, invoices.view, pos.view, audit.view` (الآن `inventory.view` يفتح قراءة الفروع: `index.js:2122`).
+- **أُضيفت لاحقاً:** `stock.lot_override` (R2-02) · `accounting.rules.manage, templates.apply, capabilities.manage` (R2-04B) · صلاحيات R2-04 §9، وR2-04B §5.1، وR2-04C §7 و§9.5.
 - **حجوزات (`SPEC §7`):** `reservations.view, .create, .extend, .release, .handover, .record_collection, .settle, .write_off`.
 - **مجموعة:** `group.reports.view, group.companies.create, group.members.manage`؛ ومُنشئ الشركة يصبح مالكها بمنح صريح في المعاملة نفسها.
 

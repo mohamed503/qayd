@@ -147,6 +147,8 @@ erDiagram
 ### أنواع الحركة (قائمة واحدة في القاعدة؛ تغلق F40)
 `opening, purchase_receipt, purchase_return, sale, sale_return, transfer_out, transfer_in, handover, courier_return, courier_delivery, count_adjust, damage, loss, production_out, production_in, repair_consume, repair_return`
 
+**أُضيفت (R2-04B §9، R2-04C):** حركات `production_consume, production_output, coproduct, byproduct, custody`؛ أنواع مخازن `consignment_in, consignment_out, wip, customer_site, rental`؛ `catch_weight` ووحدة ثانية؛ وسياسة حجز «قبل الموعد بأيام».
+
 ### القيمة
 - **وارد:** يضاف بسعر المستند + حصة Landed Cost بالقيمة (`DEC-04`).
 - **صادر (WAC):** `round(value × qty ÷ on_hand)` بدقة عملة الشركة، وآخر قطعة تأخذ كل الباقي.
@@ -216,7 +218,7 @@ erDiagram
 | L5 | إدراج الحركات | كما هو |
 | L6 | القيد | كما هو |
 
-- L2 المرشح: `pg_advisory_xact_lock_shared` / الحصري، وبديله `FOR SHARE / FOR UPDATE`. يُختار **بالقياس** في R2-05: إنتاجية، وعدم تجويع الجرد، وفحص تصادم المفتاح.
+- L2 = **`pg_advisory_xact_lock_shared` / الحصري** (محسوم بالقياس R2-05 §1: ‏`FOR SHARE` يجوّع الجرد 11 ثانية). المفتاح من (شركة، مخزن) ويُرتَّب بقيمته؛ التصادم يزيد التسلسل فقط.
 - `READ COMMITTED`، و`lock_timeout` ‏2 ثانية ⇒ 409. إعادة المحاولة كما `§10.4` بالمفتاح نفسه.
 - صف رصيد غير موجود: `INSERT … ON CONFLICT DO NOTHING` ثم قفل.
 - لا نداء شبكة داخل المعاملة؛ واتساب والمندوب عبر outbox.
