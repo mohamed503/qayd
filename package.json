@@ -19,10 +19,11 @@
     "perf:pgsize": "node tests/perf/pg-size.mjs",
     "test:browser": "playwright test",
     "test:pg2": "node tests/pg-v2/run.mjs",
-    "perf:pg2": "node tests/pg-v2/run.mjs --perf"
+    "perf:pg2": "node tests/pg-v2/run.mjs --perf",
+    "perf:auth2": "node tests/pg-v2/run.mjs --perf-auth"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=24.7.0"
   },
   "keywords": [
     "libya",

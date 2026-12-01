@@ -6,7 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { connect, count, database, fails, inContext, pool, token, uid, ID, TABLES } from './harness.mjs';
 import { withCompanyContext } from '../../server/v2/db/context.js';
-import { contextKey } from '../../database/v2/migrate.mjs';
+import { adminCommand } from '../../database/v2/migrate.mjs';
 import { PORT } from './harness.mjs';
 
 const begin = (c, t, co) => c.query('SELECT * FROM app.begin_context($1, $2)', [t, co]);
@@ -91,11 +91,11 @@ test('T12 إيقاف عضوية يسري في المعاملة التالية و
   const { name, su } = await database();
   const app = await connect(name, 'qayd_app');
   assert.equal(await inContext(app, token('u1'), ID.company(1), () => count(app, 'branches')), 2);
-  await su.query('UPDATE test_fixture.memberships SET active = false WHERE company_id = $1 AND user_id = $2', [ID.company(1), ID.user(1)]);
+  await su.query("UPDATE app.company_memberships SET status = 'suspended' WHERE company_id = $1 AND user_id = $2", [ID.company(1), ID.user(1)]);
   await fails(inContext(app, token('u1'), ID.company(1), () => {}), '28000');
   assert.equal(await inContext(app, token('u1'), ID.company(2), () => count(app, 'branches')), 2);
   assert.equal(await inContext(app, token('u2'), ID.company(1), () => count(app, 'branches')), 2);
-  await su.query('UPDATE test_fixture.sessions SET revoked = true WHERE user_id = $1', [ID.user(1)]);
+  await su.query("UPDATE app.sessions SET revoked_at = now(), revoke_reason = 'test' WHERE user_id = $1 AND revoked_at IS NULL", [ID.user(1)]);
   await fails(inContext(app, token('u1'), ID.company(2), () => {}), '28000');
 });
 
@@ -141,15 +141,29 @@ test('T15 READ ONLY والتوازي المجبر يعطيان العدد الص
   await app.query('ROLLBACK');
 });
 
-test('T16 العقد الأصلي يرفض الجميع، ولا fixture في database/v2', async () => {
-  const { name, su } = await database({ seeded: false });
-  await su.query(`INSERT INTO app.company_groups (id, name) VALUES ('${uid(1)}', 'م');
-    INSERT INTO app.companies (id, group_id, name, base_currency, timezone) VALUES ('${ID.company(1)}', '${uid(1)}', 'ش', 'LYD', 'Africa/Tripoli')`);
+test('T16 العقد يرفض كل ما ليس جلسة حية وعضوية فعالة، ولا بذور في database/v2', async () => {
+  const { name, su } = await database();
   const app = await connect(name, 'qayd_app');
-  for (const t of [token('u1'), Buffer.alloc(32)]) await fails(begin(app, t, ID.company(1)), '28000');
-  await su.query('SET ROLE qayd_context');
-  assert.equal((await su.query('SELECT * FROM app_private.resolve_session($1)', [token('u1')])).rowCount, 0);
-  assert.equal((await su.query('SELECT app_private.membership_active($1, $2) AS m', [ID.company(1), ID.user(1)])).rows[0].m, false);
+  const ask = async () => (await begin(app, token('u1'), ID.company(1)).then(() => true, (e) => { assert.equal(e.code, '28000'); return false; }));
+  const broken = {
+    users: ["status = 'disabled'", "status = 'active'", ID.user(1)],
+    sessions: ['pending_mfa = true', 'pending_mfa = false', uid(950001)],
+    company_memberships: ["status = 'suspended'", "status = 'active'", uid(1051)],
+  };
+  assert.equal(await ask(), true);
+  for (const [t, [bad, good, id]] of Object.entries(broken)) {
+    await su.query(`UPDATE app.${t} SET ${bad} WHERE id = $1`, [id]);
+    assert.equal(await ask(), false, t);
+    await su.query(`UPDATE app.${t} SET ${good} WHERE id = $1`, [id]);
+    assert.equal(await ask(), true, t);
+  }
+  for (const set of ['expires_at = now()', "last_seen_at = now() - interval '12 hours 1 second'", "revoked_at = now(), revoke_reason = 'x'"]) {
+    await su.query('BEGIN');
+    await su.query(`UPDATE app.sessions SET ${set} WHERE id = $1`, [uid(950001)]);
+    await su.query('SET LOCAL ROLE qayd_context');
+    assert.equal((await su.query('SELECT * FROM app_private.resolve_session($1)', [token('u1')])).rowCount, 0, set);
+    await su.query('ROLLBACK');
+  }
   const dir = fileURLToPath(new URL('../../database/v2', import.meta.url));
   for (const f of fs.readdirSync(dir, { recursive: true })) {
     const full = path.join(dir, f);
@@ -175,8 +189,8 @@ test('T17 تدوير المفتاح تحت الحمل بلا فشل، وبلا �
   });
   const opts = { port: PORT, database: name };
   for (let i = 0; i < 10; i += 1) {
-    await contextKey('rotate-key', opts);
-    await contextKey('purge-keys', opts); // أحدث من دقيقة: لا يُحذف
+    await adminCommand('rotate-key', opts);
+    await adminCommand('purge-keys', opts); // أحدث من دقيقة: لا يُحذف
     await new Promise((r) => setTimeout(r, 40));
   }
   done = true;
@@ -185,7 +199,7 @@ test('T17 تدوير المفتاح تحت الحمل بلا فشل، وبلا �
   const keys = () => su.query('SELECT count(*)::int AS n, count(*) FILTER (WHERE active)::int AS a FROM app_secret.context_keys');
   assert.deepEqual((await keys()).rows[0], { n: 11, a: 1 });
   await su.query("UPDATE app_secret.context_keys SET retired_at = now() - interval '2 minutes' WHERE NOT active");
-  await contextKey('purge-keys', opts);
+  await adminCommand('purge-keys', opts);
   assert.deepEqual((await keys()).rows[0], { n: 1, a: 1 });
   // حذف المفتاح أثناء معاملة: السياق القائم يسقط، والجديد يُرفض
   const app = await connect(name, 'qayd_app');
@@ -195,6 +209,6 @@ test('T17 تدوير المفتاح تحت الحمل بلا فشل، وبلا �
   assert.equal(await count(app, 'branches'), 0);
   await app.query('ROLLBACK');
   await fails(begin(app, token('u1'), ID.company(1)), '28000');
-  await contextKey('ensure-key', opts);
+  await adminCommand('ensure-key', opts);
   assert.equal(await inContext(app, token('u1'), ID.company(1), () => count(app, 'branches')), 2);
 });

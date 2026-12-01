@@ -1,5 +1,5 @@
 // مشغّل ترحيلات v2 (R3-01 §3). محلي فقط؛ لا يقرأ .env ولا متغيرات Supabase.
-// node database/v2/migrate.mjs <up|rotate-key|purge-keys|ensure-key> --db qayd_v2_dev [--port 5432] [--host 127.0.0.1] [--user qayd_migrator]
+// node database/v2/migrate.mjs <up|ensure-key|rotate-key|purge-keys|post-restore|purge-auth> --db qayd_v2_dev [--port 5432] [--host 127.0.0.1] [--user qayd_migrator]
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -76,18 +76,21 @@ export async function migrate(options) {
   return applied;
 }
 
-const KEY_COMMANDS = {
-  'ensure-key': 'app_private.ensure_context_key()',
-  'rotate-key': 'app_private.rotate_context_key()',
-  'purge-keys': 'app_private.purge_context_keys()',
+const COMMANDS = {
+  'ensure-key': ['qayd_context', 'app_private.ensure_context_key()'],
+  'rotate-key': ['qayd_context', 'app_private.rotate_context_key()'],
+  'purge-keys': ['qayd_context', 'app_private.purge_context_keys()'],
+  'post-restore': ['qayd_auth', 'app_private.post_restore()'], // إلزامي بعد كل استعادة (R3-02 H9)
+  'purge-auth': ['qayd_auth', 'app_private.purge_auth()'],
 };
 
-export async function contextKey(command, options) {
-  if (!KEY_COMMANDS[command]) throw new Error(`UNKNOWN_COMMAND: ${command}`);
+export async function adminCommand(command, options) {
+  const [role, call] = COMMANDS[command] || [];
+  if (!call) throw new Error(`UNKNOWN_COMMAND: ${command}`);
   const client = await connectLocal(options);
   try {
-    await client.query('SET ROLE qayd_context');
-    const { rows } = await client.query(`SELECT ${KEY_COMMANDS[command]}::text AS result`);
+    await client.query(`SET ROLE ${role}`);
+    const { rows } = await client.query(`SELECT ${call}::text AS result`);
     return rows[0].result;
   } finally {
     await client.end();
@@ -108,7 +111,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const [command = 'up', ...rest] = process.argv.slice(2);
   try {
     const options = parseArgs(rest);
-    const result = command === 'up' ? await migrate(options) : await contextKey(command, options);
+    const result = command === 'up' ? await migrate(options) : await adminCommand(command, options);
     console.log(JSON.stringify({ command, result }));
   } catch (err) {
     console.error(err.message);

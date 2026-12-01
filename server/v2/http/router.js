@@ -1,0 +1,132 @@
+// مسارات v2 المعلنة. مسار بلا صف لا يعمل (R3-02 §10).
+import crypto from 'node:crypto';
+import { AuthError, AuthService } from '../auth/service.js';
+import { BusyError } from '../auth/passwords.js';
+import { decodeToken, normalizeEmail } from '../auth/tokens.js';
+import { ContextDeniedError, withCompanyContext } from '../db/context.js';
+import { checkCsrf, clientIp, deviceCookie, HttpError, readCookies, readJson, sessionCookie } from './security.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const bad = (field) => { throw Object.assign(new HttpError(422, 'FIELD_INVALID'), { field }); };
+
+const F = {
+  email: (v, f) => normalizeEmail(v) ?? bad(f),
+  // الدخول لا يكشف سياسة: أي نص محدود
+  anyPassword: (v, f) => (typeof v === 'string' && v.length >= 1 && v.length <= 512 ? v : bad(f)),
+  token: (v, f) => decodeToken(v) ?? bad(f),
+  name: (v, f) => {
+    const s = typeof v === 'string' ? v.normalize('NFC').trim() : '';
+    return [...s].length >= 1 && [...s].length <= 120 && !/[\p{Cc}\p{Cs}]/u.test(s) ? s : bad(f);
+  },
+  code: (v, f) => (v === undefined ? undefined : typeof v === 'string' && /^[0-9]{6}$/.test(v) ? v : bad(f)),
+  recovery: (v, f) => (v === undefined ? undefined : typeof v === 'string' && /^[A-Za-z2-7 -]{16,24}$/.test(v) ? v : bad(f)),
+};
+
+const label = (req) => String(req.headers['user-agent'] || '').replace(/[^\x20-\x7e]/g, '').slice(0, 80) || null;
+const signedIn = (r, body = {}) => ({ body: { ok: true, ...body }, session: r.session, device: r.device });
+
+// auth: none | session (كاملة) | any (كاملة أو معلّقة)
+export const ROUTES = [
+  ['POST', '/api/v2/auth/register', 'none', { email: F.email }, async (s, x) => { await s.register({ email: x.body.email, ip: x.ip }); return { status: 202 }; }],
+  ['POST', '/api/v2/auth/verify-email', 'none', { token: F.token, displayName: F.name, password: F.anyPassword },
+    async (s, x) => signedIn(await s.verifyEmail({ token: x.body.token, name: x.body.displayName, password: x.body.password, label: x.label }))],
+  ['POST', '/api/v2/auth/login', 'none', { email: F.email, password: F.anyPassword }, async (s, x) => {
+    const r = await s.login({ ...x.body, ip: x.ip, device: x.device, label: x.label });
+    return signedIn(r, { mfaRequired: r.mfaRequired });
+  }],
+  ['POST', '/api/v2/auth/login/mfa', 'any', { code: F.code, recoveryCode: F.recovery }, async (s, x) => {
+    if (!x.me.pending || (x.body.code === undefined) === (x.body.recoveryCode === undefined)) throw new HttpError(422, 'FIELD_INVALID');
+    return signedIn(await s.loginMfa({ session: x.session, ...x.body }));
+  }],
+  ['POST', '/api/v2/auth/logout', 'any', {}, async (s, x) => { await s.logout(x.session, false); return { clear: true }; }],
+  ['POST', '/api/v2/auth/logout-all', 'session', {}, async (s, x) => { await s.logout(x.session, true); return { clear: true }; }],
+  ['POST', '/api/v2/auth/reauth', 'session', { password: F.anyPassword, code: F.code }, async (s, x) => signedIn(await s.reauth({ session: x.session, me: x.me, ...x.body }))],
+  ['POST', '/api/v2/auth/password/forgot', 'none', { email: F.email }, async (s, x) => { await s.forgot({ email: x.body.email, ip: x.ip }); return { status: 202 }; }],
+  ['POST', '/api/v2/auth/password/reset', 'none', { token: F.token, password: F.anyPassword }, async (s, x) => { await s.reset(x.body); return { clear: true }; }],
+  ['POST', '/api/v2/auth/password/change', 'session', { password: F.anyPassword }, async (s, x) => signedIn(await s.changePassword({ session: x.session, me: x.me, ...x.body }))],
+  ['GET', '/api/v2/auth/sessions', 'session', null, async (s, x) => ({ body: { items: await s.sessions(x.session) } })],
+  ['POST', '/api/v2/auth/sessions/{id}/revoke', 'session', {}, async (s, x) => { await s.revokeSession(x.session, x.params.id); return {}; }],
+  ['POST', '/api/v2/auth/mfa/enroll', 'session', {}, async (s, x) => ({ body: await s.mfaEnroll({ session: x.session, me: x.me }) })],
+  ['POST', '/api/v2/auth/mfa/confirm', 'session', { code: F.code }, async (s, x) => {
+    const r = await s.mfaConfirm({ session: x.session, me: x.me, ...x.body });
+    return signedIn(r, { recoveryCodes: r.codes });
+  }],
+  ['POST', '/api/v2/auth/mfa/codes', 'session', {}, async (s, x) => ({ body: { recoveryCodes: (await s.mfaCodes({ session: x.session, me: x.me })).codes } })],
+  ['POST', '/api/v2/auth/mfa/disable', 'session', {}, async (s, x) => { await s.mfaDisable({ session: x.session, me: x.me }); return {}; }],
+  ['POST', '/api/v2/auth/mfa/reset-request', 'any', {}, async (s, x) => { await s.mfaResetRequest({ session: x.session }); return { status: 202 }; }],
+  ['POST', '/api/v2/auth/mfa/reset-confirm', 'none', { token: F.token }, async (s, x) => { await s.mfaResetConfirm(x.body); return {}; }],
+  ['POST', '/api/v2/auth/mfa/reset-cancel', 'none', { token: F.token }, async (s, x) => { await s.mfaResetCancel(x.body); return {}; }],
+  ['GET', '/api/v2/auth/me', 'any', null, async (s, x) => ({ body: {
+    id: x.me.user_id, displayName: x.me.display_name, email: x.me.email, mfa: x.me.mfa, pending: x.me.pending,
+    companies: x.me.pending ? [] : await s.companies(x.session, UUID.test(x.query.get('after') || '') ? x.query.get('after') : null) } })],
+  ['POST', '/api/v2/auth/invitations/accept', 'session', { token: F.token }, async (s, x) => ({ body: { companyId: await s.acceptInvitation(x.session, x.body.token) } })],
+  ['POST', '/api/v2/auth/invitations/register', 'none', { token: F.token, displayName: F.name, password: F.anyPassword },
+    async (s, x) => signedIn(await s.registerInvited({ token: x.body.token, name: x.body.displayName, password: x.body.password, label: x.label }))],
+  ['GET', '/api/v2/companies/{id}', 'session', null, async (s, x) => withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true },
+    async (c) => ({ body: (await c.query('SELECT id, name, status FROM app.companies')).rows[0] }))],
+].map(([method, path, auth, schema, run]) => ({
+  method, path, auth, schema, run,
+  pattern: new RegExp(`^${path.replace('{id}', '(?<id>[0-9A-Za-z-]{1,64})')}$`),
+}));
+
+function parse(schema, body) {
+  for (const k of Object.keys(body)) if (!Object.hasOwn(schema, k)) bad(String(k).slice(0, 40));
+  return Object.fromEntries(Object.entries(schema).map(([k, f]) => [k, f(body[k], k)]));
+}
+
+export function createHandler({ pool, config, mailer, log = () => {} }) {
+  const service = new AuthService({ pool, config, mailer, onError: (err) => log({ level: 'error', event: 'background_failed', code: err.code || 'MAIL' }) });
+
+  async function handle(req, url, started) {
+    const route = ROUTES.find((r) => r.method === req.method && r.pattern.test(url.pathname));
+    if (!route) throw new HttpError(404, 'NOT_FOUND');
+    if (req.method !== 'GET') checkCsrf(req, config.origin);
+    const x = { ...readCookies(req), ip: clientIp(req, config.trustedProxies), label: label(req), query: url.searchParams, params: route.pattern.exec(url.pathname).groups || {} };
+    started.route = route.path;
+    if (route.schema) x.body = parse(route.schema, await readJson(req));
+    if (route.auth !== 'none') {
+      x.me = await service.me(x.session);
+      if (!x.me || (route.auth === 'session' && x.me.pending)) throw new HttpError(401, 'SIGN_IN_REQUIRED');
+      await service.touch(x.session);
+    }
+    if (x.params.id !== undefined && !UUID.test(x.params.id)) throw route.path.includes('/companies/') ? new ContextDeniedError() : new HttpError(404, 'NOT_FOUND');
+    return route.run(service, x);
+  }
+
+  async function listener(req, res) {
+    const started = { id: crypto.randomUUID(), at: process.hrtime.bigint(), route: null };
+    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer', 'X-Request-Id': started.id };
+    let status = 200;
+    let body = { ok: true };
+    let code = null;
+    try {
+      const out = await handle(req, new URL(req.url, 'http://x'), started);
+      status = out.status ?? 200;
+      body = out.body ?? body;
+      const cookies = [];
+      if (out.session) cookies.push(sessionCookie(out.session));
+      if (out.device) cookies.push(deviceCookie(out.device));
+      if (out.clear) cookies.push(sessionCookie(null));
+      if (cookies.length) headers['Set-Cookie'] = cookies;
+    } catch (err) {
+      if (err instanceof ContextDeniedError) [status, code] = [403, 'COMPANY_FORBIDDEN'];
+      else if (err instanceof BusyError) [status, code] = [503, 'BUSY'];
+      else if (err instanceof AuthError || err instanceof HttpError) [status, code] = [err.status, err.code];
+      else [status, code] = [500, 'INTERNAL'];
+      if (err.retryAfter) headers['Retry-After'] = String(err.retryAfter);
+      if (status === 503) headers['Retry-After'] = '2';
+      if (status === 413) headers.Connection = 'close';
+      body = { error: code, requestId: started.id, ...(err instanceof HttpError && err.field ? { field: err.field } : {}) };
+      // رمز الخطأ واسمه فقط: الرسالة والمكدس قد يحملان قيماً
+      if (status === 500) log({ level: 'error', event: 'internal', request_id: started.id, code: String(err.code || err.name) });
+    }
+    const text = JSON.stringify(body);
+    headers['Content-Length'] = Buffer.byteLength(text);
+    res.writeHead(status, headers);
+    res.end(text);
+    log({ level: 'info', event: 'request', request_id: started.id, method: req.method, route: started.route, status, code,
+      latency_ms: Number((process.hrtime.bigint() - started.at) / 1000n) / 1000 });
+  }
+  return { listener, service };
+}

@@ -38,7 +38,7 @@ export function pool(database, options = {}) {
 }
 
 let seq = 0;
-/** قاعدة جديدة من القالب؛ seeded: مع العقد الاختباري والبذور. */
+/** قاعدة جديدة من القالب؛ seeded: مع البذور. */
 export async function database({ seeded = true, template = 'qayd_v2_tpl', bare = false } = {}) {
   const name = `qayd_v2_t${process.pid}_${++seq}`;
   const admin = await connect('postgres');
@@ -47,10 +47,10 @@ export async function database({ seeded = true, template = 'qayd_v2_tpl', bare =
   const su = await connect(name);
   await su.query(boot); // امتيازات القاعدة لا تُنسخ مع القالب
   if (seeded && !bare) {
-    await su.query(fixture('session_contract.sql'));
     await su.query(fixture('seed.sql'));
     for (const [t, u] of [['u1', 1], ['u2', 2], ['revoked', 1]]) {
-      await su.query('INSERT INTO test_fixture.sessions VALUES ($1, $2, $3, $4)',
+      await su.query(`INSERT INTO app.sessions (id, token_hash, user_id, pending_mfa, expires_at, revoked_at, revoke_reason)
+        VALUES ($3, $1, $2, false, now() + interval '7 days', CASE WHEN $4::boolean THEN now() END, CASE WHEN $4::boolean THEN 'test' END)`,
         [crypto.createHash('sha256').update(token(t)).digest(), ID.user(u), uid(950000 + (t === 'revoked' ? 9 : u)), t === 'revoked']);
     }
   }

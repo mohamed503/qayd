@@ -1,4 +1,4 @@
--- مجموعتان، 3 شركات (1 و2 في مجموعة، و3 موقوفة)، لكل شركة فرعان ونشاطان و4 مخازن ونقطتا بيع.
+-- مجموعتان، 3 شركات (1 و2 في مجموعة، و3 موقوفة)، لكل شركة فرعان ونشاطان و4 مخازن ونقطتا بيع. u1 عضو في الثلاث، وu2 في الأولى.
 DO $$
 DECLARE
   p text := '00000000-0000-7000-8000-';
@@ -6,6 +6,11 @@ DECLARE
   i int;
   c uuid;
 BEGIN
+  FOR i IN 1..2 LOOP
+    INSERT INTO app.users (id, display_name) VALUES ((p || lpad((900000 + i)::text, 12, '0'))::uuid, 'مستخدم ' || i);
+    INSERT INTO app.user_identities (id, user_id, provider, subject, verified_at)
+    VALUES ((p || lpad((910000 + i)::text, 12, '0'))::uuid, (p || lpad((900000 + i)::text, 12, '0'))::uuid, 'email', 'u' || i || '@seed.test', now());
+  END LOOP;
   INSERT INTO app.company_groups (id, name) VALUES
     ((p || lpad('1', 12, '0'))::uuid, 'مجموعة 1'), ((p || lpad('2', 12, '0'))::uuid, 'مجموعة 2');
   FOR n IN 1..3 LOOP
@@ -34,8 +39,8 @@ BEGIN
       VALUES ((p || lpad((n * 1000 + 40 + i)::text, 12, '0'))::uuid, c, (p || lpad((n * 1000 + 10 + i)::text, 12, '0'))::uuid,
               (p || lpad((n * 1000 + 30 + i)::text, 12, '0'))::uuid, 'R' || i, 'نقطة ' || i);
     END LOOP;
-    INSERT INTO test_fixture.memberships VALUES (c, (p || lpad('900001', 12, '0'))::uuid, true);
+    INSERT INTO app.company_memberships (id, company_id, user_id) VALUES ((p || lpad((n * 1000 + 51)::text, 12, '0'))::uuid, c, (p || lpad('900001', 12, '0'))::uuid);
   END LOOP;
-  INSERT INTO test_fixture.memberships VALUES
-    ((p || lpad('1000', 12, '0'))::uuid, (p || lpad('900002', 12, '0'))::uuid, true);
+  INSERT INTO app.company_memberships (id, company_id, user_id) VALUES
+    ((p || lpad('1052', 12, '0'))::uuid, (p || lpad('1000', 12, '0'))::uuid, (p || lpad('900002', 12, '0'))::uuid);
 END $$;

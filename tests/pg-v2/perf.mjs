@@ -8,8 +8,9 @@ await su.query(`
   INSERT INTO app.companies (id, group_id, name, base_currency, timezone) SELECT md5('c' || i)::uuid, '${uid(1)}', 'c' || i, 'LYD', 'Africa/Tripoli' FROM generate_series(1, 10000) i;
   INSERT INTO app.branches (id, company_id, code, name) SELECT md5('b' || i || '-' || j)::uuid, md5('c' || i)::uuid, 'B' || j, 'x' FROM generate_series(1, 10000) i, generate_series(1, 5) j;
   INSERT INTO app.branches (id, company_id, code, name) SELECT md5('p' || j)::uuid, '${ID.company(1)}', 'P' || j, 'x' FROM generate_series(1, 200) j;
-  INSERT INTO test_fixture.memberships SELECT md5('c' || i)::uuid, md5('u' || i)::uuid, true FROM generate_series(1, 10000) i;
-  INSERT INTO test_fixture.sessions SELECT sha256(('s' || i)::bytea), md5('u' || i)::uuid, md5('s' || i)::uuid, false FROM generate_series(1, 30000) i;
+  INSERT INTO app.users (id, display_name) SELECT md5('u' || i)::uuid, 'u' FROM generate_series(1, 30000) i;
+  INSERT INTO app.company_memberships (id, company_id, user_id) SELECT md5('m' || i)::uuid, md5('c' || (i % 10000 + 1))::uuid, md5('u' || i)::uuid FROM generate_series(1, 30000) i;
+  INSERT INTO app.sessions (id, user_id, token_hash, pending_mfa, expires_at) SELECT md5('s' || i)::uuid, md5('u' || (i % 30000 + 1))::uuid, sha256(('s' || i)::bytea), false, now() + interval '7 days' FROM generate_series(1, 100000) i;
   CREATE TABLE app.bench_branches AS SELECT * FROM app.branches;
   CREATE INDEX ON app.bench_branches (company_id, lower(code));
   CREATE FUNCTION app.bench_company() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('app.cid', true), '')::uuid $$;

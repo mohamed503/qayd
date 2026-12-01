@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import test from 'node:test';
 import { connect, database, fails, uid, ID } from './harness.mjs';
 
@@ -7,6 +8,16 @@ const FKS = `SELECT c.conname AS name, c.conrelid::regclass::text AS src, c.conf
   (SELECT array_agg(a.attname::text ORDER BY k.i) FROM unnest(c.conkey) WITH ORDINALITY k(n, i) JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.n) AS cols,
   (SELECT array_agg(a.attname::text ORDER BY k.i) FROM unnest(c.confkey) WITH ORDINALITY k(n, i) JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.n) AS refs
   FROM pg_constraint c WHERE c.contype = 'f' AND c.connamespace = 'app'::regnamespace ORDER BY 1`;
+
+const FILL = `
+  INSERT INTO app.password_credentials VALUES ('${ID.user(1)}', 'argon2id', substr(sha256('s'), 1, 16), NULL, 64, 1, 1, 1, sha256('v'));
+  INSERT INTO app.email_tokens (id, token_hash, purpose, user_id, contact, expires_at) VALUES ('${uid(980001)}', sha256('a'), 'reset', '${ID.user(1)}', 'a@x.test', now());
+  INSERT INTO app.login_devices (id, user_id, token_hash, expires_at) VALUES ('${uid(980002)}', '${ID.user(1)}', sha256('b'), now());
+  INSERT INTO app.security_events (id, user_id, session_id, kind) VALUES ('${uid(980003)}', '${ID.user(1)}', '${uid(950001)}', 'test');
+  INSERT INTO app.mfa_totp VALUES ('${ID.user(1)}', sha256('x') || sha256('y'), 1);
+  INSERT INTO app.mfa_recovery_codes VALUES ('${ID.user(1)}', sha256('c'));
+  INSERT INTO app.mfa_reset_requests (id, user_id, confirm_hash, cancel_hash) VALUES ('${uid(980004)}', '${ID.user(1)}', sha256('d'), sha256('e'));
+  INSERT INTO app.invitations (id, company_id, contact, token_hash, invited_by_membership_id, expires_at) VALUES ('${uid(980005)}', '${ID.company(1)}', 'i@x.test', sha256('f'), '${uid(1051)}', now())`;
 
 async function insertCopy(su, table, row) {
   const gen = await su.query('SELECT attname FROM pg_attribute WHERE attrelid = $1::regclass AND attgenerated <> $2', [table, '']);
@@ -17,31 +28,39 @@ async function insertCopy(su, table, row) {
 
 test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () => {
   const { su } = await database();
+  await su.query(FILL);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 11);
-  const pick = async (t, n) => (await su.query(
-    `SELECT * FROM ${t} WHERE ${t === 'app.companies' ? 'id' : t === 'app.company_groups' ? '$1::uuid IS NOT NULL OR id' : 'company_id'} = $1 ORDER BY 1, 2 LIMIT 1`, [ID.company(n)])).rows[0];
+  assert.equal(fks.length, 26);
+  const pick = async (t, n) => {
+    const has = (await su.query("SELECT 1 FROM pg_attribute WHERE attrelid = $1::regclass AND attname = 'company_id'", [t])).rowCount > 0;
+    const key = t === 'app.companies' ? 'id' : has ? 'company_id' : null;
+    return (await su.query(`SELECT * FROM ${t} ${key ? `WHERE ${key} = $1` : ''} ORDER BY 1 LIMIT 1`, key ? [ID.company(n)] : [])).rows[0];
+  };
   let k = 0;
   let crossed = 0;
   for (const fk of fks) {
     k += 1;
     const row = await pick(fk.src, 1);
     const foreign = fk.dst === 'app.company_groups' ? null : await pick(fk.dst, 2);
+    for (const c of ['token_hash', 'code_hash', 'confirm_hash', 'cancel_hash']) if (c in row) row[c] = crypto.randomBytes(32);
     if ('id' in row) row.id = uid(700000 + k);
+    for (const c of ['subject', 'contact']) if (c in row) row[c] = `x${k}@x.test`;
     if ('code' in row) row.code = `X${k}`;
     if ('is_default' in row) row.is_default = false;
     if (fk.cols.length === 1) {
-      assert.ok(['app.companies', 'app.company_groups'].includes(fk.dst), fk.name);
+      assert.ok(['app.companies', 'app.company_groups', 'app.users', 'app.sessions'].includes(fk.dst), fk.name);
       row[fk.cols[0]] = uid(799999);
+      if (fk.cols[0] === 'used_by') row.used_at = new Date();
     } else {
       assert.equal(fk.cols[0], 'company_id', fk.name);
       assert.equal(fk.refs[0], 'company_id', fk.name);
       fk.cols.forEach((c, i) => { if (i > 0 && c !== 'sellable') row[c] = foreign[fk.refs[i]]; });
       crossed += 1;
     }
-    await fails(insertCopy(su, fk.src, row), '23503', fk.name);
+    const err = await fails(insertCopy(su, fk.src, row), '23503');
+    assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 6);
+  assert.equal(crossed, 7);
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });
@@ -59,7 +78,7 @@ test('T21 لا حذف لمن له تابع، ولا CASCADE، ولكل FK فهر
   await su.query('DELETE FROM app.activities WHERE id = $1', [ID.activity(1, 2)]); // بلا تابع: ضابط
   const idx = (await su.query(`SELECT i.indrelid::regclass::text AS t, (SELECT array_agg(a.attname::text ORDER BY k.i)
     FROM unnest(i.indkey::int2[]) WITH ORDINALITY k(n, i) LEFT JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.n) AS cols
-    FROM pg_index i WHERE i.indpred IS NULL AND i.indrelid IN (SELECT oid FROM pg_class WHERE relnamespace = 'app'::regnamespace)`)).rows;
+    FROM pg_index i WHERE (i.indpred IS NULL OR pg_get_expr(i.indpred, i.indrelid) LIKE '(% IS NOT NULL)') AND i.indrelid IN (SELECT oid FROM pg_class WHERE relnamespace = 'app'::regnamespace)`)).rows;
   for (const f of fks) {
     const lead = (cols) => [...cols.slice(0, f.cols.length)].sort().join() === [...f.cols].sort().join();
     assert.ok(idx.some((x) => x.t === f.src && lead(x.cols)), `index for ${f.name}`);

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { cleanEnv } from '../pg/lib.mjs';
-import { contextKey, migrate, MIGRATIONS_DIR, readMigrations } from '../../database/v2/migrate.mjs';
+import { adminCommand, migrate, MIGRATIONS_DIR, readMigrations } from '../../database/v2/migrate.mjs';
 import { dropDev } from '../../database/v2/drop-dev.mjs';
 import { connect, count, database, fails, HOST, inContext, PORT, token, uid, ID, TABLES } from './harness.mjs';
 
@@ -36,7 +36,7 @@ test('T24 المشغّل: تكرار، تزامن، تعديل، فشل، ورف
   fs.rmSync(path.join(gap, files[0]));
   await assert.rejects(migrate({ ...o, dir: gap }), /MIGRATION_SEQUENCE/);
   const tx = copyDir('tx');
-  fs.writeFileSync(path.join(tx, `000${files.length + 1}_tx.sql`), 'SELECT 1;\nCOMMIT;\n');
+  fs.writeFileSync(path.join(tx, `${String(files.length + 1).padStart(4, "0")}_tx.sql`), 'SELECT 1;\nCOMMIT;\n');
   await assert.rejects(migrate({ ...o, dir: tx }), /MIGRATION_TRANSACTION_CONTROL/);
   // نهايات الأسطر لا تغيّر البصمة
   const crlf = copyDir('crlf');
@@ -44,7 +44,7 @@ test('T24 المشغّل: تكرار، تزامن، تعديل، فشل، ورف
   assert.deepEqual(await migrate({ ...o, dir: crlf }), []);
 
   const bad = copyDir('bad');
-  fs.writeFileSync(path.join(bad, `000${files.length + 1}_bad.sql`), 'SET LOCAL ROLE qayd_owner; CREATE TABLE app.half (id int); SELECT 1/0;');
+  fs.writeFileSync(path.join(bad, `${String(files.length + 1).padStart(4, "0")}_bad.sql`), 'SET LOCAL ROLE qayd_owner; CREATE TABLE app.half (id int); SELECT 1/0;');
   await assert.rejects(migrate({ ...o, dir: bad }), /MIGRATION_FAILED/);
   assert.equal((await su.query("SELECT to_regclass('app.half') AS t")).rows[0].t, null);
   assert.equal((await su.query('SELECT count(*)::int AS n FROM app_migrations.ledger')).rows[0].n, files.length);
@@ -59,7 +59,7 @@ test('T24 المشغّل: تكرار، تزامن، تعديل، فشل، ورف
   const clean = await database();
   await clean.su.end();
   assert.deepEqual(await dropDev({ port: PORT, database: clean.name, user: 'postgres' }), [], 'shared roles are kept');
-  assert.equal((await su.query("SELECT count(*)::int AS n FROM pg_roles WHERE rolname LIKE 'qayd%'")).rows[0].n, 7);
+  assert.equal((await su.query("SELECT count(*)::int AS n FROM pg_roles WHERE rolname LIKE 'qayd%'")).rows[0].n, 8);
   await fails(connect(clean.name), '3D000');
 });
 
@@ -71,7 +71,7 @@ test('T25 نسخة واستعادة بدور النسخ: تطابق كامل، �
     return r.stdout;
   };
   const file = path.join(process.env.PGV2_TMP, 'v2.dump.sql');
-  run('pg_dump', ['-h', HOST, '-p', String(PORT), '-U', 'qayd_backup', '--exclude-schema=app_secret', '--exclude-schema=ext', '--exclude-schema=test_fixture', '-f', file, src.name]);
+  run('pg_dump', ['-h', HOST, '-p', String(PORT), '-U', 'qayd_backup', '--exclude-schema=app_secret', '--exclude-schema=ext', '-f', file, src.name]);
   const dump = fs.readFileSync(file, 'utf8');
   const secret = (await src.su.query("SELECT encode(secret, 'hex') AS s FROM app_secret.context_keys")).rows[0].s;
   assert.ok(!dump.includes(secret));
@@ -93,16 +93,11 @@ test('T25 نسخة واستعادة بدور النسخ: تطابق كامل، �
     UNION ALL SELECT indexdef FROM pg_indexes WHERE schemaname = 'app') s`;
   assert.equal((await dst.su.query(structure)).rows[0].h, (await src.su.query(structure)).rows[0].h);
 
-  // الجلسات الاختبارية خارج النسخة: تُنقل للتحقق من المفتاح وحده
-  await dst.su.query(`CREATE SCHEMA test_fixture; CREATE TABLE test_fixture.sessions AS SELECT sha256('x') AS token_hash, '${ID.user(1)}'::uuid AS user_id, '${uid(1)}'::uuid AS session_id, false AS revoked;
-    CREATE TABLE test_fixture.memberships AS SELECT '${ID.company(1)}'::uuid AS company_id, '${ID.user(1)}'::uuid AS user_id, true AS active;
-    GRANT USAGE ON SCHEMA test_fixture TO qayd_context; GRANT SELECT ON ALL TABLES IN SCHEMA test_fixture TO qayd_context`);
-  await dst.su.query('UPDATE test_fixture.sessions SET token_hash = sha256($1)', [token('u1')]);
   const app = await connect(dst.name, 'qayd_app');
   await fails(inContext(app, token('u1'), ID.company(1), () => {})); // بلا مفتاح
   assert.equal(await count(app, 'branches'), 0);
   assert.deepEqual(await migrate({ port: PORT, database: dst.name }), []);
-  await contextKey('ensure-key', { port: PORT, database: dst.name });
+  await adminCommand('ensure-key', { port: PORT, database: dst.name });
   assert.equal(await inContext(app, token('u1'), ID.company(1), () => count(app, 'branches')), 2);
 });
 
