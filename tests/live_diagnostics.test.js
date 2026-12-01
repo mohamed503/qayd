@@ -523,3 +523,19 @@ test('[LOCAL SIMULATION] 13. [Phase 2.1] توحيد سجل الترحيلات و
   assert.ok(findCheck(unconfigured.report, 'supabase_extended_rpcs_016_023'));
   assert.ok(findCheck(unconfigured.report, 'supabase_storage_buckets'));
 });
+
+test('F13: نوع التخزين من محوّل الخادم الفعلي لا من وجود المفاتيح، وبلا شبكة', async () => {
+  const off = async () => { throw new Error('offline'); };
+  const mode = async (env) => {
+    const { report } = await runLiveDiagnostics({ rootDir: process.cwd(), env, fetchImpl: off, writeReports: false, runAppSelfCheck: false });
+    const c = findCheck(report, 'storage_mode_status');
+    return [c.status, /Active Mode: (\S+)/.exec(c.evidence)[1]];
+  };
+  assert.deepEqual(await mode(MOCK_ENV_FULL), ['PASS', 'supabase-postgres']);
+  assert.deepEqual(await mode({ ...MOCK_ENV_FULL, STORAGE_MODE: 'local' }), ['WARNING', 'local-disk']); // مفاتيح موجودة والمحوّل محلي
+  assert.deepEqual(await mode({}), ['WARNING', 'local-disk']);
+  // إعداد يرفضه الخادم نفسه: لا نوع يُعلن
+  assert.deepEqual(await mode({ ...MOCK_ENV_FULL, STORAGE_MODE: 'local', NODE_ENV: 'production' }), ['FAIL', 'none']);
+  assert.deepEqual(await mode({ SUPABASE_URL: MOCK_ENV_FULL.SUPABASE_URL }), ['FAIL', 'none']);
+  assert.deepEqual(await mode({ REQUIRE_SUPABASE: 'true' }), ['FAIL', 'none']);
+});

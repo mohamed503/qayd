@@ -18,7 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isUsableApiKey } from '../server/ai-provider.js';
 import { createAppServer } from '../server/index.js';
-import { DiskPersistenceAdapter } from '../server/storage.js';
+import { createPersistenceAdapter, DiskPersistenceAdapter } from '../server/storage.js';
 
 export const ALLOWED_STATUSES = ['PASS', 'FAIL', 'WARNING', 'NOT TESTED', 'NOT VERIFIABLE', 'SKIPPED'];
 
@@ -1275,22 +1275,35 @@ export async function runLiveDiagnostics({
   // =========================================================================
   // 9. حالة التخزين (Storage Mode & Local Data Readiness)
   // =========================================================================
-  const storageMode = supaReady ? 'supabase-postgres' : 'local-disk';
+  // F13: النوع من دالة الخادم نفسها بالبيئة المفحوصة (بلا شبكة)، لا استنتاجاً من وجود المفاتيح.
+  let storageMode = null;
+  let storageRefusal = null;
+  const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qayd-storage-probe-'));
+  try {
+    storageMode = createPersistenceAdapter({ dataDir: probeDir, env }).mode;
+  } catch (err) {
+    storageRefusal = err.code || 'STORAGE_ADAPTER_FAILED';
+  } finally {
+    fs.rmSync(probeDir, { recursive: true, force: true });
+  }
+  const storageOnSupabase = storageMode === 'supabase-postgres';
   const dataDirPath = path.join(rootDir, 'data');
   const dataDirExists = fs.existsSync(dataDirPath);
   addCheck({
     id: 'storage_mode_status',
     section: '9. حالة التخزين',
     title: 'حالة طبقة التخزين الفعّالة (Supabase / Local Disk)',
-    status: supaPartial ? 'FAIL' : supaReady ? 'PASS' : 'WARNING',
-    severity: supaPartial ? 'P0' : supaReady ? null : 'P2',
-    category: supaPartial ? 'Config Incomplete' : supaReady ? 'PASS' : 'Local Fallback Mode',
-    reason: supaPartial
-      ? 'تهيئة Supabase جزئية — سيرفض الخادم التشغيل لمنع التحويل الصامت إلى القرص المحلي'
-      : supaReady
+    status: storageRefusal ? 'FAIL' : storageOnSupabase ? 'PASS' : 'WARNING',
+    severity: storageRefusal ? 'P0' : storageOnSupabase ? null : 'P2',
+    category: storageRefusal ? 'Config Incomplete' : storageOnSupabase ? 'PASS' : 'Local Fallback Mode',
+    reason: storageRefusal
+      ? `سيرفض الخادم التشغيل بهذه الإعدادات (${storageRefusal}) لمنع التحويل الصامت إلى القرص المحلي`
+      : storageOnSupabase
         ? ''
-        : 'يعمل الخادم محلياً على القرص (local-disk) لعدم ضبط متغيرات Supabase',
-    evidence: `Active Mode: ${storageMode} | Unified System RPC: save_complete_system_state_atomic | Local data/: ${dataDirExists ? 'موجود' : 'يُنشأ عند التشغيل'}`,
+        : supaReady
+          ? 'مفاتيح Supabase موجودة لكن الخادم سيعمل على القرص المحلي (STORAGE_MODE=local)'
+          : 'يعمل الخادم محلياً على القرص (local-disk) لعدم ضبط متغيرات Supabase',
+    evidence: `Active Mode: ${storageMode || 'none'} | Unified System RPC: save_complete_system_state_atomic | Local data/: ${dataDirExists ? 'موجود' : 'يُنشأ عند التشغيل'}`,
     durationMs: 1,
   });
 

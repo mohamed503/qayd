@@ -1685,17 +1685,17 @@ export class SupabasePersistenceAdapter {
   }
 }
 
-export function createPersistenceAdapter({ dataDir = null } = {}) {
-  const url = String(process.env.SUPABASE_URL || '').trim();
-  const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  const forceSupabase = String(process.env.STORAGE_MODE || '').trim().toLowerCase() === 'supabase'
-    || process.env.REQUIRE_SUPABASE === 'true';
+export function createPersistenceAdapter({ dataDir = null, env = process.env } = {}) {
+  const url = String(env.SUPABASE_URL || '').trim();
+  const key = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const forceSupabase = String(env.STORAGE_MODE || '').trim().toLowerCase() === 'supabase'
+    || env.REQUIRE_SUPABASE === 'true';
   const hasUrl = isConfiguredEnvValue(url);
   const hasKey = isConfiguredEnvValue(key);
 
-  const explicitLocal = String(process.env.STORAGE_MODE || '').trim().toLowerCase() === 'local';
+  const explicitLocal = String(env.STORAGE_MODE || '').trim().toLowerCase() === 'local';
   if (explicitLocal) {
-    if (process.env.NODE_ENV === 'production' || forceSupabase) {
+    if (env.NODE_ENV === 'production' || forceSupabase) {
       const err = new Error('STORAGE_MODE=local ممنوع في الإنتاج أو مع REQUIRE_SUPABASE');
       err.code = 'STORAGE_LOCAL_FORBIDDEN';
       err.statusCode = 503;
