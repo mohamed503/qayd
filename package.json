@@ -17,7 +17,9 @@
     "test:backup": "node tests/pg/backup-drill.mjs",
     "perf:baseline": "node tests/perf/baseline.mjs",
     "perf:pgsize": "node tests/perf/pg-size.mjs",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:pg2": "node tests/pg-v2/run.mjs",
+    "perf:pg2": "node tests/pg-v2/run.mjs --perf"
   },
   "engines": {
     "node": ">=18.0.0"
@@ -35,5 +37,8 @@
   "license": "PROPRIETARY",
   "devDependencies": {
     "@playwright/test": "1.65.1"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
   }
 }

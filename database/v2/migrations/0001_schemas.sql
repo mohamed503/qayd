@@ -1,0 +1,18 @@
+-- الامتيازات الافتراضية عامة لكل مالك: داخل schema لا تُسقط منح PUBLIC المدمج.
+SET LOCAL ROLE qayd_context;
+ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+
+SET LOCAL ROLE qayd_owner;
+ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES REVOKE USAGE ON TYPES FROM PUBLIC;
+
+CREATE SCHEMA app;
+CREATE SCHEMA app_private;
+
+GRANT USAGE, CREATE ON SCHEMA app, app_private TO qayd_context;
+GRANT USAGE ON SCHEMA app TO qayd_app, qayd_backup;
+GRANT USAGE ON SCHEMA app_migrations TO qayd_backup;
+
+-- جدول جديد لا يُنسى من النسخة الاحتياطية.
+ALTER DEFAULT PRIVILEGES IN SCHEMA app GRANT SELECT ON TABLES TO qayd_backup;
+ALTER DEFAULT PRIVILEGES IN SCHEMA app GRANT SELECT ON SEQUENCES TO qayd_backup;
