@@ -129,6 +129,25 @@ test('A3 معاملة طويلة متأخرة لا تفلت من الختم، و
   assert.equal((await verify(app)).ok, true);
 });
 
+test('A7 تراكم كبير يُختم بخطوات محدودة والعامل يكملها، والمراجعة سليمة', async () => {
+  const app = await shop();
+  await app.su.query(`INSERT INTO app.audit_events (company_id, id, actor_id, action, entity_type, entity_id, epoch, tx)
+    SELECT CASE i % 2 WHEN 0 THEN '${ID.company(1)}'::uuid ELSE '${ID.company(2)}'::uuid END, gen_random_uuid(), '${ID.user(1)}', 'bulk', 'doc', gen_random_uuid(), 1, i FROM generate_series(1, 50000) i WHERE i < pg_snapshot_xmin(pg_current_snapshot())::text::bigint`);
+  await app.su.query('SET ROLE qayd_ops');
+  const step = async () => (await app.su.query('SELECT * FROM app_private.seal_step(100)')).rows[0];
+  let n = 0;
+  let r;
+  do { r = await step(); n += 1; } while (r.more && n < 20);
+  assert.ok(n > 3 || !r.more);
+  await app.su.query('RESET ROLE');
+  await app.su.query("UPDATE app.jobs SET available_at = now() - interval '1 second' WHERE kind = 'audit.seal'");
+  await app.worker.jobOnce();
+  assert.equal(await app.count('audit_events', "tx < (SELECT sealed_upto FROM app.audit_state)"), await app.count('audit_events', "action = 'bulk'"));
+  assert.equal((await verify(app)).ok, true);
+  const s = (await app.su.query('SELECT sum(events)::int AS n, max(upto_tx - from_tx)::int AS w FROM app.audit_seals')).rows[0];
+  assert.equal(s.n, await app.count('audit_events'));
+});
+
 test('A4 بعد الاستعادة: يُختم الباقي ويبدأ epoch جديد، وأرقام معاملات تتكرر لا تكسر السلسلة', async () => {
   const app = await shop();
   for (let i = 0; i < 3; i += 1) await app.sale();

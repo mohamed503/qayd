@@ -118,7 +118,7 @@ test('S28 العضوية: انتقالات، عودة بالصف نفسه، ول
   assert.deepEqual(ev, ['invitation_accepted', 'member_active', 'member_ended', 'member_invited', 'member_suspended']);
 });
 
-test('S29 العقود: لا أمر شركة يعمل لـ qayd_app، والتدقيق مغلق حتى R3-4', async () => {
+test('S29 العقود: لا أمر شركة يعمل لـ qayd_app إلا بالغلاف، ولا أثر بلا تدقيقه', async () => {
   const app = await startApp();
   const boss = await app.user('b29@x.test');
   await app.member(boss.id, 1);
@@ -133,9 +133,10 @@ test('S29 العقود: لا أمر شركة يعمل لـ qayd_app، والتد
   await app.su.query(`SET ROLE qayd_owner; CREATE FUNCTION app.t29() RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $f$ SELECT app_private.cmd_invite(gen_random_uuid(), 'a@b.c', decode(repeat('00', 32), 'hex'), '[]') $f$;
     GRANT EXECUTE ON FUNCTION app.t29() TO qayd_app; RESET ROLE`);
   await fails(inside('SELECT app.t29()'), '42501');
-  // صلاحية حقيقية وتدقيق مغلق ⇒ لا أثر أيضاً
+  // صلاحية حقيقية وتدقيق يفشل ⇒ لا أثر أيضاً
   await app.grant(boss.id, 1);
-  await fails(inside('SELECT app.t29()'), '0A000');
+  await app.su.query('ALTER TABLE app.audit_events ADD CONSTRAINT stop CHECK (false) NOT VALID');
+  await fails(inside('SELECT app.t29()'), '23514');
   assert.equal((await app.su.query('SELECT count(*)::int AS n FROM app.invitations')).rows[0].n, 0);
 });
 

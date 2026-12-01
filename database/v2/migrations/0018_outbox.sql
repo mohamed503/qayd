@@ -262,12 +262,12 @@ BEGIN
   RETURN v;
 END $$;
 
-CREATE FUNCTION app.worker_seal_audit() RETURNS integer
-LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$ SELECT app_private.seal_audit() $$;
-CREATE FUNCTION app.worker_purge_operations() RETURNS integer
-LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$ SELECT app_private.purge_operations(5000) $$;
+CREATE FUNCTION app.worker_seal_audit() RETURNS boolean
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$ SELECT r.more FROM app_private.seal_step(20000) r $$;
+CREATE FUNCTION app.worker_purge_operations() RETURNS boolean
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$ SELECT app_private.purge_operations(5000) >= 5000 $$;
 -- المرسل والملغى بعد 30 يوماً؛ الميت والمراجَع يبقيان حتى يُنظر فيهما.
-CREATE FUNCTION app.worker_purge_outbox() RETURNS integer
+CREATE FUNCTION app.worker_purge_outbox() RETURNS boolean
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
 DECLARE
   v uuid[];
@@ -275,7 +275,7 @@ BEGIN
   v := ARRAY(SELECT o.id FROM app.outbox o WHERE o.closed_at < now() - interval '30 days' AND o.status IN ('sent', 'cancelled') ORDER BY o.closed_at LIMIT 5000);
   DELETE FROM app.outbox_attempts a WHERE a.outbox_id = ANY (v);
   DELETE FROM app.outbox o WHERE o.id = ANY (v);
-  RETURN cardinality(v);
+  RETURN cardinality(v) >= 5000;
 END $$;
 
 -- الاستعادة: روابط النسخة ملغاة فلا تُرسل، ولا إيجار لعامل قديم، وepoch تدقيق جديد.

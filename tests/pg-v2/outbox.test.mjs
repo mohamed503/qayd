@@ -136,7 +136,8 @@ test('B4 عدالة: شركة بعشرة آلاف رسالة لا تؤخر أخ�
   assert.ok(times[15] < 100, `claim ${times[15]}ms`);
   // الحذف: المرسل القديم فقط
   let n = 0;
-  do { n = (await c.query('SELECT app.worker_purge_outbox() AS n')).rows[0].n; } while (n > 0);
+  while ((await c.query('SELECT app.worker_purge_outbox() AS more')).rows[0].more) n += 1;
+  assert.equal(n, 4);
   assert.equal(await app.count('outbox', "closed_at < now() - interval '30 days'"), 0);
   assert.ok(await app.count('outbox') > 9000);
 });

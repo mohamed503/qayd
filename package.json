@@ -21,7 +21,8 @@
     "test:pg2": "node tests/pg-v2/run.mjs",
     "perf:pg2": "node tests/pg-v2/run.mjs --perf",
     "perf:auth2": "node tests/pg-v2/run.mjs --perf-auth",
-    "perf:authz": "node tests/pg-v2/run.mjs --perf-authz"
+    "perf:authz": "node tests/pg-v2/run.mjs --perf-authz",
+    "perf:envelope": "node tests/pg-v2/run.mjs --perf-envelope"
   },
   "engines": {
     "node": ">=24.7.0"

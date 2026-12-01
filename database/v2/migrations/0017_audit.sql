@@ -166,21 +166,40 @@ BEGIN
   RETURN n;
 END $$;
 
--- كل ما تحت أقدم معاملة جارية استقر: لا صف متأخر يدخل نطاقاً خُتم. دوري لا مع كل أمر.
-CREATE FUNCTION app_private.seal_audit() RETURNS integer
+-- كل ما تحت أقدم معاملة جارية استقر: لا صف متأخر يدخل نطاقاً خُتم. دوري لا مع كل أمر، وبخطوات محدودة: تراكم مليون حدث لا يتجاوز مهلة العامل.
+CREATE FUNCTION app_private.seal_step(p_max bigint, OUT sealed integer, OUT more boolean)
 LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, app, pg_temp AS $$
 DECLARE
   s app.audit_state;
   v_horizon bigint;
-  n integer;
+  v_first bigint;
 BEGIN
+  sealed := 0;
+  more := false;
   SELECT * INTO s FROM app.audit_state FOR UPDATE;
   v_horizon := pg_snapshot_xmin(pg_current_snapshot())::text::bigint;
   IF v_horizon <= s.sealed_upto THEN
-    RETURN 0;
+    RETURN;
   END IF;
-  n := app_private.seal_range(s.epoch, s.sealed_upto, v_horizon);
-  UPDATE app.audit_state SET sealed_upto = v_horizon, seals = seals + n;
+  SELECT min(e.tx) INTO v_first FROM app.audit_events e WHERE e.epoch = s.epoch AND e.tx >= s.sealed_upto AND e.tx < v_horizon;
+  IF v_first + p_max < v_horizon THEN
+    v_horizon := v_first + p_max;
+    more := true;
+  END IF;
+  sealed := app_private.seal_range(s.epoch, s.sealed_upto, v_horizon);
+  UPDATE app.audit_state SET sealed_upto = v_horizon, seals = seals + sealed;
+END $$;
+CREATE FUNCTION app_private.seal_audit() RETURNS integer
+LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, app, pg_temp AS $$
+DECLARE
+  r record;
+  n integer := 0;
+BEGIN
+  LOOP
+    SELECT * INTO r FROM app_private.seal_step(20000);
+    n := n + r.sealed;
+    EXIT WHEN NOT r.more;
+  END LOOP;
   RETURN n;
 END $$;
 

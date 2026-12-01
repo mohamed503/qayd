@@ -107,20 +107,20 @@ test('P28 IDOR: كل مسار × معرّفات شركة أخرى وخارج ا�
   for (const p of Object.keys(COMPANY_READS)) {
     const seen = new Set();
     for (const id of [ID.company(2), ID.company(3), crypto.randomUUID(), uid(0)]) for (const c of [cashier, owner]) seen.add(shape(await c.get(fill(p, { id }))));
-    assert.deepEqual([...seen], [JSON.stringify([403, 'COMPANY_FORBIDDEN', ['error', 'requestId']])], p);
+    assert.deepEqual([...seen], [JSON.stringify([403, 'COMPANY_FORBIDDEN', ['error', 'message', 'requestId']])], p);
   }
   // معرّف داخلي: عضو شركة أخرى = مجهول = خارج النطاق
   const inB = await member('cashier', { branch: B });
   const other = await member('cashier', {}, 2);
   const foreignRole = await w.role(['orders.view'], { n: 2 });
   const same = async (c, urls, want) => { const s = new Set(); for (const u of urls) s.add(shape(await c.get(u))); assert.deepEqual([...s], [JSON.stringify(want)]); };
-  const nf = [404, 'NOT_FOUND', ['error', 'requestId']];
+  const nf = [404, 'NOT_FOUND', ['error', 'message', 'requestId']];
   await same(owner, [other.membership, crypto.randomUUID(), uid(2051)].map((m) => `${base()}/members/${m}/grants`), nf);
   await same(admin, [other.membership, inB.membership, uid(1051), crypto.randomUUID()].map((m) => `${base()}/members/${m}/grants`), nf);
   await same(owner, [foreignRole, crypto.randomUUID()].map((m) => `${base()}/roles/${m}/holders`), nf);
   must(await owner.get(`${base()}/members/${inB.membership}/grants`), 200); // ضوابط
   // الكاشير: لا أعضاء ولا أدوار، والرد نفسه لموجود ومجهول
-  await same(cashier, [`${base()}/members`, `${base()}/roles`, ...[inB.membership, uid(1051), crypto.randomUUID()].map((m) => `${base()}/members/${m}/grants`), `${base()}/roles/${ROLE.cashier}/holders`], [403, 'FORBIDDEN', ['error', 'requestId']]);
+  await same(cashier, [`${base()}/members`, `${base()}/roles`, ...[inB.membership, uid(1051), crypto.randomUUID()].map((m) => `${base()}/members/${m}/grants`), `${base()}/roles/${ROLE.cashier}/holders`], [403, 'FORBIDDEN', ['error', 'message', 'requestId']]);
   // نطاق فرع أ: أعضاء ومنح وحاملون في أ فقط
   const both = await member('cashier', { branch: A });
   await w.grant({ membership: both.membership }, 'cashier', { branch: B });

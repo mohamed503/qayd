@@ -7,25 +7,30 @@ const errorCode = (err) => {
   return c || 'ERROR';
 };
 
-// مهام دورية تنفذها القاعدة نفسها.
+// مهام دورية تنفذها القاعدة نفسها بدفعات؛ true = بقي المزيد.
 const JOBS = {
-  'audit.seal': 'SELECT app.worker_seal_audit()',
-  'auth.purge': 'SELECT app.worker_purge_auth()',
-  'operations.purge': 'SELECT app.worker_purge_operations()',
-  'outbox.purge': 'SELECT app.worker_purge_outbox()',
+  'audit.seal': 'SELECT app.worker_seal_audit() AS more',
+  'auth.purge': 'SELECT app.worker_purge_auth() AS more',
+  'operations.purge': 'SELECT app.worker_purge_operations() AS more',
+  'outbox.purge': 'SELECT app.worker_purge_outbox() AS more',
 };
 
 export class Worker {
   /** @param {{ pool: import('pg').Pool, origin: string, mailer: { send: Function }, log?: Function, jobs?: object, topics?: object, batch?: number, perLane?: number, leaseSeconds?: number, pollMs?: number, sendTimeoutMs?: number }} o */
   constructor({ pool, origin, mailer, log = () => {}, jobs = {}, topics = {}, batch = 50, perLane = 10, leaseSeconds = 60, pollMs = 2000, sendTimeoutMs = 30000 }) {
     Object.assign(this, { pool, origin, mailer, log, batch, perLane, leaseSeconds, pollMs, sendTimeoutMs });
-    this.jobs = { ...Object.fromEntries(Object.entries(JOBS).map(([k, sql]) => [k, async () => { await this.pool.query(sql); }])), ...jobs };
+    this.jobs = { ...Object.fromEntries(Object.entries(JOBS).map(([k, sql]) => [k, (j) => this.#batches(sql, j)])), ...jobs };
     // الإرسال أطول من الإيجار = إرسال مزدوج.
     if (sendTimeoutMs >= leaseSeconds * 1000) throw new Error('WORKER_LEASE');
     this.topics = { ...Object.fromEntries(Object.keys(MAIL).map((t) => [t, (m) => this.#mail(m)])), ...topics };
     this.after = null;
     this.running = null;
     this.stopped = false;
+  }
+
+  /** دفعة بعد دفعة، مع تمديد الإيجار. */
+  async #batches(sql, j) {
+    while ((await this.pool.query(sql)).rows[0].more === true) await j.step(j.cursor);
   }
 
   async #mail(m) {
