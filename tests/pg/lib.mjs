@@ -95,7 +95,7 @@ export function safeRemoveTempDir(targetPath, expectedPrefix = 'qayd-pg-') {
   fs.rmSync(resolvedTarget, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
 }
 
-export async function createTempPgCluster({ prefix = 'cluster', user = 'postgres' } = {}) {
+export async function createTempPgCluster({ prefix = 'cluster', user = 'postgres', options = '' } = {}) {
   const pg = resolvePgBin();
   const port = await getFreePort();
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), `qayd-pg-${prefix}-`));
@@ -111,7 +111,7 @@ export async function createTempPgCluster({ prefix = 'cluster', user = 'postgres
     runExecFile(pg.initdb, ['-D', dataDir, '-U', user, '-A', 'trust', '-E', 'UTF8', '--locale=C']);
     execFileSync(
       pg.pgCtl,
-      ['-D', dataDir, '-l', logFile, '-o', `-p ${port} -c listen_addresses=127.0.0.1`, '-w', 'start'],
+      ['-D', dataDir, '-l', logFile, '-o', `-p ${port} -c listen_addresses=127.0.0.1 ${options}`, '-w', 'start'],
       { env: cleanEnv(), stdio: 'ignore' }
     );
     started = true;

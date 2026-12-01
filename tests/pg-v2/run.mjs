@@ -12,7 +12,9 @@ const BOOT = path.join(ROOT, 'database/v2/bootstrap');
 const perf = process.argv.find((x) => x.startsWith('--perf'));
 const only = perf ? undefined : process.argv[2];
 
-const cluster = await createTempPgCluster({ prefix: 'v2' });
+const cluster = await createTempPgCluster({ prefix: 'v2',
+  // نحو 170 قاعدة مؤقتة: كل DROP DATABASE يفرض checkpoint يزامنها كلها على القرص. لا اختبار يعيد تشغيل الخادم؛ والقياس يبقى بـfsync.
+  options: perf ? '' : '-c fsync=off' });
 let status = 1;
 try {
   cluster.psqlFile(path.join(BOOT, '01_roles.sql'));
