@@ -896,3 +896,19 @@ test('STEP 105D [2/2]: تطابق dist/mashroui-min-beiti-v2.html مع جميع 
   assert.ok(distHtml.includes('posGrpProdChecklist'), 'يجب احتواء dist على محرر المجموعات السريعة');
   assert.ok(distHtml.includes('data-pick-ret-inv'), 'يجب احتواء dist على جدول المرتجع المرحلي');
 });
+
+test('F29: بيع منتج ذي متغيرات بلا متغير يُرفض كلياً بلا أثر، وإرجاع فاتورة قديمة بلا متغير يبقى ممكناً', () => {
+  const state = createEmptyProjectState({ projectName: 'متجر' });
+  state.menuItems = [{ id: 'p-var', name: 'حذاء', price: 100, costPrice: 60, isActive: true, variants: [{ id: 'v-1', label: '40', price: 100, stock: 5, isActive: true }] }];
+  const { shift } = openPosShift(state, { openingCashLYD: 0 }, { userId: 'u1', role: 'owner' });
+  const before = JSON.stringify(state);
+  const sell = (items, key) => posCheckout(state, { shiftId: shift.id, items, payments: [{ method: 'cash', amount: 100 }], idempotencyKey: key }, { userId: 'u1', role: 'owner' });
+  assert.throws(() => sell([{ productId: 'p-var', qty: 1 }], 'k-1'), (e) => e.code === 'VARIANT_REQUIRED' && e.statusCode === 400);
+  assert.equal(JSON.stringify(state), before);
+  const ok = sell([{ productId: 'p-var', variantId: 'v-1', qty: 1 }], 'k-2');
+  assert.deepEqual(ok.stockAfter, [{ productId: 'p-var', variantId: 'v-1', onHand: 4 }]);
+  const legacy = ok.invoice;
+  legacy.items[0].variantId = null;
+  const ret = posReturn(state, { originalInvoiceId: legacy.id, shiftId: shift.id, items: [{ productId: 'p-var', qty: 1 }], refundMethod: 'cash', idempotencyKey: 'k-3' }, { userId: 'u1', role: 'owner' });
+  assert.ok(ret.posReturn);
+});

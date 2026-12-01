@@ -12306,7 +12306,7 @@
         }
         const cHost = $('posCategoriesBar');
         if (cHost) {
-          const prods = Array.isArray(state.products) ? state.products : [];
+          const prods = posProducts();
           const cats = [...new Set(prods.map((p) => String(p.category || 'عام').trim()).filter(Boolean))];
           const pills = ['all', ...cats];
           cHost.innerHTML = pills.map((c) => `<button type="button" data-pos-cat="${esc(c)}" class="pos-v12-pill ${posState.activeCategory === c ? 'is-active' : ''}">${esc(c === 'all' ? 'كل الأقسام' : c)}</button>`).join('');
@@ -12316,10 +12316,77 @@
         }
       }
 
+      // المصدر الوحيد لأصناف الكاشير: منتجات المتجر النشطة (menuItems)
+      function posProducts() {
+        return (state.menuItems || []).filter((p) => p && p.isActive !== false);
+      }
+      function posActiveVariants(p) {
+        return (p?.variants || []).filter((v) => v && v.isActive !== false);
+      }
+      // الرصيد كما يحسبه الخادم في البيع (F15: توحيد qty/stock في R4)
+      function posVariantOnHand(v) {
+        return Number(v.qty ?? v.stock ?? 0);
+      }
+      // null = صنف بلا رصيد مُتابَع
+      function posProductOnHand(p) {
+        const vars = posActiveVariants(p);
+        if (vars.length) return posRound(vars.reduce((sum, v) => sum + posVariantOnHand(v), 0));
+        const raw = p.stock ?? p.qty;
+        return raw === undefined || raw === null ? null : Number(raw);
+      }
+      // مطابقة تامة لباركود أو SKU: المتغيرات أولاً ثم المنتج
+      function posFindByCode(code) {
+        const q = String(code || '').trim().toLowerCase();
+        if (!q) return null;
+        const hit = (x) => String(x.barcode || '').toLowerCase() === q || String(x.sku || '').toLowerCase() === q;
+        for (const product of posProducts()) {
+          const variant = posActiveVariants(product).find(hit);
+          if (variant) return { product, variant };
+        }
+        const product = posProducts().find(hit);
+        return product ? { product, variant: null } : null;
+      }
+      function posOpenVariantPicker(product) {
+        const vars = posActiveVariants(product);
+        posOpenModal(
+          `اختر المقاس / اللون — ${product.name}`,
+          `<div class="grid grid-cols-2 gap-2">${vars.map((v) => {
+            const onHand = posVariantOnHand(v);
+            return `<button type="button" data-pos-variant="${esc(v.id)}" class="pos-v12-card" ${onHand <= 0 ? 'disabled' : ''}>
+              <span class="pos-v12-card-title">${esc(v.label || v.sku || '')}</span>
+              <span class="text-[11px] text-[var(--muted)]">${onHand > 0 ? `مخزون: ${onHand}` : 'نفد'}</span>
+              <span class="font-display text-sm font-bold text-[var(--accent)] pos-v12-num">${fmtLYD(v.price ?? product.price ?? 0)} د.ل</span>
+            </button>`;
+          }).join('')}</div>`,
+          '<button type="button" id="posVariantCancel" class="btn-ghost text-xs px-3 py-1.5">إلغاء</button>'
+        );
+        $('posVariantCancel').onclick = posCloseModal;
+        document.querySelectorAll('[data-pos-variant]').forEach((b) => {
+          b.onclick = () => {
+            const v = vars.find((x) => String(x.id) === b.dataset.posVariant);
+            posCloseModal();
+            if (v) posAddProductToCart(product, null, v);
+          };
+        });
+      }
+      // تطبيق نتيجة الخادم محلياً (فاتورة + أرصدة ما بيع فقط) بدل إعادة تحميل المتجر كله بعد كل بيع
+      function posApplyServerResult(res, invoice) {
+        if (invoice) state.invoices = [invoice, ...(state.invoices || []).filter((i) => i.id !== invoice.id)];
+        for (const row of res?.stockAfter || []) {
+          const product = (state.menuItems || []).find((x) => x.id === row.productId);
+          const variant = row.variantId ? (product?.variants || []).find((x) => x.id === row.variantId) : null;
+          if (variant) variant.qty = row.onHand;
+          else if (product && row.onHand !== null) product.stock = row.onHand;
+        }
+        if (res?.shift) posState.activeShift = res.shift;
+        posRenderProducts();
+        posRenderTopBar();
+      }
+
       function posRenderProducts() {
         const grid = $('posProductsGrid');
         if (!grid) return;
-        const prods = Array.isArray(state.products) ? state.products : [];
+        const prods = posProducts();
         const q = posState.searchQuery.trim().toLowerCase();
         const grp = posState.quickGroups.find((g) => g.id === posState.activeGroupId);
         const filtered = prods.filter((p) => {
@@ -12335,7 +12402,7 @@
         grid.innerHTML = filtered.slice(0, 60).map((p) => {
           const unit = p.unit || 'قطعة';
           const isWeighted = ['كغ', 'كجم', 'kg', 'غرام', 'جم', 'g', 'طن', 'متر', 'لتر'].includes(String(unit).toLowerCase());
-          const stock = Number(p.stock ?? p.qty ?? 0);
+          const stock = posProductOnHand(p) ?? '—';
           return `<button type="button" data-pos-add="${esc(p.id)}" class="pos-v12-card">
             <div class="flex items-start justify-between gap-1">
               <span class="pos-v12-card-title">${esc(p.name)}</span>
@@ -12356,7 +12423,11 @@
         });
       }
 
-      function posAddProductToCart(product, forcedQty = null) {
+      function posAddProductToCart(product, forcedQty = null, variant = null) {
+        if (!variant && posActiveVariants(product).length) {
+          posOpenVariantPicker(product);
+          return;
+        }
         const unit = product.unit || 'قطعة';
         const isWeighted = ['كغ', 'كجم', 'kg', 'غرام', 'جم', 'g', 'طن', 'متر', 'لتر'].includes(String(unit).toLowerCase());
         if (isWeighted && posState.weightEnabled && forcedQty === null) {
@@ -12365,7 +12436,7 @@
         }
         const qtyToAdd = forcedQty !== null ? posRound(forcedQty) : 1;
         if (qtyToAdd <= 0) return;
-        const key = `${product.id}::base`;
+        const key = `${product.id}::${variant?.id || 'base'}`;
         const existing = posState.cart.find((c) => c.key === key);
         if (existing) {
           existing.qty = posRound(existing.qty + qtyToAdd);
@@ -12373,11 +12444,11 @@
           posState.cart.push({
             key,
             productId: product.id,
-            variantId: null,
-            name: product.name,
-            sku: product.sku || product.barcode || '',
+            variantId: variant?.id || null,
+            name: variant ? `${product.name} — ${variant.label || variant.sku || ''}` : product.name,
+            sku: variant ? (variant.sku || variant.barcode || '') : (product.sku || product.barcode || ''),
             unit,
-            unitPrice: Number(product.price || 0),
+            unitPrice: Number(variant?.price ?? product.price ?? 0),
             qty: qtyToAdd,
             isWeighted,
             discountType: 'none',
@@ -12875,12 +12946,14 @@
           inp.focus();
           inp.oninput = () => {
             const q = inp.value.trim().toLowerCase();
-            const prods = Array.isArray(state.products) ? state.products : [];
-            const found = q ? ((typeof clientSearchFindProductFast === 'function' ? clientSearchFindProductFast(q) : null) || prods.find((p) => String(p.barcode || '').toLowerCase() === q || String(p.sku || '').toLowerCase() === q || String(p.name || '').toLowerCase().includes(q))) : null;
+            const prods = posProducts();
+            const byCode = posFindByCode(q);
+            const found = byCode?.product || (q ? (clientSearchFindProductFast(q) || prods.find((p) => String(p.name || '').toLowerCase().includes(q))) : null);
+            const foundVariant = byCode?.variant || null;
             const resEl = $('posPriceCheckResult');
             if (!resEl) return;
             if (!found) { resEl.innerHTML = q ? '<span class="text-red-500">لم يتم العثور على الصنف</span>' : 'بانتظار مسح الصنف...'; return; }
-            resEl.innerHTML = `<div class="font-bold text-base">${esc(found.name)}</div><div class="text-2xl font-bold text-[var(--accent)] my-1 pos-v12-num">${fmtLYD(found.price || 0)} د.ل</div><div class="text-xs text-[var(--muted)]">الوحدة: ${esc(found.unit || 'قطعة')} · المخزون: ${Number(found.stock ?? found.qty ?? 0)}</div>`;
+            resEl.innerHTML = `<div class="font-bold text-base">${esc(foundVariant ? `${found.name} — ${foundVariant.label || ''}` : found.name)}</div><div class="text-2xl font-bold text-[var(--accent)] my-1 pos-v12-num">${fmtLYD(foundVariant?.price ?? found.price ?? 0)} د.ل</div><div class="text-xs text-[var(--muted)]">الوحدة: ${esc(found.unit || 'قطعة')} · المخزون: ${foundVariant ? posVariantOnHand(foundVariant) : (posProductOnHand(found) ?? '—')}</div>`;
           };
         }
       }
@@ -12985,7 +13058,7 @@
       }
 
       function posOpenQuickGroupsModal(activeSubTab = 'groups', editingGroupId = null) {
-        const prods = Array.isArray(state.products) ? state.products : [];
+        const prods = posProducts();
         const userRole = String(state.currentUser?.role || state.role || 'owner').toLowerCase();
         const canManageCats = userRole === 'owner' || userRole === 'manager';
 
@@ -13337,7 +13410,7 @@
             const refundMethod = $('posRetRefund').value;
             const reason = $('posRetReason').value.trim();
             try {
-              await apiCall('/api/pos/return', {
+              const ret = await apiCall('/api/pos/return', {
                 method: 'POST',
                 body: {
                   originalInvoiceId: staged.invoice.id,
@@ -13348,6 +13421,7 @@
                 }
               });
               posCloseModal();
+              posApplyServerResult(ret, ret.originalInvoice);
               showToast('تم تنفيذ المرتجع المرحلي وترحيل القيد المحاسبي بنجاح ✓');
             } catch (err) {
               showToast(err.message || 'تعذر تنفيذ المرتجع');
@@ -13406,6 +13480,7 @@
           const channels = posGetPaymentChannels();
           posState.paymentLegs = [{ id: 'leg_1', method: channels[0].method, channelId: channels[0].id, accountCode: channels[0].accountCode, amount: '' }];
           posRenderCart();
+          posApplyServerResult(res, res.invoice);
           showToast(`تم إصدار الفاتورة ${res.invoice?.invoiceNo || ''} بنجاح ✓`);
           if (res.invoice?.id && typeof openUnifiedDocPreview === 'function') {
             openUnifiedDocPreview({ type: 'invoice', id: res.invoice.id, paper: '80mm' });
@@ -13516,7 +13591,7 @@
             e.preventDefault();
             const raw = scanInp.value.trim();
             if (!raw) return;
-            const prods = Array.isArray(state.products) ? state.products : [];
+            const prods = posProducts();
             const scaleParsed = posParseScaleBarcode(raw);
             if (scaleParsed) {
               const foundByPlu = prods.find((p) => String(p.sku || '') === scaleParsed.plu || String(p.barcode || '') === scaleParsed.plu || String(p.plu || '') === scaleParsed.plu);
@@ -13527,10 +13602,12 @@
                 return;
               }
             }
-            const exact = prods.find((p) => String(p.barcode || '').toLowerCase() === raw.toLowerCase() || String(p.sku || '').toLowerCase() === raw.toLowerCase());
+            const exact = posFindByCode(raw);
             if (exact) {
-              posAddProductToCart(exact);
+              posAddProductToCart(exact.product, null, exact.variant);
               scanInp.value = ''; posState.searchQuery = ''; posRenderProducts();
+            } else {
+              showToast('لا يوجد صنف بهذا الباركود');
             }
           };
         }
