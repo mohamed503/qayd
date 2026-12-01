@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { connect, count, database, fails, inContext, pool, token, uid, ID, TABLES } from './harness.mjs';
+import { connect, count, database, fails, inContext, pool, secondOwner, token, uid, ID, TABLES } from './harness.mjs';
 import { withCompanyContext } from '../../server/v2/db/context.js';
 import { adminCommand } from '../../database/v2/migrate.mjs';
 import { PORT } from './harness.mjs';
@@ -12,7 +12,7 @@ import { PORT } from './harness.mjs';
 const begin = (c, t, co) => c.query('SELECT * FROM app.begin_context($1, $2)', [t, co]);
 
 test('T9 تزوير السياق ⇒ صفر صفوف بلا خطأ', async () => {
-  const { name, su } = await database();
+  const { name, su } = await database({ direct: true });
   const app = await connect(name, 'qayd_app');
   const other = await connect(name, 'qayd_app');
   await app.query('BEGIN');
@@ -52,7 +52,7 @@ test('T9 تزوير السياق ⇒ صفر صفوف بلا خطأ', async () =>
 });
 
 test('T10 qayd_app لا يصل للمفتاح ولا للتوقيع ولا للعقد', async () => {
-  const { name, su } = await database();
+  const { name, su } = await database({ direct: true });
   const app = await connect(name, 'qayd_app');
   for (const sql of ['SELECT * FROM app_secret.context_keys', `SELECT app_private.sign_context('${ID.company(1)}', '${ID.user(1)}', '${uid(1)}')`,
     "SELECT app_private.context_mac('x', 1)", 'SELECT app_private.read_context()', "SELECT app_private.resolve_session('\\x00')",
@@ -68,19 +68,28 @@ test('T10 qayd_app لا يصل للمفتاح ولا للتوقيع ولا لل�
 });
 
 test('T11 كل فشل هو الخطأ نفسه حرفياً', async () => {
-  const { name, su } = await database();
+  const { name, su } = await database({ direct: true });
   const app = await connect(name, 'qayd_app');
   await su.query("UPDATE app.companies SET status = 'archived' WHERE id = $1", [ID.company(2)]);
   const shape = (e) => JSON.stringify([e.code, e.message, e.detail, e.hint, e.where, e.severity]);
   const cases = { wrong: [Buffer.alloc(32, 7), ID.company(1)], revoked: [token('revoked'), ID.company(1)], short: [Buffer.alloc(5), ID.company(1)],
     long: [Buffer.alloc(64), ID.company(1)], nullToken: [null, ID.company(1)], missingCompany: [token('u1'), uid(5)], nullCompany: [token('u1'), null],
-    notMember: [token('u2'), ID.company(2)], suspended: [token('u1'), ID.company(3)], archived: [token('u1'), ID.company(2)] };
+    notMember: [token('u2'), ID.company(2)], archived: [token('u1'), ID.company(2)] };
   const shapes = new Map();
   for (const [k, args] of Object.entries(cases)) shapes.set(k, shape(await fails(begin(app, ...args), '28000')));
   assert.equal(new Set(shapes.values()).size, 1, JSON.stringify([...shapes]));
   // غير عضو في شركة فعّالة (فلا تخفيه حالة الشركة)
   await su.query("UPDATE app.companies SET status = 'active' WHERE id = $1", [ID.company(2)]);
   assert.equal(shape(await fails(begin(app, token('u2'), ID.company(2)), '28000')), shapes.get('wrong'));
+  // الموقوفة سياق بلا قراءة (K16): الرد خطأ السياق نفسه للعضوية، ورفض لغيرها
+  await app.query('BEGIN');
+  assert.equal((await begin(app, token('u1'), ID.company(3))).rows[0].company_status, 'suspended');
+  await app.query('SAVEPOINT s');
+  for (const [sql, code] of [['SELECT * FROM app.read_company()', '28000'], ['SELECT app.read_my_permissions()', '28000'], ['SELECT * FROM app.list_branches(NULL)', '42501'], ['SELECT * FROM app.list_roles(NULL)', '42501']]) {
+    await fails(app.query(sql), code);
+    await app.query('ROLLBACK TO s');
+  }
+  await app.query('ROLLBACK');
   // ضابط: active وread_only يُقبلان ويعيدان القيم الصحيحة
   await su.query("UPDATE app.companies SET status = 'read_only' WHERE id = $1", [ID.company(2)]);
   assert.deepEqual((await begin(app, token('u1'), ID.company(2))).rows[0], { user_id: ID.user(1), session_id: uid(950001), company_status: 'read_only' });
@@ -88,7 +97,8 @@ test('T11 كل فشل هو الخطأ نفسه حرفياً', async () => {
 });
 
 test('T12 إيقاف عضوية يسري في المعاملة التالية ولا يمس الأخرى', async () => {
-  const { name, su } = await database();
+  const { name, su } = await database({ direct: true });
+  await secondOwner(su);
   const app = await connect(name, 'qayd_app');
   assert.equal(await inContext(app, token('u1'), ID.company(1), () => count(app, 'branches')), 2);
   await su.query("UPDATE app.company_memberships SET status = 'suspended' WHERE company_id = $1 AND user_id = $2", [ID.company(1), ID.user(1)]);
@@ -100,7 +110,7 @@ test('T12 إيقاف عضوية يسري في المعاملة التالية و
 });
 
 test('T14 لا تبديل شركة أو مستخدم داخل المعاملة، والرجوع يزيل السياق', async () => {
-  const { name } = await database();
+  const { name } = await database({ direct: true });
   const app = await connect(name, 'qayd_app');
   for (const [t, c] of [['u1', 2], ['u2', 1]]) {
     await app.query('BEGIN');
@@ -119,7 +129,7 @@ test('T14 لا تبديل شركة أو مستخدم داخل المعاملة،
 });
 
 test('T15 READ ONLY والتوازي المجبر يعطيان العدد الصحيح', async () => {
-  const { name, su } = await database();
+  const { name, su } = await database({ direct: true });
   await su.query(`INSERT INTO app.branches (id, company_id, code, name)
     SELECT gen_random_uuid(), CASE WHEN i % 2 = 0 THEN $1 ELSE $2 END::uuid, 'P' || i, 'x' FROM generate_series(1, 20000) i`, [ID.company(1), ID.company(2)]);
   await su.query('ANALYZE app.branches');
@@ -142,7 +152,9 @@ test('T15 READ ONLY والتوازي المجبر يعطيان العدد الص
 });
 
 test('T16 العقد يرفض كل ما ليس جلسة حية وعضوية فعالة، ولا بذور في database/v2', async () => {
-  const { name, su } = await database();
+  const { name, su } = await database({ direct: true });
+  await secondOwner(su);
+  await su.query('ALTER TABLE app.users DISABLE TRIGGER t90_owner'); // u1 مالك وحيد لغيرها؛ وP12 يفحص تعطيله
   const app = await connect(name, 'qayd_app');
   const ask = async () => (await begin(app, token('u1'), ID.company(1)).then(() => true, (e) => { assert.equal(e.code, '28000'); return false; }));
   const broken = {
@@ -172,7 +184,7 @@ test('T16 العقد يرفض كل ما ليس جلسة حية وعضوية فع
 });
 
 test('T17 تدوير المفتاح تحت الحمل بلا فشل، وبلا مفتاح ⇒ رفض', async () => {
-  const { name, su } = await database();
+  const { name, su } = await database({ direct: true });
   const p = pool(name);
   let done = false;
   let ok = 0;

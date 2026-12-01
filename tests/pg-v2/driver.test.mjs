@@ -9,7 +9,7 @@ import { connect, count, database, fails, pool, token, uid, ID } from './harness
 const ids = async (c) => (await c.query('SELECT DISTINCT company_id AS c FROM app.branches')).rows.map((r) => r.c);
 
 test('T13 شركتان متشابكتان بلا تسرب، ولا سياق بعد خطأ أو انقطاع', async () => {
-  const { name, su } = await database();
+  const { name, su } = await database({ direct: true });
   for (const max of [1, 4]) {
     const p = pool(name, { max });
     const jobs = Array.from({ length: 200 }, (_, i) => {
@@ -44,14 +44,14 @@ test('T13 شركتان متشابكتان بلا تسرب، ولا سياق بع
 });
 
 test('T18 الرمز لا يظهر في سجل القاعدة، والكاشف نفسه يعمل', async () => {
-  const { name, su } = await database();
+  const { name, su } = await database({ direct: true });
   const t = token('u1');
   const forms = (b) => [b.toString('hex'), b.toString('base64'), b.toString('latin1')];
   const seen = (b) => { const log = fs.readFileSync(process.env.PGV2_LOG, 'latin1'); return forms(b).some((f) => log.includes(f)); };
   await su.query(`ALTER ROLE qayd_app IN DATABASE ${name} SET log_min_duration_statement = 0`);
   const app = await connect(name, 'qayd_app');
   await app.query('SELECT * FROM app.begin_context($1, $2)', [t, ID.company(1)]);
-  await fails(app.query('SELECT * FROM app.begin_context($1, $2)', [t, ID.company(3)]), '28000');
+  await fails(app.query('SELECT * FROM app.begin_context($1, $2)', [t, uid(5)]), '28000');
   await app.query("SELECT 'log-marker-t18'");
   await new Promise((r) => setTimeout(r, 200));
   const log = fs.readFileSync(process.env.PGV2_LOG, 'utf8');
@@ -68,7 +68,7 @@ test('T18 الرمز لا يظهر في سجل القاعدة، والكاشف �
 });
 
 test('T19 نصوص الحقن بيانات لا أوامر', async () => {
-  const { name, su } = await database();
+  const { name, su } = await database({ direct: true });
   const evil = ["'; DROP TABLE app.branches; --", "' OR '1'='1", '$1; SELECT 1', '\\x00', '"quoted"', "Robert'); DELETE FROM app.companies;--", '|v1|1|', '${7*7}'];
   let i = 0;
   for (const text of evil) {

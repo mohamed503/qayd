@@ -12,7 +12,7 @@ import { codeFor, enableMfa, env, must, OPEN_CONTRACTS, ORIGIN, PW, PW2, startAp
 
 const company = (n) => `/companies/${ID.company(n)}`;
 const WRITES = ROUTES.filter((r) => r.method !== 'GET');
-const urlOf = (r) => r.path.replace('{id}', crypto.randomUUID());
+const urlOf = (r) => r.path.replace(/\{\w+\}/g, () => crypto.randomUUID());
 const SAMPLE = { email: 'fuzz@x.test', password: PW, token: crypto.randomBytes(32).toString('base64url'), displayName: 'س', code: '000000', recoveryCode: 'ABCDEFGHIJKLMNOP' };
 const bodyFor = (r) => Object.fromEntries(Object.keys(r.schema).map((k) => [k, SAMPLE[k]]));
 
@@ -35,11 +35,11 @@ test('S14 إيقاف عضوية أثناء العمل: التالي 403 والأ
   await app.su.query(OPEN_CONTRACTS);
   const [boss, c] = [await app.user('boss14@x.test'), await app.user('c14@x.test')];
   await app.member(boss.id, 1); await app.member(boss.id, 2); await app.member(c.id, 1); await app.member(c.id, 2);
-  for (const n of [1, 2]) await app.su.query("INSERT INTO test_fixture.allowed VALUES ($1, $2, 'members.suspend')", [ID.company(n), boss.id]);
+  for (const n of [1, 2]) await app.grant(boss.id, n);
   const { withCompanyContext } = await import('../../server/v2/db/context.js');
   const suspend = async (n) => {
     const m = (await app.su.query('SELECT id, version FROM app.company_memberships WHERE company_id = $1 AND user_id = $2', [ID.company(n), c.id])).rows[0];
-    await withCompanyContext(app.pool, { token: boss.session, companyId: ID.company(n) }, (x) => x.query('SELECT app.t_status($1, $2, $3)', [m.id, 'suspended', m.version]));
+    await withCompanyContext(app.pool, { token: boss.session, companyId: ID.company(n) }, (x) => x.query('SELECT app.t_set_membership_status($1, $2, $3)', [m.id, 'suspended', m.version]));
   };
   must(await c.get(company(1)), 200);
   await suspend(1);

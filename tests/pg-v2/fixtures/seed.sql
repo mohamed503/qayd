@@ -1,4 +1,4 @@
--- مجموعتان، 3 شركات (1 و2 في مجموعة، و3 موقوفة)، لكل شركة فرعان ونشاطان و4 مخازن ونقطتا بيع. u1 عضو في الثلاث، وu2 في الأولى.
+-- مجموعتان، 3 شركات (1 و2 في مجموعة، و3 موقوفة)، لكل شركة فرعان ونشاطان و4 مخازن ونقطتا بيع. u1 مالك الثلاث، وu2 في الأولى.
 DO $$
 DECLARE
   p text := '00000000-0000-7000-8000-';
@@ -40,6 +40,8 @@ BEGIN
               (p || lpad((n * 1000 + 30 + i)::text, 12, '0'))::uuid, 'R' || i, 'نقطة ' || i);
     END LOOP;
     INSERT INTO app.company_memberships (id, company_id, user_id) VALUES ((p || lpad((n * 1000 + 51)::text, 12, '0'))::uuid, c, (p || lpad('900001', 12, '0'))::uuid);
+    INSERT INTO app.role_grants (id, company_id, membership_id, role_id, granted_by)
+    VALUES ((p || lpad((n * 1000 + 61)::text, 12, '0'))::uuid, c, (p || lpad((n * 1000 + 51)::text, 12, '0'))::uuid, '00000000-0000-7000-9000-000000000001', (p || lpad('900001', 12, '0'))::uuid);
   END LOOP;
   INSERT INTO app.company_memberships (id, company_id, user_id) VALUES
     ((p || lpad('1052', 12, '0'))::uuid, (p || lpad('1000', 12, '0'))::uuid, (p || lpad('900002', 12, '0'))::uuid);

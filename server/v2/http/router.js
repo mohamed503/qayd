@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { AuthError, AuthService } from '../auth/service.js';
 import { BusyError } from '../auth/passwords.js';
 import { decodeToken, normalizeEmail } from '../auth/tokens.js';
+import { COMPANY_READS, readSql } from '../authz/registry.js';
 import { ContextDeniedError, withCompanyContext } from '../db/context.js';
 import { checkCsrf, clientIp, deviceCookie, HttpError, readCookies, readJson, sessionCookie } from './security.js';
 
@@ -23,6 +24,20 @@ const F = {
 };
 
 const label = (req) => String(req.headers['user-agent'] || '').replace(/[^\x20-\x7e]/g, '').slice(0, 80) || null;
+// قرار القاعدة ⇒ رد واحد لا يقول لماذا، إلا MFA لصاحبه.
+const DECISIONS = { 28000: [403, 'COMPANY_FORBIDDEN'], 42501: [403, 'FORBIDDEN'], QDMFA: [403, 'MFA_REQUIRED'], P0002: [404, 'NOT_FOUND'] };
+
+// قراءة شركة واحدة: دالة تفحص وتحصر، ثم ترقيم وETag على المحتوى (سحب الصلاحية رفض، فلا 304 لمن فقدها).
+const companyRead = (r) => async (s, x) => {
+  const after = x.query.get('after');
+  if (after !== null && !UUID.test(after)) bad('after');
+  const values = r.page === 1 ? [] : r.param ? [x.params[r.param], after] : [after];
+  const { rows, fields } = await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true }, (c) => c.query(readSql(r), values));
+  if (r.page === 1) return { body: fields.length === 1 ? { permissions: rows[0].item } : rows[0], etag: true };
+  const items = rows.slice(0, r.page);
+  return { body: { items, next: rows.length > r.page ? items.at(-1).id : null }, etag: true };
+};
+
 const signedIn = (r, body = {}) => ({ body: { ok: true, ...body }, session: r.session, device: r.device });
 
 // auth: none | session (كاملة) | any (كاملة أو معلّقة)
@@ -62,11 +77,10 @@ export const ROUTES = [
   ['POST', '/api/v2/auth/invitations/accept', 'session', { token: F.token }, async (s, x) => ({ body: { companyId: await s.acceptInvitation(x.session, x.body.token) } })],
   ['POST', '/api/v2/auth/invitations/register', 'none', { token: F.token, displayName: F.name, password: F.anyPassword },
     async (s, x) => signedIn(await s.registerInvited({ token: x.body.token, name: x.body.displayName, password: x.body.password, label: x.label }))],
-  ['GET', '/api/v2/companies/{id}', 'session', null, async (s, x) => withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true },
-    async (c) => ({ body: (await c.query('SELECT id, name, status FROM app.companies')).rows[0] }))],
+  ...Object.entries(COMPANY_READS).map(([path, r]) => ['GET', path, 'session', null, companyRead(r)]),
 ].map(([method, path, auth, schema, run]) => ({
   method, path, auth, schema, run,
-  pattern: new RegExp(`^${path.replace('{id}', '(?<id>[0-9A-Za-z-]{1,64})')}$`),
+  pattern: new RegExp(`^${path.replace(/\{(\w+)\}/g, '(?<$1>[0-9A-Za-z-]{1,64})')}$`),
 }));
 
 function parse(schema, body) {
@@ -90,6 +104,7 @@ export function createHandler({ pool, config, mailer, log = () => {} }) {
       await service.touch(x.session);
     }
     if (x.params.id !== undefined && !UUID.test(x.params.id)) throw route.path.includes('/companies/') ? new ContextDeniedError() : new HttpError(404, 'NOT_FOUND');
+    for (const [k, v] of Object.entries(x.params)) if (k !== 'id' && !UUID.test(v)) throw new HttpError(404, 'NOT_FOUND');
     return route.run(service, x);
   }
 
@@ -109,9 +124,15 @@ export function createHandler({ pool, config, mailer, log = () => {} }) {
       if (out.device) cookies.push(deviceCookie(out.device));
       if (out.clear) cookies.push(sessionCookie(null));
       if (cookies.length) headers['Set-Cookie'] = cookies;
+      if (out.etag) {
+        headers.ETag = `"${crypto.createHash('sha256').update(JSON.stringify(body)).digest('base64url')}"`;
+        headers['Cache-Control'] = 'private, no-cache';
+        if (req.headers['if-none-match'] === headers.ETag) status = 304;
+      }
     } catch (err) {
       if (err instanceof ContextDeniedError) [status, code] = [403, 'COMPANY_FORBIDDEN'];
       else if (err instanceof BusyError) [status, code] = [503, 'BUSY'];
+      else if (err.routine === 'exec_stmt_raise' && Object.hasOwn(DECISIONS, err.code ?? '')) [status, code] = DECISIONS[err.code];
       else if (err instanceof AuthError || err instanceof HttpError) [status, code] = [err.status, err.code];
       else [status, code] = [500, 'INTERNAL'];
       if (err.retryAfter) headers['Retry-After'] = String(err.retryAfter);
@@ -121,8 +142,8 @@ export function createHandler({ pool, config, mailer, log = () => {} }) {
       // رمز الخطأ واسمه فقط: الرسالة والمكدس قد يحملان قيماً
       if (status === 500) log({ level: 'error', event: 'internal', request_id: started.id, code: String(err.code || err.name) });
     }
-    const text = JSON.stringify(body);
-    headers['Content-Length'] = Buffer.byteLength(text);
+    const text = status === 304 ? '' : JSON.stringify(body);
+    if (status !== 304) headers['Content-Length'] = Buffer.byteLength(text);
     res.writeHead(status, headers);
     res.end(text);
     log({ level: 'info', event: 'request', request_id: started.id, method: req.method, route: started.route, status, code,

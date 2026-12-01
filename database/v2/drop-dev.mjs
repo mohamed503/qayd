@@ -30,7 +30,7 @@ export async function dropDev(options) {
     const left = await admin.query("SELECT 1 FROM pg_database WHERE starts_with(datname, 'qayd_v2')");
     if (left.rowCount > 0) return [];
     const dropped = [];
-    for (const role of ['qayd_migrator', 'qayd_app', 'qayd_worker', 'qayd_backup', 'qayd_support', 'qayd_auth', 'qayd_context', 'qayd_owner']) {
+    for (const role of ['qayd_migrator', 'qayd_app', 'qayd_worker', 'qayd_backup', 'qayd_support', 'qayd_auth', 'qayd_authz', 'qayd_context', 'qayd_owner']) {
       await admin.query(`DROP ROLE IF EXISTS ${role}`);
       dropped.push(role);
     }

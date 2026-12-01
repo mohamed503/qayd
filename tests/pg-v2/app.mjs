@@ -6,7 +6,7 @@ import { loadConfig } from '../../server/v2/config.js';
 import { createHandler } from '../../server/v2/http/router.js';
 import { sha256 } from '../../server/v2/auth/tokens.js';
 import { totpAt, stepAt } from '../../server/v2/auth/totp.js';
-import { database, pool as makePool } from './harness.mjs';
+import { database, ID, pool as makePool, ROLE } from './harness.mjs';
 
 export const ORIGIN = 'https://qayd.test';
 const b64 = () => crypto.randomBytes(32).toString('base64');
@@ -44,6 +44,12 @@ export async function startApp({ db, environment = env(), config: over = {}, che
     member: (userId, n, status = 'active') => d.su.query(
       `INSERT INTO app.company_memberships (id, company_id, user_id, status, ended_at) VALUES (gen_random_uuid(), $1, $2, $3, CASE WHEN $3 = 'ended' THEN now() END)`,
       [`00000000-0000-7000-8000-${String(n * 1000).padStart(12, '0')}`, userId, status]),
+    grant: async (userId, n, role = ROLE.owner, { branch = null, warehouse = null, register = null, activity = null, expires = null } = {}) => (await d.su.query(
+      `INSERT INTO app.role_grants (id, company_id, membership_id, role_id, branch_id, warehouse_id, register_id, activity_id, granted_by, expires_at)
+       SELECT gen_random_uuid(), m.company_id, m.id, $3, $4, $5, $6, $7, $2, $8 FROM app.company_memberships m WHERE m.company_id = $1 AND m.user_id = $2 RETURNING id`,
+      [ID.company(n), userId, role, branch, warehouse, register, activity, expires])).rows[0].id,
+    revoke: (userId, n) => d.su.query(`UPDATE app.role_grants g SET revoked_at = now() FROM app.company_memberships m
+      WHERE g.membership_id = m.id AND m.company_id = $1 AND m.user_id = $2 AND g.revoked_at IS NULL`, [ID.company(n), userId]),
     resetThrottle: () => d.su.query('DELETE FROM app.auth_throttle'),
   };
 }
@@ -118,21 +124,27 @@ export async function enableMfa(app, c) {
   return { secret, recoveryCodes };
 }
 
-/** عقدا R3-3 وR3-4 اختباريان: صلاحية من جدول، وحدث مسجل؛ ودوال تنفيذ للأوامر الداخلية. */
+/** عقد R3-4 اختباري (حدث مسجل)؛ والقرار حقيقي. ودوال تنفيذ للأوامر الداخلية: t_<الاسم> لكل cmd_ في السياق. */
 export const OPEN_CONTRACTS = `
   CREATE SCHEMA test_fixture;
-  CREATE TABLE test_fixture.allowed (company_id uuid, user_id uuid, permission text);
   CREATE TABLE test_fixture.events (action text, entity uuid);
   GRANT USAGE ON SCHEMA test_fixture TO qayd_owner, qayd_auth;
-  GRANT SELECT ON test_fixture.allowed TO qayd_owner, qayd_auth;
   GRANT INSERT ON test_fixture.events TO qayd_owner, qayd_auth;
   SET ROLE qayd_owner;
-  CREATE OR REPLACE FUNCTION app_private.authorize(p_company uuid, p_user uuid, p_permission text) RETURNS boolean
-  LANGUAGE sql STABLE SET search_path = pg_catalog, app, pg_temp AS 'SELECT EXISTS (SELECT 1 FROM test_fixture.allowed a WHERE a.company_id = p_company AND a.user_id = p_user AND a.permission = p_permission)';
   CREATE OR REPLACE FUNCTION app_private.record_company_event(p_company uuid, p_user uuid, p_action text, p_entity uuid) RETURNS void
   LANGUAGE sql VOLATILE SET search_path = pg_catalog, app, pg_temp AS 'INSERT INTO test_fixture.events VALUES (p_action, p_entity)';
-  CREATE FUNCTION app.t_invite(a uuid, b text, c bytea) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS 'SELECT app_private.cmd_invite(a, b, c)';
-  CREATE FUNCTION app.t_revoke(a uuid) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS 'SELECT app_private.cmd_revoke_invitation(a)';
-  CREATE FUNCTION app.t_status(a uuid, b text, c integer) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS 'SELECT app_private.cmd_set_membership_status(a, b, c)';
-  GRANT EXECUTE ON FUNCTION app.t_invite(uuid, text, bytea), app.t_revoke(uuid), app.t_status(uuid, text, integer) TO qayd_app;
-  RESET ROLE`;
+  RESET ROLE;
+  DO $open$
+  DECLARE f record;
+  BEGIN
+    FOR f IN SELECT p.oid, p.proname, pg_get_userbyid(p.proowner) AS o, pg_get_function_identity_arguments(p.oid) AS args, pg_get_function_result(p.oid) AS res,
+        (SELECT string_agg('$' || i, ',') FROM generate_series(1, p.pronargs) i) AS pass
+      FROM pg_proc p WHERE p.pronamespace = 'app_private'::regnamespace AND (p.proname LIKE 'cmd\\_%'
+        OR p.proname IN ('can', 'can_for_update', 'require', 'scope_branches', 'scope_warehouses', 'scope_registers', 'scope_is_all', 'effective_limit', 'why', 'sod_check_document')) LOOP
+      EXECUTE format('SET LOCAL ROLE %I', f.o);
+      EXECUTE format('CREATE FUNCTION app.t_%s(%s) RETURNS %s LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS %L',
+        regexp_replace(f.proname, '^cmd_', ''), f.args, f.res, format('SELECT app_private.%s(%s)', f.proname, f.pass));
+      EXECUTE format('GRANT EXECUTE ON FUNCTION app.t_%s(%s) TO qayd_app', regexp_replace(f.proname, '^cmd_', ''), f.args);
+      RESET ROLE;
+    END LOOP;
+  END $open$`;

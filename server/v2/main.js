@@ -2,6 +2,7 @@
 import http from 'node:http';
 import pg from 'pg';
 import { createMailer } from '../mailer.js';
+import { assertRegistry } from './authz/registry.js';
 import { loadConfig } from './config.js';
 import { createHandler } from './http/router.js';
 
@@ -12,6 +13,7 @@ const pool = new pg.Pool({
 });
 const log = (entry) => console.log(JSON.stringify({ at: new Date().toISOString(), ...entry }));
 pool.on('error', (err) => log({ level: 'error', event: 'pool', code: err.code }));
+await assertRegistry(pool);
 const { listener } = createHandler({ pool, config, mailer: { send: (m) => createMailer().sendMail(m) }, log });
 const server = http.createServer({ headersTimeout: 10000, requestTimeout: 15000, maxHeaderSize: 8192 }, listener);
 server.listen(config.port, '127.0.0.1', () => log({ level: 'info', event: 'listening', port: server.address().port }));

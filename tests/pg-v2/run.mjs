@@ -22,7 +22,7 @@ try {
   cluster.psqlFile(path.join(BOOT, '02_database.sql'), { db: 'qayd_v2_tpl' });
   const applied = await migrate({ port: cluster.port, database: 'qayd_v2_tpl', dir: process.env.PGV2_MIGRATIONS });
   console.log(`migrations: ${applied.join(', ')}`);
-  const files = perf ? [perf === '--perf-auth' ? 'perf-auth.mjs' : 'perf.mjs'] : fs.readdirSync(HERE).filter((f) => f.endsWith('.test.mjs') && (!only || f.startsWith(only))).sort();
+  const files = perf ? [{ '--perf-auth': 'perf-auth.mjs', '--perf-authz': 'perf-authz.mjs' }[perf] ?? 'perf.mjs'] : fs.readdirSync(HERE).filter((f) => f.endsWith('.test.mjs') && (!only || f.startsWith(only))).sort();
   const args = perf ? files : ['--test', '--test-concurrency=1', '--test-timeout=120000', '--test-reporter=spec', ...files];
   const r = spawnSync(process.execPath, args, {
     cwd: HERE,
@@ -38,7 +38,7 @@ try {
     const dropped = await dropDev({ port: cluster.port, database: 'qayd_v2_tpl', user: 'postgres' });
     const rest = cluster.psql("SELECT count(*) FROM pg_roles WHERE rolname LIKE 'qayd%'", { tuplesOnly: true }).trim();
     console.log(`rollback: dropped ${dropped.length} roles, remaining ${rest}`);
-    if (dropped.length !== 8 || rest !== '0') status = 1;
+    if (dropped.length !== 9 || rest !== '0') status = 1;
   }
 } catch (err) {
   status = 1;

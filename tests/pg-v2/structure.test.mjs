@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
-import { connect, database, fails, uid, ID } from './harness.mjs';
+import { BULK, connect, database, fails, uid, ID } from './harness.mjs';
 
 const FKS = `SELECT c.conname AS name, c.conrelid::regclass::text AS src, c.confrelid::regclass::text AS dst,
   c.confdeltype AS del, c.confupdtype AS upd,
@@ -17,7 +17,18 @@ const FILL = `
   INSERT INTO app.mfa_totp VALUES ('${ID.user(1)}', sha256('x') || sha256('y'), 1);
   INSERT INTO app.mfa_recovery_codes VALUES ('${ID.user(1)}', sha256('c'));
   INSERT INTO app.mfa_reset_requests (id, user_id, confirm_hash, cancel_hash) VALUES ('${uid(980004)}', '${ID.user(1)}', sha256('d'), sha256('e'));
-  INSERT INTO app.invitations (id, company_id, contact, token_hash, invited_by_membership_id, expires_at) VALUES ('${uid(980005)}', '${ID.company(1)}', 'i@x.test', sha256('f'), '${uid(1051)}', now())`;
+  INSERT INTO app.roles (id, company_id, key, name) VALUES ('${uid(980010)}', '${ID.company(1)}', 'custom', 'خاص');
+  INSERT INTO app.role_permissions VALUES ('${uid(980010)}', 'pos.discount');
+  INSERT INTO app.role_limits VALUES ('${uid(980010)}', 'pos.discount_max_pct', 5);
+  INSERT INTO app.permission_exceptions (id, company_id, membership_id, permission_key, effect, granted_by, branch_id) VALUES ('${uid(980011)}', '${ID.company(1)}', '${uid(1051)}', 'pos.sell', 'deny', '${ID.user(1)}', '${ID.branch(1)}');
+  INSERT INTO app.ownership_offers (id, company_id, from_membership_id, to_membership_id, expires_at) VALUES ('${uid(980012)}', '${ID.company(1)}', '${uid(1051)}', '${uid(1052)}', now());
+  INSERT INTO app.group_memberships (id, group_id, user_id) VALUES ('${uid(980013)}', '${uid(1)}', '${ID.user(1)}');
+  INSERT INTO app.group_member_permissions VALUES ('${uid(980013)}', 'group.members.manage');
+  INSERT INTO app.group_grants (id, group_id, group_membership_id, company_id, permission_key, granted_by) VALUES ('${uid(980014)}', '${uid(1)}', '${uid(980013)}', '${ID.company(1)}', 'group.reports.view', '${ID.user(1)}');
+  INSERT INTO app.company_transfers (id, company_id, from_group_id, to_group_id, requested_by, expires_at) VALUES ('${uid(980015)}', '${ID.company(1)}', '${uid(1)}', '${uid(2)}', '${ID.user(1)}', now());
+  INSERT INTO app.platform_admins VALUES ('${ID.user(1)}');
+  INSERT INTO app.invitations (id, company_id, contact, token_hash, invited_by_membership_id, expires_at) VALUES ('${uid(980005)}', '${ID.company(1)}', 'i@x.test', sha256('f'), '${uid(1051)}', now()), ('${uid(980006)}', '${ID.company(2)}', 'j@x.test', sha256('g'), '${uid(2051)}', now());
+  INSERT INTO app.invitation_grants (id, company_id, invitation_id, role_id) VALUES ('${uid(980016)}', '${ID.company(1)}', '${uid(980005)}', '${uid(980010)}');`;
 
 async function insertCopy(su, table, row) {
   const gen = await su.query('SELECT attname FROM pg_attribute WHERE attrelid = $1::regclass AND attgenerated <> $2', [table, '']);
@@ -30,7 +41,9 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
   const { su } = await database();
   await su.query(FILL);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 26);
+  assert.equal(fks.length, 78);
+  // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
+  const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id)/;
   const pick = async (t, n) => {
     const has = (await su.query("SELECT 1 FROM pg_attribute WHERE attrelid = $1::regclass AND attname = 'company_id'", [t])).rowCount > 0;
     const key = t === 'app.companies' ? 'id' : has ? 'company_id' : null;
@@ -47,8 +60,20 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     for (const c of ['subject', 'contact']) if (c in row) row[c] = `x${k}@x.test`;
     if ('code' in row) row.code = `X${k}`;
     if ('is_default' in row) row.is_default = false;
+    if (fk.src === 'app.permission_limits') row.key = 'zz.limit';
+    if (fk.src === 'app.roles') row.key = `k${k}`;
+    // الفهارس الجزئية للمفتوح والحي: النسخة مغلقة كي لا يسبق التفردُ المفتاحَ الأجنبي
+    if (['app.role_grants', 'app.permission_exceptions'].includes(fk.src)) row.revoked_at = new Date();
+    if (fk.src === 'app.role_grants') row.role_id = uid(980010);
+    if (fk.src === 'app.company_transfers') Object.assign(row, fk.cols[0] === 'accepted_by' ? { status: 'accepted', closed_at: new Date() } : { status: 'cancelled', closed_at: new Date() });
+    if (fk.src === 'app.group_grants') row.revoked_at = new Date();
+    if (fk.src === 'app.ownership_offers') row.cancelled_at = new Date();
+    if (fk.cols.length === 2 && fk.cols[0] !== 'company_id') {
+      assert.match(fk.name, /^group_grants_(group_id_group_membership_id|live_group_id_company_id)_fkey$/);
+      continue;
+    }
     if (fk.cols.length === 1) {
-      assert.ok(['app.companies', 'app.company_groups', 'app.users', 'app.sessions'].includes(fk.dst), fk.name);
+      assert.ok(['app.companies', 'app.company_groups', 'app.users', 'app.sessions', 'app.roles', 'app.permissions', 'app.permission_limits', 'app.group_memberships'].includes(fk.dst), fk.name);
       row[fk.cols[0]] = uid(799999);
       if (fk.cols[0] === 'used_by') row.used_at = new Date();
     } else {
@@ -57,10 +82,13 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       fk.cols.forEach((c, i) => { if (i > 0 && c !== 'sellable') row[c] = foreign[fk.refs[i]]; });
       crossed += 1;
     }
-    const err = await fails(insertCopy(su, fk.src, row), '23503');
+    for (const c of ['branch_id', 'warehouse_id', 'register_id']) if (fk.cols.length > 1 && c in row && !fk.cols.includes(c) && /exceptions|grants/.test(fk.src)) row[c] = null;
+    const err = await fails(insertCopy(su, fk.src, row));
+    if (SHADOWED.test(fk.name)) { assert.ok(['23514', '42501', '23503'].includes(err.code), fk.name); continue; }
+    if (err.code !== '23503') throw new Error(`${fk.name}: ${err.code} ${err.message}`);
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 7);
+  assert.equal(crossed, 24);
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });
@@ -93,7 +121,7 @@ test('T22 قيود كل جدول', async () => {
     return su.query('INSERT INTO app.branches (id, company_id, code, name, status, is_default) VALUES ($1,$2,$3,$4,$5,$6)', [uid(id), r.company_id, r.code, r.name, r.status, r.is_default]);
   };
   await fails(branch(600001, { is_default: true }), '23505', 'branches_one_default');
-  await su.query('UPDATE app.branches SET is_default = false WHERE id = $1', [ID.branch(1)]);
+  await su.query(BULK); // P12 وP22 يفحصان المالك والفرع الافتراضي
   await fails(branch(600002, { is_default: true, status: 'inactive' }), '23514');
   await fails(branch(600003, { code: 'b1' }), '23505', 'branches_code_key');
   await branch(600004, { code: 'SAME' });
@@ -133,12 +161,13 @@ test('T22 قيود كل جدول', async () => {
   await fails(su.query("UPDATE app.companies SET created_at = now() - interval '1 year' WHERE id = $1", [c1]), '23514');
   await su.query("UPDATE app.branches SET name = 'جديد', version = 99, updated_at = '2000-01-01' WHERE id = $1", [ID.branch(1)]);
   const v = await su.query("SELECT version, updated_at > now() - interval '1 minute' AS fresh FROM app.branches WHERE id = $1", [ID.branch(1)]);
-  assert.deepEqual(v.rows[0], { version: 3, fresh: true });
+  assert.deepEqual(v.rows[0], { version: 2, fresh: true });
 });
 
 test('T23 سباقان: افتراضيان، وربط مخزن مع تحويل نوعه', async () => {
   const { name, su } = await database();
   const [a, b] = [await connect(name), await connect(name)];
+  await su.query(BULK);
   await su.query('UPDATE app.branches SET is_default = false WHERE company_id = $1', [ID.company(1)]);
   await Promise.all([a, b].map((c) => c.query('BEGIN')));
   const race = async (first, second, code) => {

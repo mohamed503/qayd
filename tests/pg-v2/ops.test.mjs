@@ -6,7 +6,7 @@ import test from 'node:test';
 import { cleanEnv } from '../pg/lib.mjs';
 import { adminCommand, migrate, MIGRATIONS_DIR, readMigrations } from '../../database/v2/migrate.mjs';
 import { dropDev } from '../../database/v2/drop-dev.mjs';
-import { connect, count, database, fails, HOST, inContext, PORT, token, uid, ID, TABLES } from './harness.mjs';
+import { BULK, connect, count, database, fails, HOST, inContext, PORT, token, uid, ID, TABLES } from './harness.mjs';
 
 const copyDir = (label) => {
   const dir = path.join(process.env.PGV2_TMP, `mig_${label}`);
@@ -50,21 +50,22 @@ test('T24 المشغّل: تكرار، تزامن، تعديل، فشل، ورف
   assert.equal((await su.query('SELECT count(*)::int AS n FROM app_migrations.ledger')).rows[0].n, files.length);
 
   // drop-dev
-  const seeded = await database();
+  const seeded = await database({ direct: true });
+  await seeded.su.query(BULK);
   await seeded.su.query(`INSERT INTO app.companies (id, group_id, name, base_currency, timezone) VALUES (gen_random_uuid(), '${uid(1)}', 'حقيقية', 'LYD', 'Africa/Tripoli')`);
   await assert.rejects(dropDev({ port: PORT, database: seeded.name, user: 'postgres' }), /REFUSED_HAS_DATA/);
   await assert.rejects(dropDev({ port: PORT, database: seeded.name, user: 'qayd_migrator' }), /REFUSED_NOT_SUPERUSER/);
   await assert.rejects(dropDev({ host: 'db.example.com', database: 'qayd_v2_x', user: 'postgres' }), /REFUSED_HOST/);
   await assert.rejects(dropDev({ port: PORT, database: 'postgres', user: 'postgres' }), /REFUSED_DATABASE/);
-  const clean = await database();
+  const clean = await database({ direct: true });
   await clean.su.end();
   assert.deepEqual(await dropDev({ port: PORT, database: clean.name, user: 'postgres' }), [], 'shared roles are kept');
-  assert.equal((await su.query("SELECT count(*)::int AS n FROM pg_roles WHERE rolname LIKE 'qayd%'")).rows[0].n, 8);
+  assert.equal((await su.query("SELECT count(*)::int AS n FROM pg_roles WHERE rolname LIKE 'qayd%'")).rows[0].n, 9);
   await fails(connect(clean.name), '3D000');
 });
 
 test('T25 نسخة واستعادة بدور النسخ: تطابق كامل، بلا مفتاح التوقيع', async () => {
-  const src = await database();
+  const src = await database({ direct: true });
   const run = (bin, args) => {
     const r = spawnSync(path.join(process.env.PGV2_BIN, process.platform === 'win32' ? `${bin}.exe` : bin), args, { env: cleanEnv(), encoding: 'utf8', maxBuffer: 64 << 20 });
     assert.equal(r.status, 0, r.stderr);
@@ -102,7 +103,8 @@ test('T25 نسخة واستعادة بدور النسخ: تطابق كامل، �
 });
 
 test('T26 خطط شاشات الهيكل على 10 آلاف شركة', async () => {
-  const { name, su } = await database();
+  const { name, su } = await database({ direct: true });
+  await su.query(BULK);
   await su.query(`
     INSERT INTO app.companies (id, group_id, name, base_currency, timezone)
       SELECT md5('c' || i)::uuid, '${uid(1)}', 'c' || i, 'LYD', 'Africa/Tripoli' FROM generate_series(1, 10000) i;

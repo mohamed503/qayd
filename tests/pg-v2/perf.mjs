@@ -1,9 +1,10 @@
 // npm run perf:pg2 — كلفة السياق الموقّع مقابل SET LOCAL غير موقّع على 10 آلاف شركة (R3-01 §10).
 import { performance } from 'node:perf_hooks';
 import os from 'node:os';
-import { connect, database, pool, token, uid, ID } from './harness.mjs';
+import { BULK, connect, database, pool, token, uid, ID } from './harness.mjs';
 
-const { name, su } = await database();
+const { name, su } = await database({ direct: true });
+await su.query(BULK);
 await su.query(`
   INSERT INTO app.companies (id, group_id, name, base_currency, timezone) SELECT md5('c' || i)::uuid, '${uid(1)}', 'c' || i, 'LYD', 'Africa/Tripoli' FROM generate_series(1, 10000) i;
   INSERT INTO app.branches (id, company_id, code, name) SELECT md5('b' || i || '-' || j)::uuid, md5('c' || i)::uuid, 'B' || j, 'x' FROM generate_series(1, 10000) i, generate_series(1, 5) j;

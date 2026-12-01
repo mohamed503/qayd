@@ -38,7 +38,7 @@ test('S2 لا دالة لـ qayd_app تعيد بصمة أو رمزاً مخزن�
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname LIKE 'app%' AND has_function_privilege('qayd_app', p.oid, 'EXECUTE')`);
   assert.ok(rows.length >= 30, `${rows.length}`);
   for (const r of rows) {
-    assert.doesNotMatch(r.ret, /^app\.|json|xml/, `${r.f} returns ${r.ret}`);
+    if (r.f !== 'read_my_permissions') assert.doesNotMatch(r.ret, /^app\.|json|xml/, `${r.f} returns ${r.ret}`); // مفاتيح ونطاقات فقط (P30)
     assert.doesNotMatch(r.names.replace(/p_\w+/g, ''), /verifier|hash|derived/, r.f);
   }
   // استدعاء فعلي: لا بايت من المخزن يظهر في أي رد

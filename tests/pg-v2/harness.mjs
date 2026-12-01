@@ -37,9 +37,18 @@ export function pool(database, options = {}) {
   return p;
 }
 
+/** إدراج شركات كثيرة بلا مالك ولا فرع افتراضي (قياس وخطط فقط). */
+export const BULK = `ALTER TABLE app.companies DISABLE TRIGGER t90_owner_new; ALTER TABLE app.companies DISABLE TRIGGER t91_default_new;
+  ALTER TABLE app.branches DISABLE TRIGGER t91_default;`;
+export const ROLE = Object.fromEntries(['owner', 'company_manager', 'branch_manager', 'accountant', 'cashier', 'warehouse_keeper', 'reservations_officer', 'courier_settler']
+  .map((k, i) => [k, `00000000-0000-7000-9000-00000000000${i + 1}`]));
+
+/** u2 مالك ثانٍ لشركة 1، فيُوقَف u1 بلا كسر «آخر مالك». */
+export const secondOwner = (su) => su.query(`INSERT INTO app.role_grants (id, company_id, membership_id, role_id, granted_by) VALUES ('${uid(1062)}', '${ID.company(1)}', '${uid(1052)}', '${ROLE.owner}', '${ID.user(1)}')`);
+
 let seq = 0;
 /** قاعدة جديدة من القالب؛ seeded: مع البذور. */
-export async function database({ seeded = true, template = 'qayd_v2_tpl', bare = false } = {}) {
+export async function database({ seeded = true, template = 'qayd_v2_tpl', bare = false, direct = false } = {}) {
   const name = `qayd_v2_t${process.pid}_${++seq}`;
   const admin = await connect('postgres');
   await admin.query(`CREATE DATABASE ${name}${bare ? '' : ` TEMPLATE ${template}`}`);
@@ -54,6 +63,8 @@ export async function database({ seeded = true, template = 'qayd_v2_tpl', bare =
         [crypto.createHash('sha256').update(token(t)).digest(), ID.user(u), uid(950000 + (t === 'revoked' ? 9 : u)), t === 'revoked']);
     }
   }
+  // direct: جدار RLS وحده (الدفاع الثاني)؛ التطبيق الحقيقي بلا SELECT.
+  if (direct) await su.query(`GRANT SELECT ON ${TABLES.map((t) => `app.${t}`).join(', ')} TO qayd_app`);
   return { name, su };
 }
 
