@@ -311,6 +311,14 @@ test('M3 الدعوة: لا رمز في الرد ولا في القاعدة قب
   await app.mails();
   assert.equal(to('i5@x.test'), 0);
   assert.equal(await app.count('outbox', "status = 'cancelled' AND topic = 'mail.invitation'"), 4);
+  await app.su.query("UPDATE app.companies SET status = 'active' WHERE id = $1", [ID.company(1)]);
+  // العنوان الواحد: 5 في الساعة ولو من شركات؛ والشركة: 100 في اليوم
+  for (let i = 0; i < 8; i += 1) { await invite('i6@x.test'); await app.mails(); }
+  assert.equal(to('i6@x.test'), 5);
+  const used = await app.count('invitations');
+  for (let i = used; i < 100; i += 1) await invite(`bulk${i}@x.test`);
+  const over = must(await boss.run('members.invite', { email: 'over@x.test', grants: [] }), 409);
+  assert.equal(over.body.error, 'LIMIT_REACHED');
 });
 
 test('M4 زمن الطلب لا يكشف الحساب بعد النقل: لا كتابة outbox قبل الرد', async () => {

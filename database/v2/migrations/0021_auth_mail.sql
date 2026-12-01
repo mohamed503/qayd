@@ -77,6 +77,10 @@ BEGIN
     WHERE i.id = o.entity_id AND i.company_id = o.company_id AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now()
       AND EXISTS (SELECT 1 FROM app.companies c WHERE c.id = i.company_id AND c.status = 'active')
     RETURNING i.contact INTO contact;
+    -- سقف العنوان الواحد من كل الشركات (المحاولة الأولى وحدها تُعدّ)
+    IF contact IS NOT NULL AND o.attempts = 1 AND app_private.window_hit('mail_to', sha256(convert_to('invitation|' || contact, 'UTF8')), 5, interval '1 hour') > 0 THEN
+      contact := NULL;
+    END IF;
   ELSE
     IF o.topic = 'mail.mfa_reset' THEN
       UPDATE app.mfa_reset_requests r SET confirm_hash = p_hash, cancel_hash = p_hash2

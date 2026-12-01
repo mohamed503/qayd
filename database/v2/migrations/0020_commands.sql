@@ -72,6 +72,11 @@ CREATE FUNCTION app_private.do_members_invite(p_op uuid, p jsonb, p_expected int
 LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, app, pg_temp AS $$
 DECLARE v uuid := app_private.new_id();
 BEGIN
+  -- الدعوة ترسل بريداً: شركة تجريبية لا تصير مرسلاً مزعجاً. الشركة مقفولة، فالعدّ بلا سباق.
+  IF (SELECT count(*) FROM app.invitations i WHERE i.company_id = app.company_id() AND i.created_at > now() - interval '24 hours') >= 100 THEN
+    PERFORM app_private.require_any('members.invite');
+    RAISE EXCEPTION 'too many invitations' USING ERRCODE = '54000';
+  END IF;
   -- بصمة عشوائية لا رمز لها: الرمز يولد في العامل لحظة الإرسال (L6).
   PERFORM app_private.cmd_invite(v, p ->> 'email', sha256(uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid())), coalesce(p -> 'grants', '[]'));
   PERFORM app_private.enqueue(app.company_id(), 'mail.invitation', 'invitation:' || v, v, p_op);
