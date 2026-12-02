@@ -31,6 +31,10 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/lots': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_lots', page: 100, filters: [{ name: 'variant', type: 'uuid' }] },
   '/api/v2/companies/{id}/lots/{lot}/trace': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.read_lot_trace', page: 1, param: 'lot' },
   '/api/v2/companies/{id}/lots-expiring': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_lots_expiring', page: 100, filters: [{ name: 'days', type: 'integer' }] },
+  // السيريال وIMEI (R4-05B)
+  '/api/v2/companies/{id}/serial-lookup': { permissions: ['inventory.view', 'pos.sell'], scope: 'warehouse', fn: 'app.find_serial', page: 1, query: 'value' },
+  '/api/v2/companies/{id}/serials/{unit}/history': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.read_serial_history', page: 1, param: 'unit' },
+  '/api/v2/companies/{id}/serials': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_serials', page: 100, filters: [{ name: 'warehouse', type: 'uuid' }, { name: 'variant', type: 'uuid' }] },
   '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },

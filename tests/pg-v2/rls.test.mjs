@@ -32,9 +32,11 @@ const LOTS = { lots: ['tenant'], lot_balances: ['ops_read', 'ops_update', 'tenan
 CATALOG.template_tracking = ['catalog_read'];
 KATALOG.products = ['ops_read', 'tenant'];
 KATALOG.product_variants = ['ops_read', 'tenant'];
+// R4-5B: السيريال وIMEI؛ qayd_ops يقرأ serial_units ويحدّث claim_serials.
+const SERIALS = { serial_units: ['ops_read', 'tenant'], serial_identifiers: ['tenant'], movement_serials: ['tenant'], claim_serials: ['ops_read', 'ops_update', 'tenant'] };
 CATALOG.template_attributes = ['catalog_read'];
 const EXPECTED = {
-  ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS,
+  ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS,
   company_groups: ['auth_access'],
   ...Object.fromEntries(TABLES.map((t) => [t, ['tenant']])),
   ...Object.fromEntries(PLATFORM.map((t) => [t, ['auth_only']])),
@@ -88,7 +90,7 @@ test('T5 بلا سياق ⇒ صفر في كل جدول من الكتالوج، �
   assert.deepEqual(tables, Object.keys(EXPECTED).sort());
   const app = await connect(name, 'qayd_app');
   for (const t of tables) {
-    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES || t in KATALOG || t in STOCK || t in RESERVE || t in MOVES || t in LOTS, `${t} has rows`);
+    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES || t in KATALOG || t in STOCK || t in RESERVE || t in MOVES || t in LOTS || t in SERIALS, `${t} has rows`);
     await fails(app.query(`SELECT 1 FROM app.${t}`), '42501');
     await su.query('GRANT SELECT ON app.' + t + ' TO qayd_app'); // جدار RLS وحده، ثم نسحبه
     assert.equal(await count(app, t), 0, t);

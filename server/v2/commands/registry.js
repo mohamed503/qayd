@@ -55,6 +55,9 @@ const phone = (v, f) => (typeof v === 'string' && /^[\s+0-9٠-٩۰-۹().-]{7,24}
 const int = (min, max) => (v, f) => (Number.isInteger(v) && v >= min && v <= max ? v : bad(f));
 const dateText = (v, f) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z')) ? v : bad(f));
 const lotItem = object({ lot: optional(uuid), lot_no: optional(code), expiry: optional(dateText), qty });
+const serialIn = object({ sn: optional(code), imei1: optional(code), imei2: optional(code), unit_cost: optional(money), imei_override: optional(flag), reason });
+const serialOut = (v, f) => (typeof v === 'string' && v.trim().length >= 1 && v.length <= 64 ? v : serialIn(v, f));
+const gs1Text = (v, f) => (typeof v === 'string' && v.length >= 4 && v.length <= 160 ? v : bad(f));
 const trackingObj = object({ track_lot: optional(flag), track_expiry: optional(flag), track_serial: optional(flag), valuation: optional(oneOf('wac', 'specific')), condition: optional(oneOf('new', 'used', 'refurbished')), min_shelf_days: optional(int(0, 3650)) });
 const account = (payload) => ({ scope: 'account', version: 1, payload: object(payload), needsVersion: false });
 
@@ -102,9 +105,9 @@ export const COMMANDS = {
   'catalog.set_reference_cost': company({ variant: uuid, cost: money, source: text(3, 120) }),
   'catalog.set_recipe': company({ variant: uuid, components: list(object({ variant: uuid, qty: positive, wastePct: optional((v, f) => (money(v, f) < 100 ? v : bad(f))) }), 200) }),
   'templates.apply': company({ template: key, activity: uuid }),
-  'stock.open': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty, cost: money, lots: optional(list(lotItem, 200)) }), 500), reason }),
-  'stock.adjust': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty: delta, cost: optional(money), lots: optional(list(lotItem, 200)) }), 500), reason: required }),
-  'stock.dispose': company({ warehouse: uuid, kind: oneOf('damage', 'loss'), lines: list(object({ variant: uuid, qty, lots: optional(list(lotItem, 200)) }), 500), reason: required }),
+  'stock.open': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty, cost: money, lots: optional(list(lotItem, 200)), serials: optional(list(serialIn, 200)), gs1: optional(gs1Text) }), 500), reason }),
+  'stock.adjust': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty: delta, cost: optional(money), lots: optional(list(lotItem, 200)), serials: optional(list(serialOut, 200)), gs1: optional(gs1Text) }), 500), reason: required }),
+  'stock.dispose': company({ warehouse: uuid, kind: oneOf('damage', 'loss'), lines: list(object({ variant: uuid, qty, lots: optional(list(lotItem, 200)), serials: optional(list(serialOut, 200)) }), 500), reason: required }),
   'stock.reverse': company({ document: uuid, reason: required }),
   'customers.create': company({ name, phone, branch: uuid }),
   'customers.update': company({ customer: uuid, name, phone, verified: flag, reason }, { needsVersion: true }),

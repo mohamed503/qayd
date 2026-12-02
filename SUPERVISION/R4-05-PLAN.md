@@ -172,3 +172,20 @@
 2. **عمود `dispatched_lots jsonb` على `stock_transfer_lines`:** لحفظ دفعات الإرسال واستلامها بالدفعات نفسها من العبور.
 3. **`MAX_DEPTH = 8`** في `server/v2/http/security.js`.
 4. **عقود عُدّلت:** `commands.test.mjs` C1 (+8 أوامر)، `company.test.mjs` P25 (`{lot}`), `reads.test.mjs` P27/P28/P36 (32 قراءة و`{lot}`), `rls.test.mjs` T4/T5 (+7 جداول + `ops_read`), `roles.test.mjs` T3 (`check_stock_tracking` في `HELPERS`) وT20 (+4 جداول لـ`qayd_ops`), `structure.test.mjs` T7 (177 مفتاحاً و93 متقاطعاً)، `http.test.mjs` S33 (عمق 9).
+
+## 11. نتائج التنفيذ — الجزء 5B (السيريال وIMEI)
+| الأمر | النتيجة |
+|---|---|
+| `test:pg2` | رمز 0 · **219/219** · بلا skip · حذف 10 أدوار وبقي 0 (211 سابقة + N1–N8) · نحو 5 دقائق |
+| `perf:stock` | جزء المخزون 10 بنود بلا تتبع **p95 ‏5.69ms** (+7.8% عن R4-4، ≤20%) · الحجز **p95 ‏14.54ms** (≤100) · إرسال تحويل 10 سطور **p95 ‏36.69ms** (≤60) |
+| فرق الملفات الممنوعة و0001–0033 | فارغ |
+
+**الطفرات (5B):** 12 على نسخ مؤقتة (`PGV2_MIGRATIONS`)، **12/12 مكشوفة**: `specific` بالمتوسط، استلام القطعة مرتين، إهمال فحص Luhn، تجاوز IMEI بلا صلاحية `stock.lot_override`، صادر لقطعة في مخزن آخر، صادر بلا `serials`، فحص الثوابت بلا ثابت عدد القطع، تعطيل الـtrigger المؤجل على `serial_units`، إهمال مطابقة GTIN في GS1، إزالة تفرد `claim_serials_one_open`، بقاء `disposition` خاطئاً عند البيع، إزالة تفرد `serial_identifiers(company_id, value)`.
+
+### فروق عن الخطة (5B)
+1. **`qayd_ops` اتسع (مذكور في §6 + امتداد التحرير):** `SELECT` على `serial_units` لفحص الثوابت، و`SELECT`/`UPDATE(open)` على `claim_serials` لإغلاقها من `claims_close`.
+2. **`claim_serials`:** استُعمل الخيار المفضّل في الخطة (عمود `open boolean` مع فهرس جزئي فريد `claim_serials_one_open`، بلا حذف صفوف).
+3. **عقود عُدّلت:** `company.test.mjs` P25 (`{unit}`), `reads.test.mjs` P27/P28/P36 (35 قراءة و`{unit}`), `rls.test.mjs` T4/T5 (+4 جداول), `roles.test.mjs` T20 (+جدولان لـ`qayd_ops`), `structure.test.mjs` T7 (186 مفتاحاً و101 متقاطعاً).
+
+### لم يثبت (R4-5 كاملاً)
+تفعيل `track_serial` على رصيد قائم داخل `catalog.enable_tracking` بـ`serials` · قياس `perf:stock` بمنتجات متتبعة بالدفعات بشكل منفصل · الشاشات · `test:browser` و`npm test`.
