@@ -89,7 +89,7 @@ test('P27 qayd_app بلا SELECT على أي جدول، وكل دالة قراء
   assert.deepEqual((await su.query(priv)).rows, []);
   assert.deepEqual((await su.query(UNGUARDED)).rows, []);
   const reads = (await su.query("SELECT count(*)::int AS n FROM pg_proc p WHERE p.pronamespace = 'app'::regnamespace AND p.proowner = 'qayd_owner'::regrole AND has_function_privilege('qayd_app', p.oid, 'EXECUTE')")).rows[0].n;
-  assert.equal(reads, 13);
+  assert.equal(reads, 14); // R3-5: list_devices
   // member_scope نفسها تفحص
   assert.match((await su.query("SELECT prosrc FROM pg_proc WHERE proname = 'member_scope'")).rows[0].prosrc, /can\('members\.suspend'\)[\s\S]*require_any\('members\.invite'\)/);
   await su.query("GRANT SELECT (name) ON app.branches TO qayd_app; SET ROLE qayd_owner; CREATE FUNCTION app.naked() RETURNS int LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS 'SELECT 1'; GRANT EXECUTE ON FUNCTION app.naked() TO qayd_app; RESET ROLE");
@@ -321,9 +321,9 @@ test('P34 لا أمر كتابة متاح لـ qayd_app إلا بابا الغل
   // ما ينفذه qayd_app من هذه الدفعة قراءة: STABLE، ويعمل في معاملة READ ONLY، ولا نص كتابة
   const reads = (await su.query("SELECT p.proname AS f, p.provolatile AS v, p.prosrc AS s FROM pg_proc p WHERE p.pronamespace = 'app'::regnamespace AND p.proowner = 'qayd_owner'::regrole AND has_function_privilege('qayd_app', p.oid, 'EXECUTE')")).rows;
   for (const r of reads.filter((x) => x.f !== 'run_command')) { assert.equal(r.v, 's', r.f); assert.doesNotMatch(r.s, /\b(INSERT|UPDATE|DELETE|TRUNCATE)\b/i, r.f); }
-  // قائمة كاملة بما يكتب: دوال R3-2 وحدها
+  // قائمة كاملة بما يكتب: دوال R3-2، وأبواب الجهاز وPIN (R3-5، qayd_auth) وحدها
   const writers = (await su.query("SELECT p.proname AS f FROM pg_proc p WHERE p.pronamespace = 'app'::regnamespace AND p.provolatile = 'v' AND has_function_privilege('qayd_app', p.oid, 'EXECUTE') ORDER BY 1")).rows.map((r) => r.f);
-  assert.ok(writers.every((f) => /^(auth_|mfa_|begin_context$|accept_invitation$|run_command$|run_account_command$|inbox_receive$)/.test(f)), writers.join());
+  assert.ok(writers.every((f) => /^(auth_|mfa_|device_|pin_|begin_context$|accept_invitation$|run_command$|run_account_command$|inbox_receive$)/.test(f)), writers.join());
   const app = await connect(name, 'qayd_app');
   for (const c of cmds) await fails(app.query(`SELECT ${c.f.replace(/\(.*\)/, '')}(${c.f.match(/\((.*)\)/)[1].split(',').filter(Boolean).map((t) => `NULL::${t}`).join(',')})`), '42501');
   // بلا سياق لا يكتب المالك تدقيقاً
