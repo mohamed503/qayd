@@ -1,0 +1,85 @@
+// قياس دفتر المخزون (R4-PLAN §7): جزء المخزون في 10 بنود ≤ 40ms (p95)، والأمر كاملاً، و8 عملاء على مخزن واحد.
+// الحجم: 20 ألف متغير × 4 مخازن ونحو مليون حركة خلفية؛ والمقيس 1000 متغير بأرصدة حقيقية.
+import crypto from 'node:crypto';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { connect, database, ID } from './harness.mjs';
+import { v7 } from './ops-kit.mjs';
+
+const p = (a, q) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.ceil(a.length * q) - 1)];
+const ms = (t) => Number(process.hrtime.bigint() - t) / 1e6;
+const C1 = ID.company(1);
+const W1 = ID.warehouse(1);
+
+test('perf: stock', { timeout: 900000 }, async () => {
+  const { name, su } = await database();
+  const tok = crypto.createHash('sha256').update('seed-token:u1').digest();
+  await su.query(`BEGIN; SET LOCAL session_replication_role = replica;
+    INSERT INTO app.products (company_id, id, kind, name, base_unit) SELECT '${C1}', md5('p' || i)::uuid, 'goods', 'p' || i, 'قطعة' FROM generate_series(1, 20000) i;
+    INSERT INTO app.product_variants (company_id, id, product_id, combo_key) SELECT '${C1}', md5('v' || i)::uuid, md5('p' || i)::uuid, '' FROM generate_series(1, 20000) i;
+    INSERT INTO app.stock_balances (company_id, warehouse_id, variant_id, on_hand, value, seq)
+      SELECT '${C1}', w.id, md5('v' || i)::uuid, 12, 12, 12 FROM app.warehouses w, generate_series(1001, 20000) i WHERE w.company_id = '${C1}';
+    INSERT INTO app.stock_movements (company_id, warehouse_id, variant_id, seq, document_id, line_no, qty_delta, value_delta, on_hand_after, value_after)
+      SELECT b.company_id, b.warehouse_id, b.variant_id, g, gen_random_uuid(), 1, 1, 1, g, g FROM app.stock_balances b, generate_series(1, 12) g;
+    COMMIT`);
+  // المقيس: افتتاحي حقيقي بالدالة نفسها
+  await su.query('BEGIN');
+  await su.query('SELECT * FROM app.begin_context($1, $2)', [tok, C1]);
+  await su.query(`DO $$
+  DECLARE d uuid;
+  BEGIN
+    FOR k IN 0 .. 9 LOOP
+      d := app_private.new_id();
+      PERFORM app_private.stock_apply(d, 'opening', false, (SELECT jsonb_agg(jsonb_build_object('warehouse', '${W1}', 'variant', md5('v' || i)::uuid, 'qty', 100000, 'value', 150000))
+        FROM generate_series(k * 100 + 1, k * 100 + 100) i));
+      INSERT INTO app.stock_documents (company_id, id, type, branch_id, year, no, occurred_at, actor_id, operation_id)
+      VALUES (app.company_id(), d, 'opening', '${ID.branch(1)}', 2000, k + 1, now(), app.user_id(), app_private.new_id());
+    END LOOP;
+  END $$`);
+  await su.query('COMMIT');
+  await su.query('VACUUM ANALYZE app.stock_balances, app.stock_movements, app.stock_documents, app.products, app.product_variants');
+  const size = (await su.query("SELECT count(*)::int AS m, pg_total_relation_size('app.stock_movements') AS b FROM app.stock_movements")).rows[0];
+
+  const lines = (k) => Array.from({ length: 10 }, (_, j) => ({ variant: crypto.createHash('md5').update(`v${(k * 10 + j) % 1000 + 1}`).digest('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5'), qty: 1 }));
+  // 1) جزء المخزون وحده: stock_apply بعشرة بنود داخل معاملة بسياق
+  const c = await connect(name);
+  const inner = [];
+  for (let i = 0; i < 600; i += 1) {
+    await c.query('BEGIN');
+    await c.query('SELECT * FROM app.begin_context($1, $2)', [tok, C1]);
+    const t = process.hrtime.bigint();
+    await c.query("SELECT app_private.stock_apply(gen_random_uuid(), 'damage', false, $1)", [JSON.stringify(lines(i).map((x) => ({ warehouse: W1, variant: x.variant, qty: -1 })))]);
+    if (i >= 100) inner.push(ms(t));
+    await c.query('ROLLBACK');
+  }
+  // 2) الأمر كاملاً (غلاف + صلاحية + مستند + تدقيق) كـ qayd_app
+  const sql = "SELECT * FROM app.run_command($1, $2, $3, 'stock.dispose', 1, $4, NULL, NULL, NULL)";
+  const app = await connect(name, 'qayd_app');
+  const whole = [];
+  for (let i = 0; i < 400; i += 1) {
+    const t = process.hrtime.bigint();
+    await app.query(sql, [tok, C1, v7(), JSON.stringify({ warehouse: W1, kind: 'damage', lines: lines(i), reason: 'قياس' })]);
+    if (i >= 50) whole.push(ms(t));
+  }
+  // 3) ثمانية عملاء على المخزن نفسه بأصناف مختلفة: لا تسلسل
+  const clients = await Promise.all(Array.from({ length: 8 }, () => connect(name, 'qayd_app')));
+  const t8 = process.hrtime.bigint();
+  const many = (await Promise.all(clients.map(async (x, n) => {
+    const out = [];
+    for (let i = 0; i < 100; i += 1) {
+      const t = process.hrtime.bigint();
+      await x.query(sql, [tok, C1, v7(), JSON.stringify({ warehouse: W1, kind: 'damage', lines: lines(n * 12 + (i % 12)).slice(0, 1).map((l) => ({ ...l })), reason: 'قياس' })]);
+      out.push(ms(t));
+    }
+    return out;
+  }))).flat();
+  const rate = 800 / (ms(t8) / 1000);
+  const r = {
+    movements: size.m, movements_mb: Math.round(Number(size.b) / 1048576),
+    stock_part_10_lines_p50: p(inner, 0.5).toFixed(2), stock_part_10_lines_p95: p(inner, 0.95).toFixed(2),
+    command_10_lines_p50: p(whole, 0.5).toFixed(2), command_10_lines_p95: p(whole, 0.95).toFixed(2),
+    clients8_p95: p(many, 0.95).toFixed(2), clients8_per_sec: Math.round(rate),
+  };
+  console.log(JSON.stringify(r));
+  assert.ok(p(inner, 0.95) <= 40, `stock part p95 ${r.stock_part_10_lines_p95}ms > 40`);
+});

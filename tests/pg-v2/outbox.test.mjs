@@ -205,7 +205,7 @@ test('B6 مهمة استيراد تنقطع في كل موضع وتُستأنف 
   await app.su.query("UPDATE app.jobs SET available_at = now() - interval '1 second', lease_id = NULL");
   await Promise.all([w, w2, workerOf(app)].map(async (x) => { while (await x.jobOnce()); }));
   const jobs = (await app.su.query('SELECT kind, last_code AS c, finished_at IS NOT NULL AS f, available_at > now() AS later, attempts FROM app.jobs ORDER BY 1')).rows;
-  assert.deepEqual(jobs, ['audit.seal', 'auth.purge', 'operations.purge', 'outbox.purge'].map((kind) => ({ kind, c: null, f: true, later: true, attempts: 0 })));
+  assert.deepEqual(jobs, ['audit.seal', 'auth.purge', 'operations.purge', 'outbox.purge', 'stock.check'].map((kind) => ({ kind, c: null, f: true, later: true, attempts: 0 })));
   assert.ok(await app.count('audit_seals') > 0);
 });
 

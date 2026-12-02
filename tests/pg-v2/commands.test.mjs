@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -129,6 +129,12 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'catalog.set_reference_cost', { variant: v1, cost: 4, source: 'فاتورة' }, { action: 'reference_cost_set', entity: 'product_variant' });
   await run(boss, 'catalog.set_recipe', { variant: v1, components: [{ variant: v2, qty: 2 }] }, { action: 'recipe_set', entity: 'product_variant' });
   await run(boss, 'templates.apply', { template: 'clothing', activity: ID.activity(1) }, { action: 'template_applied', entity: 'template_application' });
+  // R4-2: دفتر المخزون
+  const W = ID.warehouse(1);
+  await run(boss, 'stock.open', { warehouse: W, lines: [{ variant: v2, qty: 5, cost: 2 }] }, { action: 'stock_opened', entity: 'stock_document' });
+  await run(boss, 'stock.adjust', { warehouse: W, lines: [{ variant: v2, qty: 1 }], reason: 'عدّ الرف' }, { action: 'stock_adjusted', entity: 'stock_document' });
+  const sd = await run(boss, 'stock.dispose', { warehouse: W, kind: 'damage', lines: [{ variant: v2, qty: 1 }], reason: 'تلف' }, { action: 'stock_disposed', entity: 'stock_document' });
+  await run(boss, 'stock.reverse', { document: sd.id, reason: 'سُجّل خطأ' }, { action: 'stock_reversed', entity: 'stock_document' });
   // مالك يخرج نفسه: الأمر تم، وإعادته بلا صلاحية رفض بلا أثر
   const og = (await app.su.query('SELECT id, version FROM app.role_grants WHERE membership_id = $1 AND role_id = $2 AND revoked_at IS NULL', [boss.membership, ROLE.owner])).rows[0];
   await run(boss, 'roles.revoke', { grant: og.id }, { action: 'role_revoked', entity: 'role_grant', expected: og.version, replayable: false });

@@ -57,6 +57,12 @@ const FILL = `
   INSERT INTO app.variant_reference_costs (company_id, id, variant_id, cost, source, set_by) VALUES ('${ID.company(1)}', '${uid(981015)}', '${uid(981010)}', 1, 'مصدر', '${ID.user(1)}');
   INSERT INTO app.recipes (company_id, output_variant_id, component_variant_id, qty) VALUES ('${ID.company(1)}', '${uid(981010)}', '${uid(981011)}', 1);
   INSERT INTO app.template_applications (company_id, id, activity_id, template_key, version, applied_by) VALUES ('${ID.company(1)}', '${uid(981016)}', '${ID.activity(1)}', 'clothing', 1, '${ID.user(1)}');
+  INSERT INTO app.stock_balances (company_id, warehouse_id, variant_id) VALUES ('${ID.company(1)}', '${ID.warehouse(1)}', '${uid(981010)}'), ('${ID.company(2)}', '${ID.warehouse(2)}', '${uid(981012)}');
+  INSERT INTO app.stock_documents (company_id, id, type, branch_id, year, no, occurred_at, actor_id, operation_id) VALUES ('${ID.company(1)}', '${uid(981017)}', 'opening', '${ID.branch(1)}', 2000, 1, now(), '${ID.user(1)}', '${uid(1)}'), ('${ID.company(2)}', '${uid(981018)}', 'opening', '${ID.branch(2)}', 2000, 1, now(), '${ID.user(1)}', '${uid(1)}');
+  SET session_replication_role = replica; -- حركة بلا رصيد مطابق: نسخها يرفضه الحارس قبل المفتاح (SHADOWED)
+  INSERT INTO app.stock_movements (company_id, warehouse_id, variant_id, seq, document_id, line_no, qty_delta, value_delta, on_hand_after, value_after) VALUES ('${ID.company(1)}', '${ID.warehouse(1)}', '${uid(981010)}', 1, '${uid(981017)}', 1, 1, 1, 1, 1);
+  SET session_replication_role = origin;
+  INSERT INTO app.stock_issues (company_id, id, warehouse_id, variant_id, on_hand, value, seq, ledger_on_hand, ledger_value, ledger_seq) VALUES ('${ID.company(1)}', '${uid(981019)}', '${ID.warehouse(1)}', '${uid(981010)}', 0, 0, 0, 1, 1, 1);
   INSERT INTO app.document_counters (company_id, branch_id, doc_type, year, last_no) VALUES ('${ID.company(1)}', '${ID.branch(1)}', 'invoice', 2026, 1);`;
 
 async function insertCopy(su, table, row) {
@@ -70,9 +76,10 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
   const { su } = await database();
   await su.query(FILL);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 120); // R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج
+  assert.equal(fks.length, 131); // R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
-  const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id)/;
+  const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id)/;
+  // R4-2: الحركة لا تُدرج إلا تالية لرصيدها (الحارس قبل المفتاحين)
   // R4-1: عمق التصنيف يُحسب من أبيه قبل المفتاح، وعمودا المتغير يسبقان الأضيق في جدولي القيم والباركود
   const pick = async (t, n) => {
     const has = (await su.query("SELECT 1 FROM pg_attribute WHERE attrelid = $1::regclass AND attname = 'company_id'", [t])).rowCount > 0;
@@ -102,6 +109,8 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.ownership_offers') row.cancelled_at = new Date();
     if (fk.src === 'app.product_options') row.position = 9;
     if (fk.src === 'app.variant_barcodes') row.barcode = `X${k}`;
+    if (fk.src === 'app.stock_documents') row.no = 900 + k;
+    if (fk.src === 'app.stock_movements') row.seq = 900 + k;
     // R3-5: المفتوح والحي مغلق، والمفتاح العام جديد، كي لا يسبق التفردُ المفتاحَ الأجنبي
     if (fk.src === 'app.devices') { row.public_key = crypto.randomBytes(91); row.key_hash = crypto.createHash('sha256').update(row.public_key).digest(); }
     if (fk.src === 'app.device_assignments') Object.assign(row, { ended_at: new Date(), ended_by: uid(1), epoch: 900 + k });
@@ -112,7 +121,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       continue;
     }
     if (fk.cols.length === 1) {
-      assert.ok(['app.companies', 'app.company_groups', 'app.users', 'app.sessions', 'app.roles', 'app.permissions', 'app.permission_limits', 'app.group_memberships', 'app.outbox'].includes(fk.dst), fk.name);
+      assert.ok(['app.companies', 'app.company_groups', 'app.users', 'app.sessions', 'app.roles', 'app.permissions', 'app.permission_limits', 'app.group_memberships', 'app.outbox', 'app.stock_movement_types'].includes(fk.dst), fk.name);
       row[fk.cols[0]] = uid(799999);
       if (fk.cols[0] === 'used_by') row.used_at = new Date();
     } else {
@@ -127,7 +136,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (err.code !== '23503') throw new Error(`${fk.name}: ${err.code} ${err.message}`);
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 50);
+  assert.equal(crossed, 57);
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });

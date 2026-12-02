@@ -19,9 +19,12 @@ const DEVICES = { ...Object.fromEntries(['device_enrollments', 'devices', 'devic
 const KATALOG = Object.fromEntries(['categories', 'attribute_definitions', 'attribute_values', 'products', 'product_options', 'product_variants', 'variant_values', 'variant_units',
   'variant_barcodes', 'variant_reference_costs', 'recipes', 'template_applications'].map((t) => [t, ['tenant']]));
 CATALOG.sector_templates = ['catalog_read'];
+// R4-2: دفتر المخزون جداول شركة؛ وفحص الثوابت لـ qayd_ops (قراءة، وإيقاف الرصيد، وتسجيل الفرق)، وقائمة الأنواع منصة.
+const STOCK = { stock_balances: ['ops_read', 'ops_update', 'tenant'], stock_movements: ['ops_read', 'tenant'], stock_documents: ['tenant'], stock_issues: ['ops_insert', 'tenant'] };
+CATALOG.stock_movement_types = ['catalog_read'];
 CATALOG.template_attributes = ['catalog_read'];
 const EXPECTED = {
-  ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG,
+  ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK,
   company_groups: ['auth_access'],
   ...Object.fromEntries(TABLES.map((t) => [t, ['tenant']])),
   ...Object.fromEntries(PLATFORM.map((t) => [t, ['auth_only']])),
@@ -32,7 +35,7 @@ const EXPECTED = {
   sessions: ['auth_only', 'authz_read', 'context_bootstrap'],
   users: ['auth_only', 'authz_read', 'context_bootstrap', 'ops_read'],
 };
-const ROLES = { tenant: '{qayd_app,qayd_owner}', auth_only: '{qayd_auth}', auth_access: '{qayd_auth}', auth_read: '{qayd_auth}', auth_update: '{qayd_auth}', authz_read: '{qayd_authz}', catalog_read: '{qayd_owner}', auth_insert: '{qayd_auth}', ops_access: '{qayd_ops}', ops_read: '{qayd_ops}', template_read: '{qayd_owner}', role_read: '{qayd_owner}', role_write: '{qayd_owner}', context_bootstrap: '{qayd_context}' };
+const ROLES = { tenant: '{qayd_app,qayd_owner}', auth_only: '{qayd_auth}', auth_access: '{qayd_auth}', auth_read: '{qayd_auth}', auth_update: '{qayd_auth}', authz_read: '{qayd_authz}', catalog_read: '{qayd_owner}', auth_insert: '{qayd_auth}', ops_access: '{qayd_ops}', ops_read: '{qayd_ops}', ops_update: '{qayd_ops}', ops_insert: '{qayd_ops}', template_read: '{qayd_owner}', role_read: '{qayd_owner}', role_write: '{qayd_owner}', context_bootstrap: '{qayd_context}' };
 async function violations(su) {
   const tables = (await su.query(`SELECT c.relname AS t, c.relkind AS k, c.relrowsecurity AS e, c.relforcerowsecurity AS f FROM pg_class c
     WHERE c.relnamespace = 'app'::regnamespace AND c.relkind IN ('r', 'p', 'm', 'v', 'f') ORDER BY 1`)).rows;
@@ -41,7 +44,7 @@ async function violations(su) {
   const roleSet = (r) => `{${r.slice(1, -1).split(',').sort().join()}}`;
   const good = (p) => roleSet(p.r) === roleSet((p.n === 'catalog_read' && CATALOG_ROLES[p.t]) || ROLES[p.n]) && (p.n === 'tenant'
     ? p.cmd === 'ALL' && p.qual === p.w && p.qual === `(${p.t === 'companies' ? 'id' : 'company_id'} = ( SELECT app.company_id() AS company_id))`
-    : p.cmd === ({ auth_update: 'UPDATE', auth_insert: 'INSERT' }[p.n] ?? (/_read$|^context_bootstrap$/.test(p.n) ? 'SELECT' : 'ALL')) && (p.n !== 'role_write' || p.qual === p.w && /app\.company_id\(\)/.test(p.qual)));
+    : p.cmd === ({ auth_update: 'UPDATE', auth_insert: 'INSERT', ops_update: 'UPDATE', ops_insert: 'INSERT' }[p.n] ?? (/_read$|^context_bootstrap$/.test(p.n) ? 'SELECT' : 'ALL')) && (p.n !== 'role_write' || p.qual === p.w && /app\.company_id\(\)/.test(p.qual)));
   return tables.filter((x) => {
     const mine = policies.filter((p) => p.t === x.t);
     return !(x.k === 'r' && x.e && x.f && EXPECTED[x.t] && mine.map((p) => p.n).join() === EXPECTED[x.t].join() && mine.every(good));
@@ -75,7 +78,7 @@ test('T5 بلا سياق ⇒ صفر في كل جدول من الكتالوج، �
   assert.deepEqual(tables, Object.keys(EXPECTED).sort());
   const app = await connect(name, 'qayd_app');
   for (const t of tables) {
-    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES || t in KATALOG, `${t} has rows`);
+    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES || t in KATALOG || t in STOCK, `${t} has rows`);
     await fails(app.query(`SELECT 1 FROM app.${t}`), '42501');
     await su.query('GRANT SELECT ON app.' + t + ' TO qayd_app'); // جدار RLS وحده، ثم نسحبه
     assert.equal(await count(app, t), 0, t);

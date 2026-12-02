@@ -23,6 +23,7 @@
     "perf:auth2": "node tests/pg-v2/run.mjs --perf-auth",
     "perf:authz": "node tests/pg-v2/run.mjs --perf-authz",
     "perf:envelope": "node tests/pg-v2/run.mjs --perf-envelope",
+    "perf:stock": "node tests/pg-v2/run.mjs --perf-stock",
     "dryrun:v2": "node tests/pg-v2/run.mjs transfer"
   },
   "engines": {

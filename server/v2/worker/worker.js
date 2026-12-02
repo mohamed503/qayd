@@ -15,11 +15,17 @@ const JOBS = {
   'outbox.purge': 'SELECT app.worker_purge_outbox() AS more',
 };
 
+// مهام بمؤشر: الدالة تعيد المؤشر التالي أو null عند نهاية الدورة؛ والمؤشر يعود فارغاً للدورة القادمة.
+const CURSOR_JOBS = {
+  'stock.check': 'SELECT app.worker_check_stock($1::jsonb) AS next',
+};
+
 export class Worker {
   /** @param {{ pool: import('pg').Pool, origin: string, mailer: { send: Function }, log?: Function, jobs?: object, topics?: object, batch?: number, perLane?: number, leaseSeconds?: number, pollMs?: number, sendTimeoutMs?: number }} o */
   constructor({ pool, origin, mailer, log = () => {}, jobs = {}, topics = {}, batch = 50, perLane = 10, leaseSeconds = 60, pollMs = 2000, sendTimeoutMs = 30000 }) {
     Object.assign(this, { pool, origin, mailer, log, batch, perLane, leaseSeconds, pollMs, sendTimeoutMs });
-    this.jobs = { ...Object.fromEntries(Object.entries(JOBS).map(([k, sql]) => [k, (j) => this.#batches(sql, j)])), ...jobs };
+    this.jobs = { ...Object.fromEntries(Object.entries(JOBS).map(([k, sql]) => [k, (j) => this.#batches(sql, j)])),
+      ...Object.fromEntries(Object.entries(CURSOR_JOBS).map(([k, sql]) => [k, (j) => this.#cursor(sql, j)])), ...jobs };
     // الإرسال أطول من الإيجار = إرسال مزدوج.
     if (sendTimeoutMs >= leaseSeconds * 1000) throw new Error('WORKER_LEASE');
     this.topics = { ...Object.fromEntries(Object.keys(MAIL).map((t) => [t, (m) => this.#mail(m)])), ...topics };
@@ -31,6 +37,16 @@ export class Worker {
   /** دفعة بعد دفعة، مع تمديد الإيجار. */
   async #batches(sql, j) {
     while ((await this.pool.query(sql)).rows[0].more === true) await j.step(j.cursor);
+  }
+
+  async #cursor(sql, j) {
+    let c = j.cursor && Object.keys(j.cursor).length ? j.cursor : {};
+    for (;;) {
+      const { rows: [{ next }] } = await this.pool.query(sql, [JSON.stringify(c)]);
+      c = next ?? {};
+      await j.step(c);
+      if (!next) return;
+    }
   }
 
   async #mail(m) {

@@ -14,6 +14,9 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/barcodes': { permissions: ['catalog.view'], scope: 'any', fn: 'app.find_barcode', page: 1, query: 'code' },
   '/api/v2/companies/{id}/attributes': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_attributes', page: 100 },
   '/api/v2/companies/{id}/categories': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_categories', page: 100 },
+  // دفتر المخزون: الكمية بالمخزن ونشاط المنتج، والقيمة لصاحب inventory.adjust (داخل الدالة).
+  '/api/v2/companies/{id}/warehouses/{warehouse}/stock': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_stock', page: 100, param: 'warehouse' },
+  '/api/v2/companies/{id}/stock-documents/{document}': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.read_stock_document', page: 1, param: 'document' },
   '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },

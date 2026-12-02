@@ -47,6 +47,9 @@ const positive = (v, f) => (money(v, f) > 0 ? v : bad(f));
 const code = (v, f) => (typeof v === 'string' && /^[\sA-Za-z0-9٠-٩۰-۹./_-]{1,64}$/.test(v) && v.trim() ? v : bad(f));
 const key = match(/^[a-z][a-z0-9_]{1,39}$/);
 const variant = object({ values: list(uuid, 10), sku: optional(code), label: optional(text(1, 120)), price: optional(money), barcodes: optional(list(code, 20)) });
+// دفتر المخزون (R4-02): كمية بثلاثة منازل؛ التسوية موقّعة غير صفرية.
+const qty = positive;
+const delta = (v, f) => (typeof v === 'number' && v !== 0 && money(Math.abs(v), f) ? v : bad(f));
 const account = (payload) => ({ scope: 'account', version: 1, payload: object(payload), needsVersion: false });
 
 export const COMMANDS = {
@@ -93,6 +96,10 @@ export const COMMANDS = {
   'catalog.set_reference_cost': company({ variant: uuid, cost: money, source: text(3, 120) }),
   'catalog.set_recipe': company({ variant: uuid, components: list(object({ variant: uuid, qty: positive, wastePct: optional((v, f) => (money(v, f) < 100 ? v : bad(f))) }), 200) }),
   'templates.apply': company({ template: key, activity: uuid }),
+  'stock.open': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty, cost: money }), 500), reason }),
+  'stock.adjust': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty: delta, cost: optional(money) }), 500), reason: required }),
+  'stock.dispose': company({ warehouse: uuid, kind: oneOf('damage', 'loss'), lines: list(object({ variant: uuid, qty }), 500), reason: required }),
+  'stock.reverse': company({ document: uuid, reason: required }),
   'org.create_company': account({ group: optional(uuid), name, currency: match(/^[A-Z]{3}$/), timezone: match(/^[A-Za-z0-9_+/-]{3,60}$/),
     activity: place({ sector: match(/^[a-z][a-z0-9_]{1,39}$/) }), branch: place(), warehouse: place() }),
   'org.group_add_member': account({ group: uuid, user: uuid }),
