@@ -22,6 +22,11 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/customer-lookup': { permissions: ['customers.view'], scope: 'branch', fn: 'app.find_customer', page: 1, query: 'phone' },
   '/api/v2/companies/{id}/reservations': { permissions: ['reservations.view'], scope: 'branch', fn: 'app.list_reservations', page: 100 },
   '/api/v2/companies/{id}/reservations/{reservation}': { permissions: ['reservations.view'], scope: 'branch', fn: 'app.read_reservation', page: 1, param: 'reservation' },
+  // التحويلات والجرد (R4-04): فلاتر اختيارية في القائمة، وجرد أعمى في سطور الجلسة.
+  '/api/v2/companies/{id}/transfers': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_transfers', page: 100, filters: [{ name: 'warehouse', type: 'uuid' }, { name: 'status', type: 'text' }] },
+  '/api/v2/companies/{id}/transfers/{transfer}': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.read_transfer', page: 1, param: 'transfer' },
+  '/api/v2/companies/{id}/counts': { permissions: ['audit.count', 'audit.approve'], scope: 'warehouse', fn: 'app.list_counts', page: 100, filters: [{ name: 'warehouse', type: 'uuid' }] },
+  '/api/v2/companies/{id}/counts/{count}': { permissions: ['audit.count', 'audit.approve'], scope: 'warehouse', fn: 'app.read_count', page: 500, param: 'count', notFoundOnEmpty: true },
   '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },
@@ -32,7 +37,17 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/roles/{role}/holders': { permissions: ['roles.manage'], scope: 'grant', fn: 'app.list_role_holders', page: 100, param: 'role' },
 };
 
-export const readSql = (r) => (r.page === 1 ? `SELECT * FROM ${r.fn}(${r.param || r.query ? '$1' : ''}) AS item` : `SELECT * FROM ${r.fn}(${r.param ? '$1, $2' : '$1'})`);
+export const readArgs = (r) => [
+  ...(r.param ? ['uuid'] : []),
+  ...(r.query ? ['text'] : []),
+  ...(r.filters ? r.filters.map((f) => f.type) : []),
+  ...(r.page > 1 ? ['uuid'] : []),
+];
+export const readSql = (r) => {
+  const n = readArgs(r).length;
+  const ph = Array.from({ length: n }, (_, i) => `$${i + 1}`).join(', ');
+  return r.page === 1 ? `SELECT * FROM ${r.fn}(${ph}) AS item` : `SELECT * FROM ${r.fn}(${ph})`;
+};
 
 /** يُستدعى قبل الاستماع: أي مفتاح غير مزروع، أو دالة لا يملك الخادم تنفيذها، خطأ إقلاع. */
 export async function assertRegistry(pool, registry = COMPANY_READS) {
@@ -41,7 +56,7 @@ export async function assertRegistry(pool, registry = COMPANY_READS) {
   for (const [path, r] of Object.entries(registry)) {
     if (!Array.isArray(r.permissions) || r.permissions.length === 0 || !r.scope) throw new Error(`REGISTRY_UNDECLARED: ${path}`);
     for (const k of r.permissions) if (k !== MEMBERSHIP && !seeded.has(k)) throw new Error(`REGISTRY_UNKNOWN_PERMISSION: ${path}: ${k}`);
-    const args = r.page === 1 ? (r.param ? 'uuid' : r.query ? 'text' : '') : r.param ? 'uuid, uuid' : 'uuid';
+    const args = readArgs(r).join(', ');
     const f = await pool.query("SELECT coalesce(has_function_privilege(to_regprocedure($1), 'EXECUTE'), false) AS ok", [`${r.fn}(${args})`]);
     if (!f.rows[0].ok) throw new Error(`REGISTRY_FUNCTION: ${path}: ${r.fn}`);
   }

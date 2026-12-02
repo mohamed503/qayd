@@ -40,9 +40,20 @@ const companyRead = (r) => async (s, x) => {
   if (after !== null && !UUID.test(after)) bad('after');
   // معامل الاستعلام نص حر تطبّعه الدالة؛ الطويل لا يطابق شيئاً (لا خطأ قبل فحص السياق)
   const q = r.query ? x.query.get(r.query) : null;
-  const values = r.page === 1 ? (r.param ? [x.params[r.param]] : r.query ? [q && q.length <= 64 ? q : null] : []) : r.param ? [x.params[r.param], after] : [after];
+  const fvals = (r.filters ?? []).map((f) => {
+    const v = x.query.get(f.name);
+    if (v === null || v === '') return null;
+    if (f.type === 'uuid') { if (!UUID.test(v)) bad(f.name); return v.toLowerCase(); }
+    return v.length <= 64 ? v : null;
+  });
+  const values = [
+    ...(r.param ? [x.params[r.param]] : []),
+    ...(r.query ? [q && q.length <= 64 ? q : null] : []),
+    ...fvals,
+    ...(r.page > 1 ? [after] : []),
+  ];
   const { rows, fields } = await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true }, (c) => c.query(readSql(r), values));
-  if (r.page === 1 && !rows.length) throw new HttpError(404, 'NOT_FOUND');
+  if (!rows.length && (r.page === 1 || (r.notFoundOnEmpty && after === null))) throw new HttpError(404, 'NOT_FOUND');
   if (r.page === 1) return { body: fields.length === 1 ? { permissions: rows[0].item } : rows[0], etag: true };
   const items = rows.slice(0, r.page);
   return { body: { items, next: rows.length > r.page ? items.at(-1).id : null }, etag: true };

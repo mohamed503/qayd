@@ -371,7 +371,7 @@ test('S9 النطاق: المخزن ونشاط المنتج، التلف صلا�
 test('S10 قائمة الأنواع واحدة تغطي R2-02 (F40)، وبطاقة الصنف من المفتاح نفسه', async () => {
   const { app, make } = await store();
   const keys = (await app.su.query('SELECT key, manual FROM app.stock_movement_types ORDER BY key')).rows;
-  const r202 = 'opening, purchase_receipt, purchase_return, sale, sale_return, transfer_out, transfer_in, handover, courier_return, courier_delivery, count_adjust, damage, loss, production_out, production_in, repair_consume, repair_return'.split(', ');
+  const r202 = 'opening, purchase_receipt, purchase_return, sale, sale_return, transfer_out, transfer_in, transfer_dispatch, transfer_receive, handover, courier_return, courier_delivery, count_adjust, damage, loss, production_out, production_in, repair_consume, repair_return'.split(', ');
   const r204b = ['production_consume', 'production_output', 'coproduct', 'byproduct', 'custody'];
   assert.deepEqual(keys.map((x) => x.key).sort(), [...r202, ...r204b, 'adjustment'].sort());
   assert.deepEqual(keys.filter((x) => x.manual).map((x) => x.key), ['adjustment', 'damage', 'loss', 'opening']);

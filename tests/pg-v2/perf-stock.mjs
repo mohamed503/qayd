@@ -85,14 +85,30 @@ test('perf: stock', { timeout: 900000 }, async () => {
       source: 'phone', lines: lines(i).slice(0, 1) })]);
     if (i >= 50) reserve.push(ms(t));
   }
+  // 5) إرسال تحويل بـ10 سطور (R4-4): p95 ≤ 60ms
+  const TR1 = '00000000-0000-7000-8000-000000004499';
+  await su.query(`INSERT INTO app.warehouses (id, company_id, home_branch_id, code, name, kind) VALUES ('${TR1}', '${C1}', '${ID.branch(1)}', 'TR-PERF', 'عبور قياس', 'transit')`);
+  const tCreate = "SELECT * FROM app.run_command($1, $2, $3, 'transfers.create', 1, $4, NULL, NULL, NULL)";
+  const tApprove = "SELECT * FROM app.run_command($1, $2, $3, 'transfers.approve', 1, $4, NULL, NULL, NULL)";
+  const tDispatch = "SELECT * FROM app.run_command($1, $2, $3, 'transfers.dispatch', 1, $4, NULL, NULL, NULL)";
+  const dispatch = [];
+  for (let i = 0; i < 150; i += 1) {
+    const tr = (await app.query(tCreate, [tok, C1, v7(), JSON.stringify({ from: W1, to: ID.warehouse(1, 2), transit: TR1, lines: lines(i) })])).rows[0].result.id;
+    await app.query(tApprove, [tok, C1, v7(), JSON.stringify({ transfer: tr, reason: 'قياس أداء' })]);
+    const t = process.hrtime.bigint();
+    await app.query(tDispatch, [tok, C1, v7(), JSON.stringify({ transfer: tr })]);
+    if (i >= 30) dispatch.push(ms(t));
+  }
   const r = {
     movements: size.m, movements_mb: Math.round(Number(size.b) / 1048576),
     stock_part_10_lines_p50: p(inner, 0.5).toFixed(2), stock_part_10_lines_p95: p(inner, 0.95).toFixed(2),
     command_10_lines_p50: p(whole, 0.5).toFixed(2), command_10_lines_p95: p(whole, 0.95).toFixed(2),
     clients8_p95: p(many, 0.95).toFixed(2), clients8_per_sec: Math.round(rate),
     reserve_p50: p(reserve, 0.5).toFixed(2), reserve_p95: p(reserve, 0.95).toFixed(2),
+    transfer_dispatch_10_p50: p(dispatch, 0.5).toFixed(2), transfer_dispatch_10_p95: p(dispatch, 0.95).toFixed(2),
   };
   console.log(JSON.stringify(r));
   assert.ok(p(inner, 0.95) <= 40, `stock part p95 ${r.stock_part_10_lines_p95}ms > 40`);
   assert.ok(p(reserve, 0.95) <= 100, `reserve p95 ${r.reserve_p95}ms > 100`);
+  assert.ok(p(dispatch, 0.95) <= 60, `transfer dispatch p95 ${r.transfer_dispatch_10_p95}ms > 60`);
 });

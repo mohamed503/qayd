@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 8 للحجوزات) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 8 للحجوزات + 9 للتحويل والجرد) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -146,6 +146,20 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'reservations.reallocate', { reservation: rv.id, warehouse: ID.warehouse(1, 3) }, { action: 'reservation_reallocated', entity: 'reservation' });
   await run(boss, 'reservations.confirm', { reservation: rv.id }, { action: 'reservation_confirmed', entity: 'reservation' });
   await run(boss, 'reservations.release', { reservation: rv.id, reason: 'ألغى' }, { action: 'reservation_released', entity: 'reservation' });
+  // R4-4: التحويل والجرد
+  const TR = uid(4499);
+  await app.su.query("INSERT INTO app.warehouses (id, company_id, home_branch_id, code, name, kind) VALUES ($1, $2, $3, 'TR-C1', 'عبور', 'transit')", [TR, ID.company(1), ID.branch(1)]);
+  const tr = await run(boss, 'transfers.create', { from: W, to: ID.warehouse(1, 2), lines: [{ variant: v2, qty: 1 }] }, { action: 'stock_transfer_created', entity: 'transfer' });
+  await run(boss, 'transfers.approve', { transfer: tr.id, reason: 'اعتماد اختبار' }, { action: 'stock_transfer_approved', entity: 'transfer' });
+  await run(boss, 'transfers.dispatch', { transfer: tr.id }, { action: 'stock_transfer_dispatched', entity: 'transfer' });
+  await run(boss, 'transfers.receive', { transfer: tr.id, lines: [{ line: 1, qty: 1 }] }, { action: 'stock_transfer_received', entity: 'transfer' });
+  const tr2 = await run(boss, 'transfers.create', { from: W, to: ID.warehouse(1, 2), lines: [{ variant: v2, qty: 1 }] }, { action: 'stock_transfer_created', entity: 'transfer' });
+  await run(boss, 'transfers.cancel', { transfer: tr2.id, reason: 'إلغاء اختبار' }, { action: 'stock_transfer_cancelled', entity: 'transfer' });
+  const cnt = await run(boss, 'counts.start', { warehouse: W, policy: 'live', scope: 'warehouse' }, { action: 'count_started', entity: 'count' });
+  await run(boss, 'counts.record', { session: cnt.id, lines: [{ variant: v2, qty: 4 }] }, { action: 'count_recorded', entity: 'count' });
+  await run(boss, 'counts.approve', { session: cnt.id, reason: 'اعتماد جرد' }, { action: 'count_approved', entity: 'count' });
+  const cnt2 = await run(boss, 'counts.start', { warehouse: W, policy: 'freeze', scope: 'warehouse' }, { action: 'count_started', entity: 'count' });
+  await run(boss, 'counts.cancel', { session: cnt2.id, reason: 'إلغاء جرد' }, { action: 'count_cancelled', entity: 'count' });
   // مالك يخرج نفسه: الأمر تم، وإعادته بلا صلاحية رفض بلا أثر
   const og = (await app.su.query('SELECT id, version FROM app.role_grants WHERE membership_id = $1 AND role_id = $2 AND revoked_at IS NULL', [boss.membership, ROLE.owner])).rows[0];
   await run(boss, 'roles.revoke', { grant: og.id }, { action: 'role_revoked', entity: 'role_grant', expected: og.version, replayable: false });
