@@ -14,6 +14,7 @@ const JOBS = {
   'operations.purge': 'SELECT app.worker_purge_operations() AS more',
   'outbox.purge': 'SELECT app.worker_purge_outbox() AS more',
   'reservations.expire': 'SELECT app.worker_expire_reservations() AS more',
+  'stock_requests.expire': 'SELECT app.worker_expire_requests() AS more',
 };
 
 // مهام بمؤشر: الدالة تعيد المؤشر التالي أو null عند نهاية الدورة؛ والمؤشر يعود فارغاً للدورة القادمة.

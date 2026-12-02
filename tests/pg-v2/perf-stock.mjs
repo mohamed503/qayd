@@ -99,6 +99,25 @@ test('perf: stock', { timeout: 900000 }, async () => {
     await app.query(tDispatch, [tok, C1, v7(), JSON.stringify({ transfer: tr })]);
     if (i >= 30) dispatch.push(ms(t));
   }
+  // 6) التوفر في 50 فرعاً (R4-6): p95 ≤ 30ms
+  for (let b = 10; b < 58; b += 1) {
+    const bid = `00000000-0000-7000-8000-0000000060${String(b).padStart(2, '0')}`;
+    const wid = `00000000-0000-7000-8000-0000000061${String(b).padStart(2, '0')}`;
+    await su.query('INSERT INTO app.branches (id, company_id, code, name) VALUES ($1, $2, $3, $4)', [bid, C1, `PB${b}`, `فرع ${b}`]);
+    await su.query("INSERT INTO app.warehouses (id, company_id, home_branch_id, code, name, kind) VALUES ($1, $2, $3, $4, $5, 'sales')", [wid, C1, bid, `PW${b}`, `مخزن ${b}`]);
+    await su.query('INSERT INTO app.branch_warehouses (company_id, branch_id, warehouse_id) VALUES ($1, $2, $3)', [C1, bid, wid]);
+  }
+  const vAvail = crypto.createHash('md5').update('v1').digest('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+  const reg1 = ID.register(1);
+  const avail = [];
+  for (let i = 0; i < 200; i += 1) {
+    await app.query('BEGIN');
+    await app.query('SELECT * FROM app.begin_context($1, $2)', [tok, C1]);
+    const t = process.hrtime.bigint();
+    await app.query('SELECT * FROM app.list_availability($1, $2, NULL)', [vAvail, reg1]);
+    if (i >= 30) avail.push(ms(t));
+    await app.query('COMMIT');
+  }
   const r = {
     movements: size.m, movements_mb: Math.round(Number(size.b) / 1048576),
     stock_part_10_lines_p50: p(inner, 0.5).toFixed(2), stock_part_10_lines_p95: p(inner, 0.95).toFixed(2),
@@ -106,9 +125,11 @@ test('perf: stock', { timeout: 900000 }, async () => {
     clients8_p95: p(many, 0.95).toFixed(2), clients8_per_sec: Math.round(rate),
     reserve_p50: p(reserve, 0.5).toFixed(2), reserve_p95: p(reserve, 0.95).toFixed(2),
     transfer_dispatch_10_p50: p(dispatch, 0.5).toFixed(2), transfer_dispatch_10_p95: p(dispatch, 0.95).toFixed(2),
+    availability_50br_p50: p(avail, 0.5).toFixed(2), availability_50br_p95: p(avail, 0.95).toFixed(2),
   };
   console.log(JSON.stringify(r));
   assert.ok(p(inner, 0.95) <= 40, `stock part p95 ${r.stock_part_10_lines_p95}ms > 40`);
   assert.ok(p(reserve, 0.95) <= 100, `reserve p95 ${r.reserve_p95}ms > 100`);
   assert.ok(p(dispatch, 0.95) <= 60, `transfer dispatch p95 ${r.transfer_dispatch_10_p95}ms > 60`);
+  assert.ok(p(avail, 0.95) <= 30, `availability p95 ${r.availability_50br_p95}ms > 30`);
 });

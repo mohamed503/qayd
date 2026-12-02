@@ -35,6 +35,10 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/serial-lookup': { permissions: ['inventory.view', 'pos.sell'], scope: 'warehouse', fn: 'app.find_serial', page: 1, query: 'value' },
   '/api/v2/companies/{id}/serials/{unit}/history': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.read_serial_history', page: 1, param: 'unit' },
   '/api/v2/companies/{id}/serials': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_serials', page: 100, filters: [{ name: 'warehouse', type: 'uuid' }, { name: 'variant', type: 'uuid' }] },
+  // التوفر وطلبات الفروع الأخرى (R4-06)
+  '/api/v2/companies/{id}/availability': { permissions: ['stock.availability_others'], scope: 'register', fn: 'app.list_availability', page: 100, filters: [{ name: 'variant', type: 'uuid' }, { name: 'register', type: 'uuid' }] },
+  '/api/v2/companies/{id}/stock-requests': { permissions: ['stock_requests.create', 'stock_requests.respond'], scope: 'register', fn: 'app.list_stock_requests', page: 100, filters: [{ name: 'box', type: 'text' }] },
+  '/api/v2/companies/{id}/stock-requests/{request}': { permissions: ['stock_requests.create', 'stock_requests.respond'], scope: 'register', fn: 'app.read_stock_request', page: 1, param: 'request' },
   '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },

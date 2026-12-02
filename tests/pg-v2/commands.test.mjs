@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -175,6 +175,21 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const sg = await run(boss, 'substitutions.create_group', { name: 'بدائل C1' }, { action: 'substitution_group_created', entity: 'substitution_group' });
   await run(boss, 'substitutions.add', { group: sg.id, product: pLot.id }, { action: 'substitution_member_added', entity: 'substitution_group' });
   await run(boss, 'substitutions.remove', { group: sg.id, product: pLot.id }, { action: 'substitution_member_removed', entity: 'substitution_group' });
+  // R4-6: التوفر وطلبات الفروع
+  const TRB2 = uid(4699);
+  await app.su.query("INSERT INTO app.warehouses (id, company_id, home_branch_id, code, name, kind) VALUES ($1, $2, $3, 'TR-C1B2', 'عبور ب2', 'transit')", [TRB2, ID.company(1), ID.branch(1, 2)]);
+  must(await boss.run('stock.adjust', { warehouse: ID.warehouse(1, 2), lines: [{ variant: v2, qty: 4, cost: 2 }], reason: 'رصيد اختبار' }), 200);
+  await run(boss, 'stock_requests.set_settings', { branch: ID.branch(1, 2), shares: true, low_max: 2 }, { action: 'stock_request_settings_set', entity: 'stock_request' });
+  const rq1 = await run(boss, 'stock_requests.create', { register: ID.register(1), supplier_branch: ID.branch(1, 2), kind: 'ship_here', lines: [{ variant: v2, qty: 1 }] }, { action: 'stock_request_created', entity: 'stock_request' });
+  await run(boss, 'stock_requests.accept', { request: rq1.id, reason: 'قبول اختبار' }, { action: 'stock_request_accepted', entity: 'stock_request' });
+  await run(boss, 'stock_requests.ship', { request: rq1.id, transit: TRB2 }, { action: 'stock_request_shipped', entity: 'stock_request' });
+  const rq2 = await run(boss, 'stock_requests.create', { register: ID.register(1), supplier_branch: ID.branch(1, 2), kind: 'pickup_there', lines: [{ variant: v2, qty: 1 }] }, { action: 'stock_request_created', entity: 'stock_request' });
+  await run(boss, 'stock_requests.accept', { request: rq2.id, reason: 'قبول اختبار 2' }, { action: 'stock_request_accepted', entity: 'stock_request' });
+  await run(boss, 'stock_requests.release', { request: rq2.id, reason: 'تحرير اختبار' }, { action: 'stock_request_released', entity: 'stock_request' });
+  const rq3 = await run(boss, 'stock_requests.create', { register: ID.register(1), supplier_branch: ID.branch(1, 2), kind: 'pickup_there', lines: [{ variant: v2, qty: 1 }] }, { action: 'stock_request_created', entity: 'stock_request' });
+  await run(boss, 'stock_requests.reject', { request: rq3.id, reason_code: 'sold', note: 'مباع' }, { action: 'stock_request_rejected', entity: 'stock_request' });
+  const rq4 = await run(boss, 'stock_requests.create', { register: ID.register(1), supplier_branch: ID.branch(1, 2), kind: 'pickup_there', lines: [{ variant: v2, qty: 1 }] }, { action: 'stock_request_created', entity: 'stock_request' });
+  await run(boss, 'stock_requests.cancel', { request: rq4.id, reason: 'إلغاء اختبار' }, { action: 'stock_request_cancelled', entity: 'stock_request' });
   // مالك يخرج نفسه: الأمر تم، وإعادته بلا صلاحية رفض بلا أثر
   const og = (await app.su.query('SELECT id, version FROM app.role_grants WHERE membership_id = $1 AND role_id = $2 AND revoked_at IS NULL', [boss.membership, ROLE.owner])).rows[0];
   await run(boss, 'roles.revoke', { grant: og.id }, { action: 'role_revoked', entity: 'role_grant', expected: og.version, replayable: false });
