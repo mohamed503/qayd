@@ -47,9 +47,11 @@ export const ROLE = Object.fromEntries(['owner', 'company_manager', 'branch_mana
 export const secondOwner = (su) => su.query(`INSERT INTO app.role_grants (id, company_id, membership_id, role_id, granted_by) VALUES ('${uid(1062)}', '${ID.company(1)}', '${uid(1052)}', '${ROLE.owner}', '${ID.user(1)}')`);
 
 let seq = 0;
+const RUN = crypto.randomBytes(4).toString('hex');
 /** قاعدة جديدة من القالب؛ seeded: مع البذور. */
 export async function database({ seeded = true, template = 'qayd_v2_tpl', bare = false, direct = false } = {}) {
-  const name = `qayd_v2_t${process.pid}_${++seq}`;
+  // ويندوز يعيد أرقام العمليات: جزء عشوائي يمنع تصادم ملف اختبار مع قواعد ملف سابق لم تُحذف بعد
+  const name = `qayd_v2_t${process.pid}_${RUN}_${++seq}`;
   const admin = await connect('postgres');
   await admin.query(`CREATE DATABASE ${name}${bare ? '' : ` TEMPLATE ${template}`}`);
   const boot = fs.readFileSync(fileURLToPath(new URL('../../database/v2/bootstrap/02_database.sql', import.meta.url)), 'utf8');

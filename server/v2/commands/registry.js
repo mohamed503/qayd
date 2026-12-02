@@ -50,6 +50,9 @@ const variant = object({ values: list(uuid, 10), sku: optional(code), label: opt
 // دفتر المخزون (R4-02): كمية بثلاثة منازل؛ التسوية موقّعة غير صفرية.
 const qty = positive;
 const delta = (v, f) => (typeof v === 'number' && v !== 0 && money(Math.abs(v), f) ? v : bad(f));
+// الزبائن والحجوزات (R4-03): القاعدة تطبّع الهاتف (أرقام عربية، 00، فواصل).
+const phone = (v, f) => (typeof v === 'string' && /^[\s+0-9٠-٩۰-۹().-]{7,24}$/.test(v) ? v : bad(f));
+const int = (min, max) => (v, f) => (Number.isInteger(v) && v >= min && v <= max ? v : bad(f));
 const account = (payload) => ({ scope: 'account', version: 1, payload: object(payload), needsVersion: false });
 
 export const COMMANDS = {
@@ -100,6 +103,15 @@ export const COMMANDS = {
   'stock.adjust': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty: delta, cost: optional(money) }), 500), reason: required }),
   'stock.dispose': company({ warehouse: uuid, kind: oneOf('damage', 'loss'), lines: list(object({ variant: uuid, qty }), 500), reason: required }),
   'stock.reverse': company({ document: uuid, reason: required }),
+  'customers.create': company({ name, phone, branch: uuid }),
+  'customers.update': company({ customer: uuid, name, phone, verified: flag, reason }, { needsVersion: true }),
+  'reservations.reserve': company({ branch: uuid, warehouse: uuid, customer: uuid, source: oneOf('phone', 'whatsapp', 'facebook', 'walk_in', 'storefront', 'other'),
+    lines: list(object({ variant: uuid, qty }), 200), waitlist: optional(flag) }),
+  'reservations.confirm': company({ reservation: uuid }),
+  'reservations.extend': company({ reservation: uuid, until: time, reason }),
+  'reservations.release': company({ reservation: uuid, reason: required }),
+  'reservations.reallocate': company({ reservation: uuid, warehouse: uuid, reason }),
+  'reservations.set_policy': company({ holdHours: int(1, 720), autoRelease: flag, unverifiedOpenMax: int(0, 50), cartMinutes: int(1, 1440) }),
   'org.create_company': account({ group: optional(uuid), name, currency: match(/^[A-Z]{3}$/), timezone: match(/^[A-Za-z0-9_+/-]{3,60}$/),
     activity: place({ sector: match(/^[a-z][a-z0-9_]{1,39}$/) }), branch: place(), warehouse: place() }),
   'org.group_add_member': account({ group: uuid, user: uuid }),

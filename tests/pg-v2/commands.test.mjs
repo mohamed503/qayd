@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 8 للحجوزات) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -135,6 +135,17 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'stock.adjust', { warehouse: W, lines: [{ variant: v2, qty: 1 }], reason: 'عدّ الرف' }, { action: 'stock_adjusted', entity: 'stock_document' });
   const sd = await run(boss, 'stock.dispose', { warehouse: W, kind: 'damage', lines: [{ variant: v2, qty: 1 }], reason: 'تلف' }, { action: 'stock_disposed', entity: 'stock_document' });
   await run(boss, 'stock.reverse', { document: sd.id, reason: 'سُجّل خطأ' }, { action: 'stock_reversed', entity: 'stock_document' });
+  // R4-3: الزبائن والحجوزات
+  const cus = await run(boss, 'customers.create', { name: 'زبون', phone: '0911111111', branch: ID.branch(1) }, { action: 'customer_created', entity: 'customer' });
+  await run(boss, 'customers.update', { customer: cus.id, name: 'زبون', phone: '0911111111', verified: true }, { action: 'customer_updated', entity: 'customer', expected: 1 });
+  await run(boss, 'reservations.set_policy', { holdHours: 24, autoRelease: false, unverifiedOpenMax: 2, cartMinutes: 15 }, { action: 'reservation_policy_set', entity: 'reservation_policy' });
+  const rv = await run(boss, 'reservations.reserve', { branch: ID.branch(1), warehouse: W, customer: cus.id, source: 'phone', lines: [{ variant: v2, qty: 1 }] }, { action: 'reservation_created', entity: 'reservation' });
+  await run(boss, 'reservations.extend', { reservation: rv.id, until: new Date(Date.now() + 3600e3).toISOString() }, { action: 'reservation_extended', entity: 'reservation' });
+  await app.su.query('INSERT INTO app.branch_warehouses (company_id, branch_id, warehouse_id) VALUES ($1, $2, $3)', [ID.company(1), ID.branch(1), ID.warehouse(1, 3)]);
+  must(await boss.run('stock.open', { warehouse: ID.warehouse(1, 3), lines: [{ variant: v2, qty: 2, cost: 2 }] }), 200);
+  await run(boss, 'reservations.reallocate', { reservation: rv.id, warehouse: ID.warehouse(1, 3) }, { action: 'reservation_reallocated', entity: 'reservation' });
+  await run(boss, 'reservations.confirm', { reservation: rv.id }, { action: 'reservation_confirmed', entity: 'reservation' });
+  await run(boss, 'reservations.release', { reservation: rv.id, reason: 'ألغى' }, { action: 'reservation_released', entity: 'reservation' });
   // مالك يخرج نفسه: الأمر تم، وإعادته بلا صلاحية رفض بلا أثر
   const og = (await app.su.query('SELECT id, version FROM app.role_grants WHERE membership_id = $1 AND role_id = $2 AND revoked_at IS NULL', [boss.membership, ROLE.owner])).rows[0];
   await run(boss, 'roles.revoke', { grant: og.id }, { action: 'role_revoked', entity: 'role_grant', expected: og.version, replayable: false });

@@ -63,6 +63,18 @@ const FILL = `
   INSERT INTO app.stock_movements (company_id, warehouse_id, variant_id, seq, document_id, line_no, qty_delta, value_delta, on_hand_after, value_after) VALUES ('${ID.company(1)}', '${ID.warehouse(1)}', '${uid(981010)}', 1, '${uid(981017)}', 1, 1, 1, 1, 1);
   SET session_replication_role = origin;
   INSERT INTO app.stock_issues (company_id, id, warehouse_id, variant_id, on_hand, value, seq, ledger_on_hand, ledger_value, ledger_seq) VALUES ('${ID.company(1)}', '${uid(981019)}', '${ID.warehouse(1)}', '${uid(981010)}', 0, 0, 0, 1, 1, 1);
+  INSERT INTO app.parties (company_id, id, kind, name) VALUES ('${ID.company(1)}', '${uid(982001)}', 'person', 'ز'), ('${ID.company(2)}', '${uid(982011)}', 'person', 'ز');
+  INSERT INTO app.customers (company_id, party_id, phone) VALUES ('${ID.company(1)}', '${uid(982001)}', '0910000001'), ('${ID.company(2)}', '${uid(982011)}', '0910000002');
+  INSERT INTO app.customer_branches (company_id, customer_id, branch_id) VALUES ('${ID.company(1)}', '${uid(982001)}', '${ID.branch(1)}'), ('${ID.company(2)}', '${uid(982011)}', '${ID.branch(2)}');
+  INSERT INTO app.reservation_policies (company_id, id, version, hold_hours, auto_release, unverified_open_max, cart_minutes, created_by) VALUES ('${ID.company(1)}', '${uid(982002)}', 1, 24, false, 2, 15, '${ID.user(1)}'), ('${ID.company(2)}', '${uid(982012)}', 1, 24, false, 2, 15, '${ID.user(1)}');
+  INSERT INTO app.reservations (company_id, id, branch_id, year, no, warehouse_id, customer_id, source, policy_id, hold_status, confirm_by, created_by) VALUES
+    ('${ID.company(1)}', '${uid(982003)}', '${ID.branch(1)}', 2000, 1, '${ID.warehouse(1)}', '${uid(982001)}', 'phone', '${uid(982002)}', 'held', now(), '${ID.user(1)}'),
+    ('${ID.company(2)}', '${uid(982013)}', '${ID.branch(2)}', 2000, 1, '${ID.warehouse(2)}', '${uid(982011)}', 'phone', '${uid(982012)}', 'held', now(), '${ID.user(1)}');
+  INSERT INTO app.reservation_lines (company_id, reservation_id, line_no, variant_id, qty) VALUES ('${ID.company(1)}', '${uid(982003)}', 1, '${uid(981010)}', 1), ('${ID.company(2)}', '${uid(982013)}', 1, '${uid(981012)}', 1);
+  INSERT INTO app.reservation_events (company_id, id, reservation_id, type) VALUES ('${ID.company(1)}', '${uid(982004)}', '${uid(982003)}', 'reserved'), ('${ID.company(2)}', '${uid(982014)}', '${uid(982013)}', 'reserved');
+  INSERT INTO app.carts (company_id, id, warehouse_id, expires_at) VALUES ('${ID.company(1)}', '${uid(982005)}', '${ID.warehouse(1)}', now()), ('${ID.company(2)}', '${uid(982015)}', '${ID.warehouse(2)}', now());
+  INSERT INTO app.stock_claims (company_id, id, warehouse_id, variant_id, kind, qty, released, reservation_id, line_no) VALUES
+    ('${ID.company(1)}', '${uid(982006)}', '${ID.warehouse(1)}', '${uid(981010)}', 'reservation', 1, 1, '${uid(982003)}', 1), ('${ID.company(2)}', '${uid(982016)}', '${ID.warehouse(2)}', '${uid(981012)}', 'reservation', 1, 1, '${uid(982013)}', 1);
   INSERT INTO app.document_counters (company_id, branch_id, doc_type, year, last_no) VALUES ('${ID.company(1)}', '${ID.branch(1)}', 'invoice', 2026, 1);`;
 
 async function insertCopy(su, table, row) {
@@ -76,9 +88,10 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
   const { su } = await database();
   await su.query(FILL);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 131); // R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون
+  assert.equal(fks.length, 148); // R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
-  const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id)/;
+  const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id)/;
+  // R4-3: claim الحجز بسلة أيضاً يرفضه قيد المصدر الواحد قبل المفتاح
   // R4-2: الحركة لا تُدرج إلا تالية لرصيدها (الحارس قبل المفتاحين)
   // R4-1: عمق التصنيف يُحسب من أبيه قبل المفتاح، وعمودا المتغير يسبقان الأضيق في جدولي القيم والباركود
   const pick = async (t, n) => {
@@ -111,6 +124,9 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.variant_barcodes') row.barcode = `X${k}`;
     if (fk.src === 'app.stock_documents') row.no = 900 + k;
     if (fk.src === 'app.stock_movements') row.seq = 900 + k;
+    if (fk.src === 'app.reservations') row.no = 900 + k;
+    if (fk.src === 'app.customers') row.phone = `09${String(10000000 + k)}`;
+    if (fk.src === 'app.reservation_lines') row.line_no = 100 + k;
     // R3-5: المفتوح والحي مغلق، والمفتاح العام جديد، كي لا يسبق التفردُ المفتاحَ الأجنبي
     if (fk.src === 'app.devices') { row.public_key = crypto.randomBytes(91); row.key_hash = crypto.createHash('sha256').update(row.public_key).digest(); }
     if (fk.src === 'app.device_assignments') Object.assign(row, { ended_at: new Date(), ended_by: uid(1), epoch: 900 + k });
@@ -136,7 +152,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (err.code !== '23503') throw new Error(`${fk.name}: ${err.code} ${err.message}`);
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 57);
+  assert.equal(crossed, 70);
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });

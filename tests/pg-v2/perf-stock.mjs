@@ -74,12 +74,25 @@ test('perf: stock', { timeout: 900000 }, async () => {
     return out;
   }))).flat();
   const rate = 800 / (ms(t8) / 1000);
+  // 4) الحجز (R4-3): سطر واحد لزبون موثق، p95 ≤ 100ms (SPEC §8)
+  await su.query(`INSERT INTO app.parties (company_id, id, kind, name) VALUES ('${C1}', md5('cu')::uuid, 'person', 'قياس');
+    INSERT INTO app.customers (company_id, party_id, phone, phone_verified_at) VALUES ('${C1}', md5('cu')::uuid, '0919999999', now());`);
+  const rsql = "SELECT * FROM app.run_command($1, $2, $3, 'reservations.reserve', 1, $4, NULL, NULL, NULL)";
+  const reserve = [];
+  for (let i = 0; i < 400; i += 1) {
+    const t = process.hrtime.bigint();
+    await app.query(rsql, [tok, C1, v7(), JSON.stringify({ branch: ID.branch(1), warehouse: W1, customer: crypto.createHash('md5').update('cu').digest('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5'),
+      source: 'phone', lines: lines(i).slice(0, 1) })]);
+    if (i >= 50) reserve.push(ms(t));
+  }
   const r = {
     movements: size.m, movements_mb: Math.round(Number(size.b) / 1048576),
     stock_part_10_lines_p50: p(inner, 0.5).toFixed(2), stock_part_10_lines_p95: p(inner, 0.95).toFixed(2),
     command_10_lines_p50: p(whole, 0.5).toFixed(2), command_10_lines_p95: p(whole, 0.95).toFixed(2),
     clients8_p95: p(many, 0.95).toFixed(2), clients8_per_sec: Math.round(rate),
+    reserve_p50: p(reserve, 0.5).toFixed(2), reserve_p95: p(reserve, 0.95).toFixed(2),
   };
   console.log(JSON.stringify(r));
   assert.ok(p(inner, 0.95) <= 40, `stock part p95 ${r.stock_part_10_lines_p95}ms > 40`);
+  assert.ok(p(reserve, 0.95) <= 100, `reserve p95 ${r.reserve_p95}ms > 100`);
 });

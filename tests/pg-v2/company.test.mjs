@@ -249,7 +249,7 @@ test('P25 مدير المنصة: صفر صفوف في كل جدول ومسار،
   await enableMfa(app, x);
   assert.equal(await is(), true);
   for (const path of Object.keys(COMPANY_READS)) {
-    const url = path.replace('{id}', ID.company(1)).replace('{member}', uid(1051)).replace('{role}', ROLE.cashier).replace('{product}', uid(1)).replace('{warehouse}', ID.warehouse(1)).replace('{document}', uid(1));
+    const url = path.replace('{id}', ID.company(1)).replace('{member}', uid(1051)).replace('{role}', ROLE.cashier).replace('{product}', uid(1)).replace('{warehouse}', ID.warehouse(1)).replace('{document}', uid(1)).replace('{reservation}', uid(1));
     assert.equal(must(await x.get(url), 403).body.error, 'COMPANY_FORBIDDEN', path);
   }
   for (const n of [1, 2, 3]) await fails(w.app.query('SELECT * FROM app.begin_context($1, $2)', [x.session, ID.company(n)]), '28000');

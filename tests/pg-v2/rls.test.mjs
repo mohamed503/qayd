@@ -22,9 +22,12 @@ CATALOG.sector_templates = ['catalog_read'];
 // R4-2: دفتر المخزون جداول شركة؛ وفحص الثوابت لـ qayd_ops (قراءة، وإيقاف الرصيد، وتسجيل الفرق)، وقائمة الأنواع منصة.
 const STOCK = { stock_balances: ['ops_read', 'ops_update', 'tenant'], stock_movements: ['ops_read', 'tenant'], stock_documents: ['tenant'], stock_issues: ['ops_insert', 'tenant'] };
 CATALOG.stock_movement_types = ['catalog_read'];
+// R4-3: الزبائن والحجوزات جداول شركة؛ ومهمة المهلة لـ qayd_ops (الحجز، أحداثه، سياسته، claims).
+const RESERVE = { ...Object.fromEntries(['parties', 'customers', 'customer_branches', 'reservation_lines', 'carts'].map((t) => [t, ['tenant']])),
+  reservations: ['ops_read', 'ops_update', 'tenant'], reservation_events: ['ops_insert', 'tenant'], reservation_policies: ['ops_read', 'tenant'], stock_claims: ['ops_read', 'ops_update', 'tenant'] };
 CATALOG.template_attributes = ['catalog_read'];
 const EXPECTED = {
-  ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK,
+  ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE,
   company_groups: ['auth_access'],
   ...Object.fromEntries(TABLES.map((t) => [t, ['tenant']])),
   ...Object.fromEntries(PLATFORM.map((t) => [t, ['auth_only']])),
@@ -78,7 +81,7 @@ test('T5 بلا سياق ⇒ صفر في كل جدول من الكتالوج، �
   assert.deepEqual(tables, Object.keys(EXPECTED).sort());
   const app = await connect(name, 'qayd_app');
   for (const t of tables) {
-    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES || t in KATALOG || t in STOCK, `${t} has rows`);
+    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES || t in KATALOG || t in STOCK || t in RESERVE, `${t} has rows`);
     await fails(app.query(`SELECT 1 FROM app.${t}`), '42501');
     await su.query('GRANT SELECT ON app.' + t + ' TO qayd_app'); // جدار RLS وحده، ثم نسحبه
     assert.equal(await count(app, t), 0, t);

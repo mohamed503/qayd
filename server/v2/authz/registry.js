@@ -17,6 +17,11 @@ export const COMPANY_READS = {
   // دفتر المخزون: الكمية بالمخزن ونشاط المنتج، والقيمة لصاحب inventory.adjust (داخل الدالة).
   '/api/v2/companies/{id}/warehouses/{warehouse}/stock': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_stock', page: 100, param: 'warehouse' },
   '/api/v2/companies/{id}/stock-documents/{document}': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.read_stock_document', page: 1, param: 'document' },
+  // الزبائن والحجوزات بنطاق الفرع (داخل الدالة).
+  '/api/v2/companies/{id}/customers': { permissions: ['customers.view'], scope: 'branch', fn: 'app.list_customers', page: 100 },
+  '/api/v2/companies/{id}/customer-lookup': { permissions: ['customers.view'], scope: 'branch', fn: 'app.find_customer', page: 1, query: 'phone' },
+  '/api/v2/companies/{id}/reservations': { permissions: ['reservations.view'], scope: 'branch', fn: 'app.list_reservations', page: 100 },
+  '/api/v2/companies/{id}/reservations/{reservation}': { permissions: ['reservations.view'], scope: 'branch', fn: 'app.read_reservation', page: 1, param: 'reservation' },
   '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },

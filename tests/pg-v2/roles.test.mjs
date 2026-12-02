@@ -97,7 +97,7 @@ test('T20 qayd_worker دوال worker_ وحدها، وqayd_support بلا وصو
   const own = (await su.query("SELECT p.proname AS f FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname LIKE 'app%' AND has_function_privilege('qayd_worker', p.oid, 'EXECUTE')")).rows;
   assert.ok(own.length >= 8 && own.every((r) => r.f.startsWith('worker_')));
   const ops = (await su.query("SELECT DISTINCT table_name AS t, string_agg(DISTINCT column_name, ',') AS c FROM information_schema.column_privileges WHERE grantee = 'qayd_ops' AND table_schema = 'app' GROUP BY 1 ORDER BY 1")).rows;
-  assert.deepEqual(ops.map((r) => r.t), ['account_operations', 'audit_changes', 'audit_events', 'audit_seals', 'audit_state', 'companies', 'inbox', 'jobs', 'operations', 'outbox', 'outbox_attempts', 'outbox_topics', 'stock_balances', 'stock_issues', 'stock_movements', 'users']);
+  assert.deepEqual(ops.map((r) => r.t), ['account_operations', 'audit_changes', 'audit_events', 'audit_seals', 'audit_state', 'companies', 'inbox', 'jobs', 'operations', 'outbox', 'outbox_attempts', 'outbox_topics', 'reservation_events', 'reservation_policies', 'reservations', 'stock_balances', 'stock_claims', 'stock_issues', 'stock_movements', 'users']);
   assert.deepEqual(ops.filter((r) => ['companies', 'users'].includes(r.t)).map((r) => r.c), ['id', 'id']);
   await fails(connect(name, 'qayd_support'));
   await su.query('SET ROLE qayd_support');
