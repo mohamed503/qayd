@@ -109,3 +109,110 @@ export async function insertV1(c, d) {
   await put('public.warehouses', ['id', 'project_id', 'branch_id', 'code', 'name', 'is_default', 'is_active'], d.warehouses, ['uuid', 'uuid', 'uuid', 'text', 'text', 'boolean', 'boolean']);
   await put('public.platform_admins', ['user_id', 'role'], d.admins, ['uuid', 'text']);
 }
+
+// توسعة R4-07: بيانات كتالوج ومخزون وحجوزات وهمية حتمية لـ 200 مشروع مع الشذوذ المعلن S1–S8.
+export const STOCK_ANOMALY = {
+  S1: [10, 110], // SKU مكرر بعد التطبيع
+  S2: [20, 120], // باركود مكرر بعد التطبيع (أرقام عربية ولاتينية)
+  S3: [30, 130], // تعارض الكميات الأربع (stock/qty/stock_qty/qty_on_hand)
+  S4: [40, 140], // تكلفة صفر أو فارغة بلا متوسط
+  S5: [50, 150], // حجوزات مفتوحة تتجاوز الموجود
+  S6: [60, 160], // مرآة الحجز في bookings وorders
+  S7: [70, 170], // مادة خام ومتغير بالمعرّف نفسه
+  S8: [80, 180], // بضاعة عند مندوب (مؤجل إلى R6)
+};
+
+export function fakeV1Stock({ projects: count = 200, seed = 20261202 } = {}) {
+  const r = rng(seed ^ 0x510c4);
+  let seq = 0;
+  const uid = () => {
+    const h = crypto.createHash('sha256').update(`fake-stock:${seed}:${seq += 1}`).digest('hex');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${'89ab'[parseInt(h[16], 16) % 4]}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  };
+  const out = [];
+  for (let i = 0; i < count; i += 1) {
+    const projectId = uid();
+    const nItems = 20 + Math.floor(r() * 11); // 20..30 صنفاً لكل مشروع
+    const products = [];
+    const product_variants = [];
+    const inventory_items = [];
+    const warehouse_stock_balances = [];
+    const bookings = [];
+    const orders = [];
+    const courier_goods = [];
+
+    for (let j = 0; j < nItems; j += 1) {
+      const pid = uid();
+      const vid = uid();
+      const qty = 5 + Math.floor(r() * 20);
+      const cost = Number((5 + Math.floor(r() * 45)).toFixed(3));
+      const sku = `P${i}-V${j}`;
+      const barcode = `6280${String(i).padStart(3, '0')}${String(j).padStart(3, '0')}`;
+      products.push({ id: pid, project_id: projectId, name: `صنف ${i}-${j}`, unit: 'قطعة', price: cost + 10, stock: qty });
+      product_variants.push({
+        id: vid, product_id: pid, sku, barcode, label: `م${j}`, price: cost + 10,
+        stock: qty, qty, stock_qty: qty, qty_on_hand: qty,
+        reference_cost: cost, attributes_json: j % 3 === 0 ? { color: j % 2 ? 'أزرق' : 'أسود' } : {},
+      });
+      warehouse_stock_balances.push({ variant_id: vid, qty, avg_cost: cost });
+    }
+
+    // S1: SKU مكرر بعد التطبيع ('ab-1' و'AB-1 ')
+    if (STOCK_ANOMALY.S1.includes(i)) {
+      product_variants[0].sku = 'ab-1';
+      product_variants[1].sku = 'AB-1 ';
+    }
+    // S2: باركود مكرر بعد التطبيع (أرقام عربية ولاتينية)
+    if (STOCK_ANOMALY.S2.includes(i)) {
+      product_variants[0].barcode = '١٢٣٤٥٦٧';
+      product_variants[1].barcode = '1234567';
+    }
+    // S3: الكميات الأربع مختلفة لصنف
+    if (STOCK_ANOMALY.S3.includes(i)) {
+      product_variants[0].stock = 10;
+      product_variants[0].qty = 12;
+      product_variants[0].stock_qty = 8;
+      product_variants[0].qty_on_hand = 15;
+      warehouse_stock_balances[0].qty = 10;
+    }
+    // S4: تكلفة صفر أو فارغة بلا متوسط
+    if (STOCK_ANOMALY.S4.includes(i)) {
+      product_variants[0].reference_cost = 0;
+      warehouse_stock_balances[0].avg_cost = 0;
+    }
+    // S5: حجوزات مفتوحة تتجاوز الموجود (موجود 3، و3 حجوزات: 2 أقدم + 2 أوسط + 1 أحدث)
+    if (STOCK_ANOMALY.S5.includes(i)) {
+      const v0 = product_variants[0];
+      v0.stock = v0.qty = v0.stock_qty = v0.qty_on_hand = 3;
+      warehouse_stock_balances[0].qty = 3;
+      bookings.push(
+        { id: uid(), variant_id: v0.id, qty: 2, customer_name: 'زبون قديم', customer_phone: '091-111-1111', created_at: '2026-11-01T10:00:00Z', status: 'open' },
+        { id: uid(), variant_id: v0.id, qty: 2, customer_name: 'زبون أوسط', customer_phone: '٠٩١ ١١١ ١١١١', created_at: '2026-11-02T10:00:00Z', status: 'open' },
+        { id: uid(), variant_id: v0.id, qty: 1, customer_name: 'زبون أحدث', customer_phone: '092-222-2222', created_at: '2026-11-03T10:00:00Z', status: 'open' },
+      );
+    }
+    // S6: نفس الحجز في bookings وorders (مرآة)
+    if (STOCK_ANOMALY.S6.includes(i)) {
+      const bId = uid();
+      const v0 = product_variants[0];
+      bookings.push({ id: bId, variant_id: v0.id, qty: 1, customer_name: 'سالم', customer_phone: '0913333333', created_at: '2026-11-05T10:00:00Z', status: 'open' });
+      orders.push({ id: uid(), booking_id: bId, variant_id: v0.id, qty: 1, customer_name: 'سالم', customer_phone: '0913333333', created_at: '2026-11-05T10:00:00Z', status: 'open' });
+    }
+    // S7: مادة خام (inventory_items) ومتغير بالمعرّف نفسه
+    if (STOCK_ANOMALY.S7.includes(i)) {
+      const sharedId = product_variants[0].id;
+      inventory_items.push({ id: sharedId, project_id: projectId, name: 'قماش خام', unit: 'متر', qty: 10, cost: 15 });
+    }
+    // S8: بضاعة عند مندوب (مؤجل إلى R6)
+    if (STOCK_ANOMALY.S8.includes(i)) {
+      courier_goods.push({ id: uid(), courier_name: 'مندوب 1', variant_id: product_variants[0].id, qty: 3 });
+    }
+    // حجز عادي واحد في بعض المشاريع
+    if (i % 5 === 0 && !STOCK_ANOMALY.S5.includes(i) && !STOCK_ANOMALY.S6.includes(i) && !STOCK_ANOMALY.S3.includes(i) && !STOCK_ANOMALY.S4.includes(i)) {
+      bookings.push({ id: uid(), variant_id: product_variants[0].id, qty: 1, customer_name: 'زبون عادي', customer_phone: `091${String(i).padStart(7, '0')}`, created_at: '2026-11-10T10:00:00Z', status: 'open' });
+    }
+
+    out.push({ id: projectId, index: i, products, product_variants, inventory_items, warehouse_stock_balances, bookings, orders, courier_goods });
+  }
+  return out;
+}

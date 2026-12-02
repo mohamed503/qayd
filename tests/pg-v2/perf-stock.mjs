@@ -1,6 +1,8 @@
 // قياس دفتر المخزون (R4-PLAN §7): جزء المخزون في 10 بنود ≤ 40ms (p95)، والأمر كاملاً، و8 عملاء على مخزن واحد.
 // الحجم: 20 ألف متغير × 4 مخازن ونحو مليون حركة خلفية؛ والمقيس 1000 متغير بأرصدة حقيقية.
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { connect, database, ID } from './harness.mjs';
@@ -118,6 +120,93 @@ test('perf: stock', { timeout: 900000 }, async () => {
     if (i >= 30) avail.push(ms(t));
     await app.query('COMMIT');
   }
+  // 7) باركود إلى متغير ورصيد (R4-7): p95 ≤ 5ms
+  await su.query(`INSERT INTO app.variant_barcodes (company_id, barcode, variant_id)
+    SELECT '${C1}', 'BC' || i, md5('v' || i)::uuid FROM generate_series(1, 2000) i ON CONFLICT DO NOTHING`);
+  await su.query('ANALYZE app.variant_barcodes');
+  const bcTimes = [];
+  for (let i = 0; i < 300; i += 1) {
+    await app.query('BEGIN');
+    await app.query('SELECT * FROM app.begin_context($1, $2)', [tok, C1]);
+    const t = process.hrtime.bigint();
+    await app.query('SELECT * FROM app.find_barcode($1)', [`BC${(i % 1000) + 1}`]);
+    if (i >= 50) bcTimes.push(ms(t));
+    await app.query('COMMIT');
+  }
+
+  // 8) جزء المخزون 10 بنود بدفعات وبسيريال (R4-7): p95 ≤ 40ms
+  const lotVars = [];
+  for (let i = 1; i <= 10; i += 1) {
+    const pid = `00000000-0000-7000-8000-0000000077${String(i).padStart(2, '0')}`;
+    const vid = `00000000-0000-7000-8000-0000000077${String(20 + i)}`;
+    lotVars.push(vid);
+    await su.query(`INSERT INTO app.products (company_id, id, kind, name, base_unit, track_lot, track_expiry) VALUES ('${C1}', '${pid}', 'goods', 'دواء قياس ${i}', 'علبة', true, true)`);
+    await su.query(`INSERT INTO app.product_variants (company_id, id, product_id, combo_key) VALUES ('${C1}', '${vid}', '${pid}', '')`);
+  }
+  await c.query('BEGIN');
+  await c.query('SELECT * FROM app.begin_context($1, $2)', [tok, C1]);
+  const dLot = v7(); await c.query("SELECT app_private.stock_apply($1, 'opening', false, $2)", [dLot, JSON.stringify(lotVars.map((v, idx) => ({ warehouse: W1, variant: v, qty: 10000, value: 100000, lots: [{ lot_no: `PL${idx}`, expiry: '2029-01-01', qty: 10000 }] })))]);
+  await c.query("SELECT app_private.stock_document($1, 'opening', $2, $3, NULL)", [dLot, ID.branch(1), v7()]);
+  await c.query('COMMIT');
+  const lotInner = [];
+  for (let i = 0; i < 200; i += 1) {
+    await c.query('BEGIN');
+    await c.query('SELECT * FROM app.begin_context($1, $2)', [tok, C1]);
+    const t = process.hrtime.bigint();
+    await c.query("SELECT app_private.stock_apply(gen_random_uuid(), 'sale', false, $1)", [JSON.stringify(lotVars.map((v) => ({ warehouse: W1, variant: v, qty: -1 })))]);
+    if (i >= 30) lotInner.push(ms(t));
+    await c.query('ROLLBACK');
+  }
+
+  const serVars = [];
+  for (let i = 1; i <= 10; i += 1) {
+    const pid = `00000000-0000-7000-8000-0000000078${String(i).padStart(2, '0')}`;
+    const vid = `00000000-0000-7000-8000-0000000078${String(20 + i)}`;
+    serVars.push(vid);
+    await su.query(`INSERT INTO app.products (company_id, id, kind, name, base_unit, track_serial) VALUES ('${C1}', '${pid}', 'goods', 'هاتف قياس ${i}', 'جهاز', true)`);
+    await su.query(`INSERT INTO app.product_variants (company_id, id, product_id, combo_key) VALUES ('${C1}', '${vid}', '${pid}', '')`);
+  }
+  await c.query('BEGIN');
+  await c.query('SELECT * FROM app.begin_context($1, $2)', [tok, C1]);
+  const dSer = v7(); await c.query("SELECT app_private.stock_apply($1, 'opening', false, $2)", [dSer, JSON.stringify(serVars.map((v, idx) => ({ warehouse: W1, variant: v, qty: 1, value: 500, serials: [{ sn: `PERF-SN-${idx}` }] })))]);
+  await c.query("SELECT app_private.stock_document($1, 'opening', $2, $3, NULL)", [dSer, ID.branch(1), v7()]);
+  await c.query('COMMIT');
+  const serInner = [];
+  for (let i = 0; i < 200; i += 1) {
+    await c.query('BEGIN');
+    await c.query('SELECT * FROM app.begin_context($1, $2)', [tok, C1]);
+    const t = process.hrtime.bigint();
+    await c.query("SELECT app_private.stock_apply(gen_random_uuid(), 'sale', false, $1)", [JSON.stringify(serVars.map((v, idx) => ({ warehouse: W1, variant: v, qty: -1, serials: [`PERF-SN-${idx}`] })))]);
+    if (i >= 30) serInner.push(ms(t));
+    await c.query('ROLLBACK');
+  }
+
+  // 9) counts.approve لـ 1,000 سطر (R4-7: يُقاس ويُسجَّل)
+  const cntStart = (await app.query("SELECT * FROM app.run_command($1, $2, $3, 'counts.start', 1, $4, NULL, NULL, NULL)", [tok, C1, v7(), JSON.stringify({ warehouse: W1, policy: 'live', scope: 'warehouse' })])).rows[0].result.id;
+  const cur1000 = (await su.query('SELECT sb.variant_id, sb.on_hand::float8 AS q FROM app.stock_balances sb JOIN app.product_variants pv ON pv.company_id = sb.company_id AND pv.id = sb.variant_id JOIN app.products p ON p.company_id = pv.company_id AND p.id = pv.product_id WHERE sb.company_id = $1 AND sb.warehouse_id = $2 AND NOT p.track_lot AND NOT p.track_serial ORDER BY sb.variant_id LIMIT 1000', [C1, W1])).rows;
+  const all1000 = cur1000.map((x, idx) => ({ variant: x.variant_id, qty: idx < 200 ? Math.max(0, x.q - 1) : x.q }));
+  await app.query("SELECT * FROM app.run_command($1, $2, $3, 'counts.record', 1, $4, NULL, NULL, NULL)", [tok, C1, v7(), JSON.stringify({ session: cntStart, lines: all1000.slice(0, 500) })]);
+  await app.query("SELECT * FROM app.run_command($1, $2, $3, 'counts.record', 1, $4, NULL, NULL, NULL)", [tok, C1, v7(), JSON.stringify({ session: cntStart, lines: all1000.slice(500, 1000) })]);
+  const tCnt = process.hrtime.bigint();
+  await app.query("SELECT * FROM app.run_command($1, $2, $3, 'counts.approve', 1, $4, NULL, NULL, NULL)", [tok, C1, v7(), JSON.stringify({ session: cntStart, reason: 'قياس 1000 سطر' })]);
+  const countApprove1000Ms = ms(tCnt);
+
+  // 10) EXPLAIN (ANALYZE, BUFFERS) لخطط شاشات R2-02 §8 وحفظها في SUPERVISION/R4-07-EXPLAIN.md
+  const explainQueries = [
+    ['1. رصيد متغير في كل المخازن (stock_balances_variant_idx)', `SELECT * FROM app.stock_balances WHERE company_id = '${C1}' AND variant_id = '${vAvail}'`],
+    ['2. بطاقة الصنف تنازلياً (stock_movements PK)', `SELECT * FROM app.stock_movements WHERE company_id = '${C1}' AND warehouse_id = '${W1}' AND variant_id = '${vAvail}' ORDER BY seq DESC LIMIT 50`],
+    ['3. البحث بالباركود (variant_barcodes PK)', `SELECT * FROM app.variant_barcodes WHERE company_id = '${C1}' AND barcode = 'BC1'`],
+    ['4. الدفعات القريبة الانتهاء (lots_expiry_idx)', `SELECT * FROM app.lots WHERE company_id = '${C1}' AND expiry_date IS NOT NULL AND expiry_date <= CURRENT_DATE + 30 ORDER BY expiry_date, id LIMIT 100`],
+    ['5. البحث بالسيريال/IMEI (serial_identifiers_company_id_value_key)', `SELECT * FROM app.serial_identifiers WHERE company_id = '${C1}' AND value = 'PERFSN0'`],
+    ['6. التوفر في الفروع الأخرى (branch_warehouses + stock_balances)', `SELECT br.id, br.name FROM app.branches br LEFT JOIN app.branch_warehouses bw ON bw.company_id = br.company_id AND bw.branch_id = br.id WHERE br.company_id = '${C1}' AND br.status = 'active' ORDER BY br.id LIMIT 100`],
+  ];
+  const exOut = ['# R4-07: خطط التنفيذ `EXPLAIN (ANALYZE, BUFFERS)` على حجم L (~913 ألف حركة)\n'];
+  for (const [title, q] of explainQueries) {
+    const planRows = (await su.query(`EXPLAIN (ANALYZE, BUFFERS) ${q}`)).rows.map((x) => x['QUERY PLAN']);
+    exOut.push(`## ${title}\n\`\`\`text\n${planRows.join('\n')}\n\`\`\`\n`);
+  }
+  fs.writeFileSync(path.resolve(import.meta.dirname, '../../SUPERVISION/R4-07-EXPLAIN.md'), exOut.join('\n'), 'utf8');
+
   const r = {
     movements: size.m, movements_mb: Math.round(Number(size.b) / 1048576),
     stock_part_10_lines_p50: p(inner, 0.5).toFixed(2), stock_part_10_lines_p95: p(inner, 0.95).toFixed(2),
@@ -126,10 +215,17 @@ test('perf: stock', { timeout: 900000 }, async () => {
     reserve_p50: p(reserve, 0.5).toFixed(2), reserve_p95: p(reserve, 0.95).toFixed(2),
     transfer_dispatch_10_p50: p(dispatch, 0.5).toFixed(2), transfer_dispatch_10_p95: p(dispatch, 0.95).toFixed(2),
     availability_50br_p50: p(avail, 0.5).toFixed(2), availability_50br_p95: p(avail, 0.95).toFixed(2),
+    barcode_p50: p(bcTimes, 0.5).toFixed(2), barcode_p95: p(bcTimes, 0.95).toFixed(2),
+    stock_part_lots_10_p95: p(lotInner, 0.95).toFixed(2),
+    stock_part_serials_10_p95: p(serInner, 0.95).toFixed(2),
+    count_approve_1000_ms: countApprove1000Ms.toFixed(2),
   };
   console.log(JSON.stringify(r));
   assert.ok(p(inner, 0.95) <= 40, `stock part p95 ${r.stock_part_10_lines_p95}ms > 40`);
   assert.ok(p(reserve, 0.95) <= 100, `reserve p95 ${r.reserve_p95}ms > 100`);
   assert.ok(p(dispatch, 0.95) <= 60, `transfer dispatch p95 ${r.transfer_dispatch_10_p95}ms > 60`);
   assert.ok(p(avail, 0.95) <= 30, `availability p95 ${r.availability_50br_p95}ms > 30`);
+  assert.ok(p(bcTimes, 0.95) <= 5, `barcode p95 ${r.barcode_p95}ms > 5`);
+  assert.ok(p(lotInner, 0.95) <= 40, `lots 10-line p95 ${r.stock_part_lots_10_p95}ms > 40`);
+  assert.ok(p(serInner, 0.95) <= 40, `serials 10-line p95 ${r.stock_part_serials_10_p95}ms > 40`);
 });
