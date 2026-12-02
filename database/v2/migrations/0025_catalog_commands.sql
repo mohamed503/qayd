@@ -374,7 +374,6 @@ DECLARE
   t app.sector_templates;
   a record;
   d uuid;
-  val text;
   v uuid;
 BEGIN
   PERFORM app_private.require('templates.apply');
@@ -388,9 +387,10 @@ BEGIN
       d := app_private.new_id();
       INSERT INTO app.attribute_definitions (company_id, id, key, name, position) VALUES (c, d, a.key, a.name, a.position);
     END IF;
-    FOREACH val IN ARRAY a."values" LOOP
-      INSERT INTO app.attribute_values (company_id, id, definition_id, value)
-      VALUES (c, app_private.new_id(), d, val) ON CONFLICT (company_id, definition_id, normalized) DO NOTHING;
+    -- ترتيب القالب ثابت (بعد قيم التاجر)، لا بترتيب المعرّفات داخل الملي ثانية نفسها
+    FOR i IN 1 .. coalesce(cardinality(a."values"), 0) LOOP
+      INSERT INTO app.attribute_values (company_id, id, definition_id, value, position)
+      VALUES (c, app_private.new_id(), d, a."values"[i], 100 + i) ON CONFLICT (company_id, definition_id, normalized) DO NOTHING;
     END LOOP;
   END LOOP;
   INSERT INTO app.template_applications AS x (company_id, id, activity_id, template_key, version, applied_by)
