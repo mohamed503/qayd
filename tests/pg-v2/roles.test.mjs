@@ -76,7 +76,7 @@ test('T3 كل دالة: search_path بـ pg_temp أخيراً وبلا PUBLIC، 
     // R3-5: إيقاف العضوية من أي باب يمسح PIN وينهي جلسات الأجهزة
     'membership_left',
     // R4-1: ثوابت الكتالوج المؤجلة تعمل عند COMMIT بهوية المالك
-    'check_variant_shape', 'check_product_variants'];
+    'check_variant_shape', 'check_product_variants', 'check_stock_tracking'];
   for (const r of definer.rows) assert.equal(r.d, r.x || HELPERS.includes(r.f), r.f);
   // مخالفات متعمدة
   await su.query("CREATE FUNCTION app.bad1() RETURNS int LANGUAGE sql SET search_path = pg_catalog, app AS 'SELECT 1'; REVOKE ALL ON FUNCTION app.bad1() FROM PUBLIC");
@@ -97,7 +97,7 @@ test('T20 qayd_worker دوال worker_ وحدها، وqayd_support بلا وصو
   const own = (await su.query("SELECT p.proname AS f FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname LIKE 'app%' AND has_function_privilege('qayd_worker', p.oid, 'EXECUTE')")).rows;
   assert.ok(own.length >= 8 && own.every((r) => r.f.startsWith('worker_')));
   const ops = (await su.query("SELECT DISTINCT table_name AS t, string_agg(DISTINCT column_name, ',') AS c FROM information_schema.column_privileges WHERE grantee = 'qayd_ops' AND table_schema = 'app' GROUP BY 1 ORDER BY 1")).rows;
-  assert.deepEqual(ops.map((r) => r.t), ['account_operations', 'audit_changes', 'audit_events', 'audit_seals', 'audit_state', 'companies', 'inbox', 'jobs', 'operations', 'outbox', 'outbox_attempts', 'outbox_topics', 'reservation_events', 'reservation_policies', 'reservations', 'stock_balances', 'stock_claims', 'stock_issues', 'stock_movements', 'stock_transfer_lines', 'stock_transfers', 'users']);
+  assert.deepEqual(ops.map((r) => r.t), ['account_operations', 'audit_changes', 'audit_events', 'audit_seals', 'audit_state', 'claim_lots', 'companies', 'inbox', 'jobs', 'lot_balances', 'operations', 'outbox', 'outbox_attempts', 'outbox_topics', 'product_variants', 'products', 'reservation_events', 'reservation_policies', 'reservations', 'stock_balances', 'stock_claims', 'stock_issues', 'stock_movements', 'stock_transfer_lines', 'stock_transfers', 'users']);
   assert.deepEqual(ops.filter((r) => ['companies', 'users'].includes(r.t)).map((r) => r.c), ['id', 'id']);
   await fails(connect(name, 'qayd_support'));
   await su.query('SET ROLE qayd_support');

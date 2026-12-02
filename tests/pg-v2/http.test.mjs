@@ -202,7 +202,7 @@ test('S33 أجسام كبيرة وعميقة ومجهولة ⇒ 4xx، وخطأ �
   must(await send(JSON.stringify({ email: 'a@b.cd', password: 'x'.repeat(20000) })).catch(() => ({ status: 413 })), 413);
   must(await send('['.repeat(16000)), 400);
   must(await send('{"a":'.repeat(2500) + '1' + '}'.repeat(2500)).catch(() => ({ status: 413 })), 400);
-  must(await send('{"email":{"a":{"b":{"c":{"d":{"e":1}}}}},"password":"x"}'), 400);
+  must(await send('{"email":{"a":{"b":{"c":{"d":{"e":{"f":{"g":{"h":1}}}}}}}},"password":"x"}'), 400);
   for (const b of ['', '{', 'null', '[]', '"x"', '1', '{"email":"a@b.cd","password":"x",}']) must(await send(b), b === '' ? 422 : 400);
   must(await send(JSON.stringify({ email: 'a@b.cd', password: 'x', extra: 1 })), 422);
   // 10MB مقسّمة بلا Content-Length: يُقطع مبكراً

@@ -53,6 +53,9 @@ const delta = (v, f) => (typeof v === 'number' && v !== 0 && money(Math.abs(v), 
 // الزبائن والحجوزات (R4-03): القاعدة تطبّع الهاتف (أرقام عربية، 00، فواصل).
 const phone = (v, f) => (typeof v === 'string' && /^[\s+0-9٠-٩۰-۹().-]{7,24}$/.test(v) ? v : bad(f));
 const int = (min, max) => (v, f) => (Number.isInteger(v) && v >= min && v <= max ? v : bad(f));
+const dateText = (v, f) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z')) ? v : bad(f));
+const lotItem = object({ lot: optional(uuid), lot_no: optional(code), expiry: optional(dateText), qty });
+const trackingObj = object({ track_lot: optional(flag), track_expiry: optional(flag), track_serial: optional(flag), valuation: optional(oneOf('wac', 'specific')), condition: optional(oneOf('new', 'used', 'refurbished')), min_shelf_days: optional(int(0, 3650)) });
 const account = (payload) => ({ scope: 'account', version: 1, payload: object(payload), needsVersion: false });
 
 export const COMMANDS = {
@@ -89,7 +92,7 @@ export const COMMANDS = {
   'catalog.add_attribute_values': company({ definition: uuid, values: list(text(1, 60), 200) }),
   'catalog.create_category': company({ name, parent: optional(uuid) }),
   'catalog.create_product': company({ kind: oneOf('goods', 'material', 'service'), name: text(1, 160), category: optional(uuid), activity: optional(uuid), unit: text(1, 20),
-    price: optional(money), options: list(uuid, 10), variants: list(variant, 200) }),
+    price: optional(money), options: list(uuid, 10), variants: list(variant, 200), tracking: optional(trackingObj) }),
   'catalog.update_product': company({ product: uuid, name: text(1, 160), category: optional(uuid), price: optional(money), status: oneOf('active', 'inactive'), reason }, { needsVersion: true }),
   'catalog.add_variants': company({ product: uuid, variants: list(variant, 200) }),
   'catalog.update_variant': company({ variant: uuid, sku: optional(code), label: optional(text(1, 120)), price: optional(money), status: oneOf('active', 'inactive'), reason }, { needsVersion: true }),
@@ -99,9 +102,9 @@ export const COMMANDS = {
   'catalog.set_reference_cost': company({ variant: uuid, cost: money, source: text(3, 120) }),
   'catalog.set_recipe': company({ variant: uuid, components: list(object({ variant: uuid, qty: positive, wastePct: optional((v, f) => (money(v, f) < 100 ? v : bad(f))) }), 200) }),
   'templates.apply': company({ template: key, activity: uuid }),
-  'stock.open': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty, cost: money }), 500), reason }),
-  'stock.adjust': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty: delta, cost: optional(money) }), 500), reason: required }),
-  'stock.dispose': company({ warehouse: uuid, kind: oneOf('damage', 'loss'), lines: list(object({ variant: uuid, qty }), 500), reason: required }),
+  'stock.open': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty, cost: money, lots: optional(list(lotItem, 200)) }), 500), reason }),
+  'stock.adjust': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty: delta, cost: optional(money), lots: optional(list(lotItem, 200)) }), 500), reason: required }),
+  'stock.dispose': company({ warehouse: uuid, kind: oneOf('damage', 'loss'), lines: list(object({ variant: uuid, qty, lots: optional(list(lotItem, 200)) }), 500), reason: required }),
   'stock.reverse': company({ document: uuid, reason: required }),
   'customers.create': company({ name, phone, branch: uuid }),
   'customers.update': company({ customer: uuid, name, phone, verified: flag, reason }, { needsVersion: true }),
@@ -121,6 +124,15 @@ export const COMMANDS = {
   'counts.record': company({ session: uuid, lines: list(object({ variant: uuid, qty: money }), 500) }),
   'counts.approve': company({ session: uuid, release: optional(list(uuid, 200)), uncounted: optional(oneOf('skip')), costs: optional(list(object({ variant: uuid, unit_cost: money }), 500)), reason }),
   'counts.cancel': company({ session: uuid, reason: required }),
+  'lots.block': company({ lot: uuid, reason: required }),
+  'lots.recall': company({ lot: uuid, reason: required }),
+  'lots.correct_expiry': company({ lot: uuid, expiry: dateText, reason: required }),
+  'reservations.swap_lot': company({ reservation: uuid, line: int(1, 500), lot: uuid }),
+  'catalog.enable_tracking': company({ product: uuid, track_lot: optional(flag), track_expiry: optional(flag), track_serial: optional(flag), valuation: optional(oneOf('wac', 'specific')), min_shelf_days: optional(int(0, 3650)),
+    warehouses: optional(list(object({ warehouse: uuid, lines: list(object({ variant: uuid, lots: optional(list(object({ lot_no: code, expiry: optional(dateText), qty }), 500)) }), 500) }), 100)) }),
+  'substitutions.create_group': company({ name }),
+  'substitutions.add': company({ group: uuid, product: uuid }),
+  'substitutions.remove': company({ group: uuid, product: uuid }),
   'org.create_company': account({ group: optional(uuid), name, currency: match(/^[A-Z]{3}$/), timezone: match(/^[A-Za-z0-9_+/-]{3,60}$/),
     activity: place({ sector: match(/^[a-z][a-z0-9_]{1,39}$/) }), branch: place(), warehouse: place() }),
   'org.group_add_member': account({ group: uuid, user: uuid }),

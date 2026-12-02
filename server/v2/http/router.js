@@ -44,6 +44,7 @@ const companyRead = (r) => async (s, x) => {
     const v = x.query.get(f.name);
     if (v === null || v === '') return null;
     if (f.type === 'uuid') { if (!UUID.test(v)) bad(f.name); return v.toLowerCase(); }
+    if (f.type === 'integer') { if (!/^\d{1,4}$/.test(v)) bad(f.name); return Number(v); }
     return v.length <= 64 ? v : null;
   });
   const values = [

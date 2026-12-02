@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 8 للحجوزات + 9 للتحويل والجرد) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -160,6 +160,21 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'counts.approve', { session: cnt.id, reason: 'اعتماد جرد' }, { action: 'count_approved', entity: 'count' });
   const cnt2 = await run(boss, 'counts.start', { warehouse: W, policy: 'freeze', scope: 'warehouse' }, { action: 'count_started', entity: 'count' });
   await run(boss, 'counts.cancel', { session: cnt2.id, reason: 'إلغاء جرد' }, { action: 'count_cancelled', entity: 'count' });
+  // R4-5A: الدفعات وتفعيل التتبع والبدائل
+  const pLot = await run(boss, 'catalog.create_product', { kind: 'goods', name: 'دواء C1', unit: 'علبة', activity: ID.activity(1), options: [], variants: [{ values: [] }], tracking: { track_lot: true, track_expiry: true } }, { action: 'product_created', entity: 'product' });
+  const vLot = (await app.su.query('SELECT id FROM app.product_variants WHERE product_id = $1', [pLot.id])).rows[0].id;
+  must(await boss.run('stock.open', { warehouse: W, lines: [{ variant: vLot, qty: 4, cost: 3, lots: [{ lot_no: 'C1L1', expiry: '2028-01-01', qty: 2 }, { lot_no: 'C1L2', expiry: '2028-06-01', qty: 2 }] }] }), 200);
+  const lotsC1 = (await app.su.query('SELECT id FROM app.lots WHERE variant_id = $1 ORDER BY expiry_date', [vLot])).rows.map((x) => x.id);
+  const rvLot = await run(boss, 'reservations.reserve', { branch: ID.branch(1), warehouse: W, customer: cus.id, source: 'phone', lines: [{ variant: vLot, qty: 1 }] }, { action: 'reservation_created', entity: 'reservation' });
+  await run(boss, 'reservations.swap_lot', { reservation: rvLot.id, line: 1, lot: lotsC1[1] }, { action: 'reservation_lot_swapped', entity: 'reservation' });
+  await run(boss, 'lots.correct_expiry', { lot: lotsC1[0], expiry: '2028-02-01', reason: 'تصحيح' }, { action: 'lot_expiry_corrected', entity: 'lot' });
+  await run(boss, 'lots.block', { lot: lotsC1[0], reason: 'حظر' }, { action: 'lot_blocked', entity: 'lot' });
+  await run(boss, 'lots.recall', { lot: lotsC1[0], reason: 'سحب' }, { action: 'lot_recalled', entity: 'lot' });
+  const pTrk = await run(boss, 'catalog.create_product', { kind: 'goods', name: 'تتبع C1', unit: 'قطعة', activity: ID.activity(1), options: [], variants: [{ values: [] }] }, { action: 'product_created', entity: 'product' });
+  await run(boss, 'catalog.enable_tracking', { product: pTrk.id, track_lot: true, warehouses: [] }, { action: 'product_tracking_enabled', entity: 'product' });
+  const sg = await run(boss, 'substitutions.create_group', { name: 'بدائل C1' }, { action: 'substitution_group_created', entity: 'substitution_group' });
+  await run(boss, 'substitutions.add', { group: sg.id, product: pLot.id }, { action: 'substitution_member_added', entity: 'substitution_group' });
+  await run(boss, 'substitutions.remove', { group: sg.id, product: pLot.id }, { action: 'substitution_member_removed', entity: 'substitution_group' });
   // مالك يخرج نفسه: الأمر تم، وإعادته بلا صلاحية رفض بلا أثر
   const og = (await app.su.query('SELECT id, version FROM app.role_grants WHERE membership_id = $1 AND role_id = $2 AND revoked_at IS NULL', [boss.membership, ROLE.owner])).rows[0];
   await run(boss, 'roles.revoke', { grant: og.id }, { action: 'role_revoked', entity: 'role_grant', expected: og.version, replayable: false });

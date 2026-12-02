@@ -153,3 +153,22 @@
 
 ## 9. القبول
 `test:pg2` برمز 0 بعد كل جزء. الطفرات مكشوفة. `perf:stock`: **جزء المخزون في بيع 10 بنود بلا تتبع لا ينحدر أكثر من 20%** عن R4-4، وبدفعات p95 ≤ 40ms. الملفات الممنوعة و0001–0031 بلا تغيير. commit لكل جزء.
+
+## 10. نتائج التنفيذ — الجزء 5A (الدفعات والصلاحية)
+| الأمر | النتيجة |
+|---|---|
+| `test:pg2` | رمز 0 · **211/211** · بلا skip · حذف 10 أدوار وبقي 0 (199 سابقة + L1–L12) · نحو 5 دقائق |
+| `perf:stock` | جزء المخزون 10 بنود بلا تتبع **p95 ‏5.30ms** (انحدار +0.4% عن R4-4، ≤20%) · الحجز **p95 ‏14.34ms** (≤100) · إرسال تحويل 10 سطور **p95 ‏36.40ms** (≤60) |
+| فرق الملفات الممنوعة و0001–0031 | فارغ |
+
+**الطفرات (5A):** 12 على نسخ مؤقتة (`PGV2_MIGRATIONS`)، **12/12 مكشوفة**: FEFO معكوس، المنتهي قابل للبيع، مقارنة الصلاحية بـUTC لا بتوقيت الشركة، `min_shelf_days` مهمل، المحظور قابل للبيع، `claim_lots` لا ينقص عند التحرير، الاستلام من العبور بغير دفعات الإرسال، تعطيل الـtrigger المؤجل، `enable_tracking` بقفل مشترك، تعديل `valuation/condition` بعد حركة، فحص الثوابت بلا ثابت الدفعات، قبول صلاحية مختلفة لرقم الدفعة نفسه.
+
+### عيوب كشفها الاختبار وأُصلحت
+1. `MAX_DEPTH = 5` في `server/v2/http/security.js` رفض هيكل الدفعات المتداخل في `stock.open` (عمق 6) و`catalog.enable_tracking` (عمق 8)؛ رُفع إلى `8` مع تحديث اختبار `S33` في `http.test.mjs` ليختبر عمق 9.
+2. `record_company_event` تعيد `void` وتضع معرّف الحدث في `app.op_event`؛ أُصلحت قراءته في `lots.correct_expiry` و`catalog.enable_tracking`.
+
+### فروق عن الخطة (5A)
+1. **`qayd_ops` اتسع (مذكور في §6 + امتداد التحرير التلقائي):** `SELECT`/`UPDATE(reserved)` على `lot_balances` و`SELECT`/`UPDATE(released)` على `claim_lots` (لتشغيل `claims_close` من `worker_expire_reservations`)، و`SELECT` بأعمدة محددة فقط على `products (company_id, id, track_lot, track_serial)` و`product_variants (company_id, id, product_id)` لفحص ثابت الدفعات في `worker_check_stock`.
+2. **عمود `dispatched_lots jsonb` على `stock_transfer_lines`:** لحفظ دفعات الإرسال واستلامها بالدفعات نفسها من العبور.
+3. **`MAX_DEPTH = 8`** في `server/v2/http/security.js`.
+4. **عقود عُدّلت:** `commands.test.mjs` C1 (+8 أوامر)، `company.test.mjs` P25 (`{lot}`), `reads.test.mjs` P27/P28/P36 (32 قراءة و`{lot}`), `rls.test.mjs` T4/T5 (+7 جداول + `ops_read`), `roles.test.mjs` T3 (`check_stock_tracking` في `HELPERS`) وT20 (+4 جداول لـ`qayd_ops`), `structure.test.mjs` T7 (177 مفتاحاً و93 متقاطعاً)، `http.test.mjs` S33 (عمق 9).

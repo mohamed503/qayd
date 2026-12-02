@@ -27,6 +27,10 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/transfers/{transfer}': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.read_transfer', page: 1, param: 'transfer' },
   '/api/v2/companies/{id}/counts': { permissions: ['audit.count', 'audit.approve'], scope: 'warehouse', fn: 'app.list_counts', page: 100, filters: [{ name: 'warehouse', type: 'uuid' }] },
   '/api/v2/companies/{id}/counts/{count}': { permissions: ['audit.count', 'audit.approve'], scope: 'warehouse', fn: 'app.read_count', page: 500, param: 'count', notFoundOnEmpty: true },
+  // الدفعات والصلاحية (R4-05A)
+  '/api/v2/companies/{id}/lots': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_lots', page: 100, filters: [{ name: 'variant', type: 'uuid' }] },
+  '/api/v2/companies/{id}/lots/{lot}/trace': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.read_lot_trace', page: 1, param: 'lot' },
+  '/api/v2/companies/{id}/lots-expiring': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_lots_expiring', page: 100, filters: [{ name: 'days', type: 'integer' }] },
   '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },

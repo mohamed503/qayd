@@ -15,7 +15,7 @@ import { attach, rng, sleep, world } from './authz.mjs';
 const A = ID.branch(1, 1);
 const B = ID.branch(1, 2);
 const base = (n = 1) => `/companies/${ID.company(n)}`;
-const fill = (p, o = {}) => p.replace('{id}', o.id ?? ID.company(1)).replace('{member}', o.member ?? uid(1051)).replace('{role}', o.role ?? ROLE.cashier).replace('{product}', o.product ?? uid(1)).replace('{warehouse}', o.warehouse ?? ID.warehouse(1)).replace('{document}', o.document ?? uid(1)).replace('{reservation}', o.reservation ?? uid(1)).replace('{transfer}', o.transfer ?? uid(1)).replace('{count}', o.count ?? uid(1));
+const fill = (p, o = {}) => p.replace('{id}', o.id ?? ID.company(1)).replace('{member}', o.member ?? uid(1051)).replace('{role}', o.role ?? ROLE.cashier).replace('{product}', o.product ?? uid(1)).replace('{warehouse}', o.warehouse ?? ID.warehouse(1)).replace('{document}', o.document ?? uid(1)).replace('{reservation}', o.reservation ?? uid(1)).replace('{transfer}', o.transfer ?? uid(1)).replace('{count}', o.count ?? uid(1)).replace('{lot}', o.lot ?? uid(1));
 async function site() {
   const w = await world();
   const app = await startApp({ db: { name: w.name, su: w.su } });
@@ -89,7 +89,7 @@ test('P27 qayd_app بلا SELECT على أي جدول، وكل دالة قراء
   assert.deepEqual((await su.query(priv)).rows, []);
   assert.deepEqual((await su.query(UNGUARDED)).rows, []);
   const reads = (await su.query("SELECT count(*)::int AS n FROM pg_proc p WHERE p.pronamespace = 'app'::regnamespace AND p.proowner = 'qayd_owner'::regrole AND has_function_privilege('qayd_app', p.oid, 'EXECUTE')")).rows[0].n;
-  assert.equal(reads, 29); // R3-5: list_devices · R4-1: ‏5 للكتالوج · R4-2: ‏2 للمخزون · R4-3: ‏4 للزبائن والحجوزات
+  assert.equal(reads, 32); // R3-5: list_devices · R4-1: ‏5 للكتالوج · R4-2: ‏2 للمخزون · R4-3: ‏4 للزبائن والحجوزات
   // member_scope نفسها تفحص
   assert.match((await su.query("SELECT prosrc FROM pg_proc WHERE proname = 'member_scope'")).rows[0].prosrc, /can\('members\.suspend'\)[\s\S]*require_any\('members\.invite'\)/);
   await su.query("GRANT SELECT (name) ON app.branches TO qayd_app; SET ROLE qayd_owner; CREATE FUNCTION app.naked() RETURNS int LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS 'SELECT 1'; GRANT EXECUTE ON FUNCTION app.naked() TO qayd_app; RESET ROLE");

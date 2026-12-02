@@ -9,7 +9,7 @@ export const POS_COOKIE = '__Host-qpos';
 export const OPERATOR_COOKIE = '__Host-qop';
 const COOKIES = [SESSION_COOKIE, DEVICE_COOKIE, POS_COOKIE, OPERATOR_COOKIE];
 const MAX_BODY = 16 * 1024;
-const MAX_DEPTH = 5;
+const MAX_DEPTH = 8;
 
 export class HttpError extends Error {
   constructor(status, code) {

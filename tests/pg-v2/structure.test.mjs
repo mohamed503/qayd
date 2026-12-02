@@ -47,11 +47,11 @@ const FILL = `
   INSERT INTO app.operator_sessions (id, company_id, device_session_id, device_id, register_id, membership_id, user_id, token_hash, expires_at) VALUES ('${uid(980037)}', '${ID.company(1)}', '${uid(980035)}', '${uid(980032)}', '${ID.register(1)}', '${uid(1051)}', '${ID.user(1)}', sha256('o1'), now());
   INSERT INTO app.categories (company_id, id, parent_id, name, depth) VALUES ('${ID.company(1)}', '${uid(981001)}', NULL, 'ك', 1), ('${ID.company(2)}', '${uid(981002)}', NULL, 'ك', 1);
   INSERT INTO app.attribute_definitions (company_id, id, key, name) VALUES ('${ID.company(1)}', '${uid(981003)}', 'size', 'م'), ('${ID.company(2)}', '${uid(981004)}', 'size', 'م');
-  INSERT INTO app.attribute_values (company_id, id, definition_id, value) VALUES ('${ID.company(1)}', '${uid(981005)}', '${uid(981003)}', 'S'), ('${ID.company(1)}', '${uid(981006)}', '${uid(981003)}', 'M'), ('${ID.company(2)}', '${uid(981007)}', '${uid(981004)}', 'S');
+  INSERT INTO app.attribute_values (company_id, id, definition_id, value) VALUES ('${ID.company(1)}', '${uid(981005)}', '${uid(981003)}', 'S'), ('${ID.company(1)}', '${uid(981008)}', '${uid(981003)}', 'M'), ('${ID.company(2)}', '${uid(981007)}', '${uid(981004)}', 'S');
   INSERT INTO app.products (company_id, id, kind, name, category_id, activity_id, base_unit) VALUES ('${ID.company(1)}', '${uid(981008)}', 'goods', 'ق', '${uid(981001)}', '${ID.activity(1)}', 'قطعة'), ('${ID.company(2)}', '${uid(981009)}', 'goods', 'ق', '${uid(981002)}', '${ID.activity(2)}', 'قطعة');
   INSERT INTO app.product_options (company_id, product_id, definition_id, position) VALUES ('${ID.company(1)}', '${uid(981008)}', '${uid(981003)}', 1), ('${ID.company(2)}', '${uid(981009)}', '${uid(981004)}', 1);
-  INSERT INTO app.product_variants (company_id, id, product_id, combo_key) VALUES ('${ID.company(1)}', '${uid(981010)}', '${uid(981008)}', '${uid(981005)}'), ('${ID.company(1)}', '${uid(981011)}', '${uid(981008)}', '${uid(981006)}'), ('${ID.company(2)}', '${uid(981012)}', '${uid(981009)}', '${uid(981007)}');
-  INSERT INTO app.variant_values (company_id, product_id, variant_id, definition_id, value_id) VALUES ('${ID.company(1)}', '${uid(981008)}', '${uid(981010)}', '${uid(981003)}', '${uid(981005)}'), ('${ID.company(1)}', '${uid(981008)}', '${uid(981011)}', '${uid(981003)}', '${uid(981006)}'), ('${ID.company(2)}', '${uid(981009)}', '${uid(981012)}', '${uid(981004)}', '${uid(981007)}');
+  INSERT INTO app.product_variants (company_id, id, product_id, combo_key) VALUES ('${ID.company(1)}', '${uid(981010)}', '${uid(981008)}', '${uid(981005)}'), ('${ID.company(1)}', '${uid(981011)}', '${uid(981008)}', '${uid(981008)}'), ('${ID.company(2)}', '${uid(981012)}', '${uid(981009)}', '${uid(981007)}');
+  INSERT INTO app.variant_values (company_id, product_id, variant_id, definition_id, value_id) VALUES ('${ID.company(1)}', '${uid(981008)}', '${uid(981010)}', '${uid(981003)}', '${uid(981005)}'), ('${ID.company(1)}', '${uid(981008)}', '${uid(981011)}', '${uid(981003)}', '${uid(981008)}'), ('${ID.company(2)}', '${uid(981009)}', '${uid(981012)}', '${uid(981004)}', '${uid(981007)}');
   INSERT INTO app.variant_units (company_id, id, variant_id, unit, factor) VALUES ('${ID.company(1)}', '${uid(981013)}', '${uid(981010)}', 'كرتونة', 12), ('${ID.company(2)}', '${uid(981014)}', '${uid(981012)}', 'كرتونة', 12);
   INSERT INTO app.variant_barcodes (company_id, barcode, variant_id, unit_id) VALUES ('${ID.company(1)}', 'B1', '${uid(981010)}', '${uid(981013)}');
   INSERT INTO app.variant_reference_costs (company_id, id, variant_id, cost, source, set_by) VALUES ('${ID.company(1)}', '${uid(981015)}', '${uid(981010)}', 1, 'مصدر', '${ID.user(1)}');
@@ -60,7 +60,7 @@ const FILL = `
   INSERT INTO app.stock_balances (company_id, warehouse_id, variant_id) VALUES ('${ID.company(1)}', '${ID.warehouse(1)}', '${uid(981010)}'), ('${ID.company(2)}', '${ID.warehouse(2)}', '${uid(981012)}');
   INSERT INTO app.stock_documents (company_id, id, type, branch_id, year, no, occurred_at, actor_id, operation_id) VALUES ('${ID.company(1)}', '${uid(981017)}', 'opening', '${ID.branch(1)}', 2000, 1, now(), '${ID.user(1)}', '${uid(1)}'), ('${ID.company(2)}', '${uid(981018)}', 'opening', '${ID.branch(2)}', 2000, 1, now(), '${ID.user(1)}', '${uid(1)}');
   SET session_replication_role = replica; -- حركة بلا رصيد مطابق: نسخها يرفضه الحارس قبل المفتاح (SHADOWED)
-  INSERT INTO app.stock_movements (company_id, warehouse_id, variant_id, seq, document_id, line_no, qty_delta, value_delta, on_hand_after, value_after) VALUES ('${ID.company(1)}', '${ID.warehouse(1)}', '${uid(981010)}', 1, '${uid(981017)}', 1, 1, 1, 1, 1);
+  INSERT INTO app.stock_movements (company_id, warehouse_id, variant_id, seq, document_id, line_no, qty_delta, value_delta, on_hand_after, value_after) VALUES ('${ID.company(1)}', '${ID.warehouse(1)}', '${uid(981010)}', 1, '${uid(981017)}', 1, 1, 1, 1, 1), ('${ID.company(2)}', '${ID.warehouse(2)}', '${uid(981012)}', 1, '${uid(981018)}', 1, 1, 1, 1, 1);
   SET session_replication_role = origin;
   INSERT INTO app.stock_issues (company_id, id, warehouse_id, variant_id, on_hand, value, seq, ledger_on_hand, ledger_value, ledger_seq) VALUES ('${ID.company(1)}', '${uid(981019)}', '${ID.warehouse(1)}', '${uid(981010)}', 0, 0, 0, 1, 1, 1);
   INSERT INTO app.parties (company_id, id, kind, name) VALUES ('${ID.company(1)}', '${uid(982001)}', 'person', 'ز'), ('${ID.company(2)}', '${uid(982011)}', 'person', 'ز');
@@ -93,6 +93,22 @@ const FILL = `
   INSERT INTO app.warehouse_freezes (company_id, warehouse_id, count_session_id) VALUES
     ('${ID.company(1)}', '${ID.warehouse(1)}', '${uid(983002)}'),
     ('${ID.company(2)}', '${ID.warehouse(2)}', '${uid(983012)}');
+  INSERT INTO app.lots (company_id, id, variant_id, lot_no) VALUES
+    ('${ID.company(1)}', '${uid(984001)}', '${uid(981010)}', 'LOT1'),
+    ('${ID.company(2)}', '${uid(984011)}', '${uid(981012)}', 'LOT1');
+  INSERT INTO app.lot_balances (company_id, warehouse_id, variant_id, lot_id) VALUES
+    ('${ID.company(1)}', '${ID.warehouse(1)}', '${uid(981010)}', '${uid(984001)}'),
+    ('${ID.company(2)}', '${ID.warehouse(2)}', '${uid(981012)}', '${uid(984011)}');
+  INSERT INTO app.movement_lots (company_id, warehouse_id, variant_id, seq, lot_id, qty_delta) VALUES
+    ('${ID.company(1)}', '${ID.warehouse(1)}', '${uid(981010)}', 1, '${uid(984001)}', 1);
+  INSERT INTO app.claim_lots (company_id, claim_id, lot_id, qty, released) VALUES
+    ('${ID.company(1)}', '${uid(982006)}', '${uid(984001)}', 1, 1);
+  INSERT INTO app.substitution_groups (company_id, id, name) VALUES
+    ('${ID.company(1)}', '${uid(984002)}', 'بدائل'),
+    ('${ID.company(2)}', '${uid(984012)}', 'بدائل');
+  INSERT INTO app.products (company_id, id, kind, name, category_id, activity_id, base_unit) VALUES ('${ID.company(1)}', '${uid(981098)}', 'goods', 'ق2', '${uid(981001)}', '${ID.activity(1)}', 'قطعة');
+  INSERT INTO app.substitution_members (company_id, group_id, product_id) VALUES
+    ('${ID.company(1)}', '${uid(984002)}', '${uid(981008)}');
   INSERT INTO app.document_counters (company_id, branch_id, doc_type, year, last_no) VALUES ('${ID.company(1)}', '${ID.branch(1)}', 'invoice', 2026, 1);`;
 
 async function insertCopy(su, table, row) {
@@ -106,7 +122,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
   const { su } = await database();
   await su.query(FILL);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 165); // R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
+  assert.equal(fks.length, 177); // R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
   const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey)/;
   // R4-3: claim الحجز بسلة أيضاً يرفضه قيد المصدر الواحد قبل المفتاح
@@ -150,13 +166,16 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.count_sessions') { row.no = 900 + k; row.status = 'cancelled'; row.cancelled_at = new Date(); row.cancel_reason = 'اختبار'; }
     if (fk.src === 'app.count_lines') row.variant_id = uid(981011);
     if (fk.src === 'app.warehouse_freezes') row.warehouse_id = ID.warehouse(1, 2);
+    if (fk.src === 'app.lots') row.lot_no = `L${k}`;
+    if (fk.src === 'app.substitution_groups') row.name = `G${k}`;
+    if (fk.src === 'app.substitution_members' && fk.cols.includes('group_id')) row.product_id = uid(981098);
     // R3-5: المفتوح والحي مغلق، والمفتاح العام جديد، كي لا يسبق التفردُ المفتاحَ الأجنبي
     if (fk.src === 'app.devices') { row.public_key = crypto.randomBytes(91); row.key_hash = crypto.createHash('sha256').update(row.public_key).digest(); }
     if (fk.src === 'app.device_assignments') Object.assign(row, { ended_at: new Date(), ended_by: uid(1), epoch: 900 + k });
     if (fk.src === 'app.device_sessions') row.revoked_at = new Date();
     if (fk.src === 'app.operator_sessions') Object.assign(row, { ended_at: new Date(), end_reason: 'logout' });
     if (fk.cols.length === 2 && fk.cols[0] !== 'company_id') {
-      assert.match(fk.name, /^(group_grants_(group_id_group_membership_id|live_group_id_company_id)|template_(attributes|applications)_template_key_version)_fkey$/);
+      assert.match(fk.name, /^(group_grants_(group_id_group_membership_id|live_group_id_company_id)|template_(attributes|applications|tracking)_template_key_version)_fkey$/);
       continue;
     }
     if (fk.cols.length === 1) {
@@ -175,7 +194,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (err.code !== '23503') throw new Error(`${fk.name}: ${err.code} ${err.message}`);
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 84);
+  assert.equal(crossed, 93);
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });

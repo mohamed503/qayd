@@ -27,9 +27,14 @@ const RESERVE = { ...Object.fromEntries(['parties', 'customers', 'customer_branc
   reservations: ['ops_read', 'ops_update', 'tenant'], reservation_events: ['ops_insert', 'tenant'], reservation_policies: ['ops_read', 'tenant'], stock_claims: ['ops_read', 'ops_update', 'tenant'] };
 // R4-4: التحويلات والجرد والتجميد؛ qayd_ops يقرأ التحويلات لفحص ثابت العبور.
 const MOVES = { stock_transfers: ['ops_read', 'tenant'], stock_transfer_lines: ['ops_read', 'tenant'], count_sessions: ['tenant'], count_lines: ['tenant'], warehouse_freezes: ['tenant'] };
+// R4-5A: الدفعات والبدائل وقالب التتبع؛ qayd_ops يقرأ/يحدّث lot_balances وclaim_lots ويقرأ أعلام التتبع من products/product_variants.
+const LOTS = { lots: ['tenant'], lot_balances: ['ops_read', 'ops_update', 'tenant'], movement_lots: ['tenant'], claim_lots: ['ops_read', 'ops_update', 'tenant'], substitution_groups: ['tenant'], substitution_members: ['tenant'] };
+CATALOG.template_tracking = ['catalog_read'];
+KATALOG.products = ['ops_read', 'tenant'];
+KATALOG.product_variants = ['ops_read', 'tenant'];
 CATALOG.template_attributes = ['catalog_read'];
 const EXPECTED = {
-  ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES,
+  ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS,
   company_groups: ['auth_access'],
   ...Object.fromEntries(TABLES.map((t) => [t, ['tenant']])),
   ...Object.fromEntries(PLATFORM.map((t) => [t, ['auth_only']])),
@@ -83,7 +88,7 @@ test('T5 بلا سياق ⇒ صفر في كل جدول من الكتالوج، �
   assert.deepEqual(tables, Object.keys(EXPECTED).sort());
   const app = await connect(name, 'qayd_app');
   for (const t of tables) {
-    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES || t in KATALOG || t in STOCK || t in RESERVE || t in MOVES, `${t} has rows`);
+    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES || t in KATALOG || t in STOCK || t in RESERVE || t in MOVES || t in LOTS, `${t} has rows`);
     await fails(app.query(`SELECT 1 FROM app.${t}`), '42501');
     await su.query('GRANT SELECT ON app.' + t + ' TO qayd_app'); // جدار RLS وحده، ثم نسحبه
     assert.equal(await count(app, t), 0, t);
