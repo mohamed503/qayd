@@ -40,6 +40,13 @@ const company = (payload, { needsVersion = false, prepare, dbKeys, reveal } = {}
 const required = text(3, 300);
 const pinText = (v, f) => (typeof v === 'string' && /^[0-9]{6}$/.test(v) ? v : bad(f));
 const codeOf = (x) => enrollmentCode(x.config.hmacKey, x.companyId, x.operationId);
+// مال بعملة الشركة: ≤ 3 منازل، وحد numeric(14,3).
+const money = (v, f) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 99999999999.999 && Math.abs(Math.round(v * 1000) - v * 1000) < 1e-6 ? v : bad(f));
+const positive = (v, f) => (money(v, f) > 0 ? v : bad(f));
+// باركود وSKU: القاعدة تطبّع (أرقام عربية ← لاتينية) وترفض غير المقبول؛ هنا الشكل العام والطول.
+const code = (v, f) => (typeof v === 'string' && /^[\sA-Za-z0-9٠-٩۰-۹./_-]{1,64}$/.test(v) && v.trim() ? v : bad(f));
+const key = match(/^[a-z][a-z0-9_]{1,39}$/);
+const variant = object({ values: list(uuid, 10), sku: optional(code), label: optional(text(1, 120)), price: optional(money), barcodes: optional(list(code, 20)) });
 const account = (payload) => ({ scope: 'account', version: 1, payload: object(payload), needsVersion: false });
 
 export const COMMANDS = {
@@ -72,6 +79,20 @@ export const COMMANDS = {
     return { pinHash: await hashPin(x.hasher, p.pin, pinSalt(x.config.hmacKey, x.companyId, x.operationId)) };
   } }),
   'pins.clear': company({ membership: uuid, reason: required }),
+  'catalog.define_attribute': company({ key, name: text(1, 60), values: list(text(1, 60), 200) }),
+  'catalog.add_attribute_values': company({ definition: uuid, values: list(text(1, 60), 200) }),
+  'catalog.create_category': company({ name, parent: optional(uuid) }),
+  'catalog.create_product': company({ kind: oneOf('goods', 'material', 'service'), name: text(1, 160), category: optional(uuid), activity: optional(uuid), unit: text(1, 20),
+    price: optional(money), options: list(uuid, 10), variants: list(variant, 200) }),
+  'catalog.update_product': company({ product: uuid, name: text(1, 160), category: optional(uuid), price: optional(money), status: oneOf('active', 'inactive'), reason }, { needsVersion: true }),
+  'catalog.add_variants': company({ product: uuid, variants: list(variant, 200) }),
+  'catalog.update_variant': company({ variant: uuid, sku: optional(code), label: optional(text(1, 120)), price: optional(money), status: oneOf('active', 'inactive'), reason }, { needsVersion: true }),
+  'catalog.add_barcode': company({ variant: uuid, barcode: code, unit: optional(uuid) }),
+  'catalog.remove_barcode': company({ barcode: code }),
+  'catalog.add_unit': company({ variant: uuid, unit: text(1, 20), factor: positive, price: optional(money) }),
+  'catalog.set_reference_cost': company({ variant: uuid, cost: money, source: text(3, 120) }),
+  'catalog.set_recipe': company({ variant: uuid, components: list(object({ variant: uuid, qty: positive, wastePct: optional((v, f) => (money(v, f) < 100 ? v : bad(f))) }), 200) }),
+  'templates.apply': company({ template: key, activity: uuid }),
   'org.create_company': account({ group: optional(uuid), name, currency: match(/^[A-Z]{3}$/), timezone: match(/^[A-Za-z0-9_+/-]{3,60}$/),
     activity: place({ sector: match(/^[a-z][a-z0-9_]{1,39}$/) }), branch: place(), warehouse: place() }),
   'org.group_add_member': account({ group: uuid, user: uuid }),

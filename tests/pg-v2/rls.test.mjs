@@ -15,8 +15,13 @@ const OPS = { operations: ['ops_access', 'tenant'], account_operations: ['auth_a
 // R3-5: أبواب الجهاز لـ qayd_auth، وأوامر المدير في سياق شركته؛ التحدي للجهاز وحده.
 const DEVICES = { ...Object.fromEntries(['device_enrollments', 'devices', 'device_assignments', 'device_sessions', 'member_pins', 'operator_sessions'].map((t) => [t, ['auth_access', 'tenant']])),
   device_challenges: ['auth_access'] };
+// R4-1: الكتالوج جداول شركة، والقوالب منصة للقراءة.
+const KATALOG = Object.fromEntries(['categories', 'attribute_definitions', 'attribute_values', 'products', 'product_options', 'product_variants', 'variant_values', 'variant_units',
+  'variant_barcodes', 'variant_reference_costs', 'recipes', 'template_applications'].map((t) => [t, ['tenant']]));
+CATALOG.sector_templates = ['catalog_read'];
+CATALOG.template_attributes = ['catalog_read'];
 const EXPECTED = {
-  ...CATALOG, ...RBAC, ...OPS, ...DEVICES,
+  ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG,
   company_groups: ['auth_access'],
   ...Object.fromEntries(TABLES.map((t) => [t, ['tenant']])),
   ...Object.fromEntries(PLATFORM.map((t) => [t, ['auth_only']])),
@@ -70,7 +75,7 @@ test('T5 بلا سياق ⇒ صفر في كل جدول من الكتالوج، �
   assert.deepEqual(tables, Object.keys(EXPECTED).sort());
   const app = await connect(name, 'qayd_app');
   for (const t of tables) {
-    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES, `${t} has rows`);
+    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES || t in KATALOG, `${t} has rows`);
     await fails(app.query(`SELECT 1 FROM app.${t}`), '42501');
     await su.query('GRANT SELECT ON app.' + t + ' TO qayd_app'); // جدار RLS وحده، ثم نسحبه
     assert.equal(await count(app, t), 0, t);

@@ -38,8 +38,11 @@ const label = (req) => String(req.headers['user-agent'] || '').replace(/[^\x20-\
 const companyRead = (r) => async (s, x) => {
   const after = x.query.get('after');
   if (after !== null && !UUID.test(after)) bad('after');
-  const values = r.page === 1 ? [] : r.param ? [x.params[r.param], after] : [after];
+  // معامل الاستعلام نص حر تطبّعه الدالة؛ الطويل لا يطابق شيئاً (لا خطأ قبل فحص السياق)
+  const q = r.query ? x.query.get(r.query) : null;
+  const values = r.page === 1 ? (r.param ? [x.params[r.param]] : r.query ? [q && q.length <= 64 ? q : null] : []) : r.param ? [x.params[r.param], after] : [after];
   const { rows, fields } = await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true }, (c) => c.query(readSql(r), values));
+  if (r.page === 1 && !rows.length) throw new HttpError(404, 'NOT_FOUND');
   if (r.page === 1) return { body: fields.length === 1 ? { permissions: rows[0].item } : rows[0], etag: true };
   const items = rows.slice(0, r.page);
   return { body: { items, next: rows.length > r.page ? items.at(-1).id : null }, etag: true };

@@ -8,6 +8,12 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/my-permissions': { permissions: [MEMBERSHIP], scope: 'company', fn: 'app.read_my_permissions', page: 1 },
   '/api/v2/companies/{id}/branches': { permissions: ['branches.view'], scope: 'branch', fn: 'app.list_branches', page: 100 },
   '/api/v2/companies/{id}/warehouses': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_warehouses', page: 100 },
+  // الكتالوج بيانات شركة: أي نطاق من catalog.view يفتحه (كالأنشطة K10). param/query: معامل واحد للدالة.
+  '/api/v2/companies/{id}/products': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_products', page: 100 },
+  '/api/v2/companies/{id}/products/{product}': { permissions: ['catalog.view'], scope: 'any', fn: 'app.read_product', page: 1, param: 'product' },
+  '/api/v2/companies/{id}/barcodes': { permissions: ['catalog.view'], scope: 'any', fn: 'app.find_barcode', page: 1, query: 'code' },
+  '/api/v2/companies/{id}/attributes': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_attributes', page: 100 },
+  '/api/v2/companies/{id}/categories': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_categories', page: 100 },
   '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },
@@ -18,7 +24,7 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/roles/{role}/holders': { permissions: ['roles.manage'], scope: 'grant', fn: 'app.list_role_holders', page: 100, param: 'role' },
 };
 
-export const readSql = (r) => (r.page === 1 ? `SELECT * FROM ${r.fn}() AS item` : `SELECT * FROM ${r.fn}(${r.param ? '$1, $2' : '$1'})`);
+export const readSql = (r) => (r.page === 1 ? `SELECT * FROM ${r.fn}(${r.param || r.query ? '$1' : ''}) AS item` : `SELECT * FROM ${r.fn}(${r.param ? '$1, $2' : '$1'})`);
 
 /** يُستدعى قبل الاستماع: أي مفتاح غير مزروع، أو دالة لا يملك الخادم تنفيذها، خطأ إقلاع. */
 export async function assertRegistry(pool, registry = COMPANY_READS) {
@@ -27,7 +33,7 @@ export async function assertRegistry(pool, registry = COMPANY_READS) {
   for (const [path, r] of Object.entries(registry)) {
     if (!Array.isArray(r.permissions) || r.permissions.length === 0 || !r.scope) throw new Error(`REGISTRY_UNDECLARED: ${path}`);
     for (const k of r.permissions) if (k !== MEMBERSHIP && !seeded.has(k)) throw new Error(`REGISTRY_UNKNOWN_PERMISSION: ${path}: ${k}`);
-    const args = r.page === 1 ? '' : r.param ? 'uuid, uuid' : 'uuid';
+    const args = r.page === 1 ? (r.param ? 'uuid' : r.query ? 'text' : '') : r.param ? 'uuid, uuid' : 'uuid';
     const f = await pool.query("SELECT coalesce(has_function_privilege(to_regprocedure($1), 'EXECUTE'), false) AS ok", [`${r.fn}(${args})`]);
     if (!f.rows[0].ok) throw new Error(`REGISTRY_FUNCTION: ${path}: ${r.fn}`);
   }

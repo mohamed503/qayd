@@ -74,7 +74,9 @@ test('T3 كل دالة: search_path بـ pg_temp أخيراً وبلا PUBLIC، 
     'scope_branches', 'scope_is_all', 'scope_of', 'scope_registers', 'scope_warehouses', 'session_fresh', 'sign_context', 'sod_check_document', 'sod_check_user',
     'sod_conflicts', 'sod_enforce_blockers', 'sod_mode', 'start_mfa_grace', 'why', 'ops_post_restore',
     // R3-5: إيقاف العضوية من أي باب يمسح PIN وينهي جلسات الأجهزة
-    'membership_left'];
+    'membership_left',
+    // R4-1: ثوابت الكتالوج المؤجلة تعمل عند COMMIT بهوية المالك
+    'check_variant_shape', 'check_product_variants'];
   for (const r of definer.rows) assert.equal(r.d, r.x || HELPERS.includes(r.f), r.f);
   // مخالفات متعمدة
   await su.query("CREATE FUNCTION app.bad1() RETURNS int LANGUAGE sql SET search_path = pg_catalog, app AS 'SELECT 1'; REVOKE ALL ON FUNCTION app.bad1() FROM PUBLIC");

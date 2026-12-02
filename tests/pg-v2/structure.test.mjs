@@ -45,6 +45,18 @@ const FILL = `
   INSERT INTO app.device_sessions (id, company_id, device_id, token_hash, expires_at) VALUES ('${uid(980035)}', '${ID.company(1)}', '${uid(980032)}', sha256('d1'), now()), ('${uid(980036)}', '${ID.company(2)}', '${uid(980033)}', sha256('d2'), now());
   INSERT INTO app.member_pins (company_id, membership_id, salt, memory_kib, passes, parallelism, pepper_kid, verifier) VALUES ('${ID.company(1)}', '${uid(1051)}', substr(sha256('s'), 1, 16), 64, 1, 1, 1, sha256('p'));
   INSERT INTO app.operator_sessions (id, company_id, device_session_id, device_id, register_id, membership_id, user_id, token_hash, expires_at) VALUES ('${uid(980037)}', '${ID.company(1)}', '${uid(980035)}', '${uid(980032)}', '${ID.register(1)}', '${uid(1051)}', '${ID.user(1)}', sha256('o1'), now());
+  INSERT INTO app.categories (company_id, id, parent_id, name, depth) VALUES ('${ID.company(1)}', '${uid(981001)}', NULL, 'ك', 1), ('${ID.company(2)}', '${uid(981002)}', NULL, 'ك', 1);
+  INSERT INTO app.attribute_definitions (company_id, id, key, name) VALUES ('${ID.company(1)}', '${uid(981003)}', 'size', 'م'), ('${ID.company(2)}', '${uid(981004)}', 'size', 'م');
+  INSERT INTO app.attribute_values (company_id, id, definition_id, value) VALUES ('${ID.company(1)}', '${uid(981005)}', '${uid(981003)}', 'S'), ('${ID.company(1)}', '${uid(981006)}', '${uid(981003)}', 'M'), ('${ID.company(2)}', '${uid(981007)}', '${uid(981004)}', 'S');
+  INSERT INTO app.products (company_id, id, kind, name, category_id, activity_id, base_unit) VALUES ('${ID.company(1)}', '${uid(981008)}', 'goods', 'ق', '${uid(981001)}', '${ID.activity(1)}', 'قطعة'), ('${ID.company(2)}', '${uid(981009)}', 'goods', 'ق', '${uid(981002)}', '${ID.activity(2)}', 'قطعة');
+  INSERT INTO app.product_options (company_id, product_id, definition_id, position) VALUES ('${ID.company(1)}', '${uid(981008)}', '${uid(981003)}', 1), ('${ID.company(2)}', '${uid(981009)}', '${uid(981004)}', 1);
+  INSERT INTO app.product_variants (company_id, id, product_id, combo_key) VALUES ('${ID.company(1)}', '${uid(981010)}', '${uid(981008)}', '${uid(981005)}'), ('${ID.company(1)}', '${uid(981011)}', '${uid(981008)}', '${uid(981006)}'), ('${ID.company(2)}', '${uid(981012)}', '${uid(981009)}', '${uid(981007)}');
+  INSERT INTO app.variant_values (company_id, product_id, variant_id, definition_id, value_id) VALUES ('${ID.company(1)}', '${uid(981008)}', '${uid(981010)}', '${uid(981003)}', '${uid(981005)}'), ('${ID.company(1)}', '${uid(981008)}', '${uid(981011)}', '${uid(981003)}', '${uid(981006)}'), ('${ID.company(2)}', '${uid(981009)}', '${uid(981012)}', '${uid(981004)}', '${uid(981007)}');
+  INSERT INTO app.variant_units (company_id, id, variant_id, unit, factor) VALUES ('${ID.company(1)}', '${uid(981013)}', '${uid(981010)}', 'كرتونة', 12), ('${ID.company(2)}', '${uid(981014)}', '${uid(981012)}', 'كرتونة', 12);
+  INSERT INTO app.variant_barcodes (company_id, barcode, variant_id, unit_id) VALUES ('${ID.company(1)}', 'B1', '${uid(981010)}', '${uid(981013)}');
+  INSERT INTO app.variant_reference_costs (company_id, id, variant_id, cost, source, set_by) VALUES ('${ID.company(1)}', '${uid(981015)}', '${uid(981010)}', 1, 'مصدر', '${ID.user(1)}');
+  INSERT INTO app.recipes (company_id, output_variant_id, component_variant_id, qty) VALUES ('${ID.company(1)}', '${uid(981010)}', '${uid(981011)}', 1);
+  INSERT INTO app.template_applications (company_id, id, activity_id, template_key, version, applied_by) VALUES ('${ID.company(1)}', '${uid(981016)}', '${ID.activity(1)}', 'clothing', 1, '${ID.user(1)}');
   INSERT INTO app.document_counters (company_id, branch_id, doc_type, year, last_no) VALUES ('${ID.company(1)}', '${ID.branch(1)}', 'invoice', 2026, 1);`;
 
 async function insertCopy(su, table, row) {
@@ -58,9 +70,10 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
   const { su } = await database();
   await su.query(FILL);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 98); // R3-5: ‏9 للأجهزة وPIN
+  assert.equal(fks.length, 120); // R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
-  const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id)/;
+  const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id)/;
+  // R4-1: عمق التصنيف يُحسب من أبيه قبل المفتاح، وعمودا المتغير يسبقان الأضيق في جدولي القيم والباركود
   const pick = async (t, n) => {
     const has = (await su.query("SELECT 1 FROM pg_attribute WHERE attrelid = $1::regclass AND attname = 'company_id'", [t])).rowCount > 0;
     const key = t === 'app.companies' ? 'id' : has ? 'company_id' : null;
@@ -87,13 +100,15 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.company_transfers') Object.assign(row, fk.cols[0] === 'accepted_by' ? { status: 'accepted', closed_at: new Date() } : { status: 'cancelled', closed_at: new Date() });
     if (fk.src === 'app.group_grants') row.revoked_at = new Date();
     if (fk.src === 'app.ownership_offers') row.cancelled_at = new Date();
+    if (fk.src === 'app.product_options') row.position = 9;
+    if (fk.src === 'app.variant_barcodes') row.barcode = `X${k}`;
     // R3-5: المفتوح والحي مغلق، والمفتاح العام جديد، كي لا يسبق التفردُ المفتاحَ الأجنبي
     if (fk.src === 'app.devices') { row.public_key = crypto.randomBytes(91); row.key_hash = crypto.createHash('sha256').update(row.public_key).digest(); }
     if (fk.src === 'app.device_assignments') Object.assign(row, { ended_at: new Date(), ended_by: uid(1), epoch: 900 + k });
     if (fk.src === 'app.device_sessions') row.revoked_at = new Date();
     if (fk.src === 'app.operator_sessions') Object.assign(row, { ended_at: new Date(), end_reason: 'logout' });
     if (fk.cols.length === 2 && fk.cols[0] !== 'company_id') {
-      assert.match(fk.name, /^group_grants_(group_id_group_membership_id|live_group_id_company_id)_fkey$/);
+      assert.match(fk.name, /^(group_grants_(group_id_group_membership_id|live_group_id_company_id)|template_(attributes|applications)_template_key_version)_fkey$/);
       continue;
     }
     if (fk.cols.length === 1) {
@@ -112,7 +127,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (err.code !== '23503') throw new Error(`${fk.name}: ${err.code} ${err.message}`);
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 33);
+  assert.equal(crossed, 50);
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });
