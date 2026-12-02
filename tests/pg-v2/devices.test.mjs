@@ -235,9 +235,14 @@ test('D6 الإيقاف والإلغاء والنقل تُسقط جلسة الج
   must(await dev.pin(cashier.membership, '480917'), 401);
   assert.deepEqual((await app.su.query('SELECT end_reason AS r FROM app.operator_sessions ORDER BY created_at')).rows.map((x) => x.r), ['reassigned', 'device']);
   assert.equal((await app.su.query('SELECT count(*)::int AS n FROM app.device_sessions WHERE revoked_at IS NULL')).rows[0].n, 0);
-  // خروج الجهاز نفسه
+  // الحالة وحدها تكفي: جهاز أُوقف من أي باب لا تبقى جلسته حية ولو لم تُبطل
   must(await boss.run('devices.set_status', { device: dev.id, status: 'active', reason: 'عاد' }, { expected: 5 }), 200);
   await dev.signIn();
+  await app.su.query("UPDATE app.devices SET status = 'suspended' WHERE id = $1", [dev.id]);
+  must(await dev.me(), 401);
+  await app.su.query("UPDATE app.devices SET status = 'active' WHERE id = $1", [dev.id]);
+  must(await dev.me(), 200);
+  // خروج الجهاز نفسه
   must(await dev.pin(cashier.membership, '480917'), 200);
   const out = must(await dev.post('/devices/logout'), 200);
   assert.match(out.headers['set-cookie'].join(), /__Host-qpos=; .*Max-Age=0/);

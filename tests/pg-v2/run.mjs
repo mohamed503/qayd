@@ -29,7 +29,9 @@ try {
   const r = spawnSync(process.execPath, args, {
     cwd: HERE,
     stdio: 'inherit',
-    env: cleanEnv({ PGV2_PORT: String(cluster.port), PGV2_BIN: cluster.pg.binDir, PGV2_LOG: path.join(cluster.workDir, 'pg.log'), PGV2_TMP: cluster.workDir }),
+    env: cleanEnv({ PGV2_PORT: String(cluster.port), PGV2_BIN: cluster.pg.binDir, PGV2_LOG: path.join(cluster.workDir, 'pg.log'), PGV2_TMP: cluster.workDir,
+      // طفرات dry-run على نسخة مؤقتة (R3-5)
+      ...(process.env.PGV2_TRANSFER ? { PGV2_TRANSFER: process.env.PGV2_TRANSFER } : {}) }),
   });
   status = r.status ?? 1;
   if (!perf && !only) {
