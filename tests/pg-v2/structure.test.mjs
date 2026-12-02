@@ -37,6 +37,14 @@ const FILL = `
   INSERT INTO app.outbox (id, company_id, topic, aggregate_key, entity_id) VALUES ('${uid(980024)}', '${ID.company(1)}', 'mail.invitation', 'key', '${uid(1)}');
   INSERT INTO app.outbox_attempts (outbox_id, attempt, outcome) VALUES ('${uid(980024)}', 1, 'failed');
   INSERT INTO app.jobs (id, company_id, kind, next_operation_id) VALUES ('${uid(980025)}', '${ID.company(1)}', 'x.yy', '${uid(1)}');
+  INSERT INTO app.device_enrollments (id, company_id, token_hash, label, issued_by, expires_at) VALUES ('${uid(980030)}', '${ID.company(1)}', sha256('e1'), 'ج', '${ID.user(1)}', now()), ('${uid(980031)}', '${ID.company(2)}', sha256('e2'), 'ج', '${ID.user(1)}', now());
+  INSERT INTO app.devices (id, company_id, enrollment_id, label, public_key, key_hash, status, approved_by, approved_at) VALUES
+    ('${uid(980032)}', '${ID.company(1)}', '${uid(980030)}', 'ج', decode(repeat('ab', 91), 'hex'), sha256(decode(repeat('ab', 91), 'hex')), 'active', '${ID.user(1)}', now()),
+    ('${uid(980033)}', '${ID.company(2)}', '${uid(980031)}', 'ج', decode(repeat('cd', 91), 'hex'), sha256(decode(repeat('cd', 91), 'hex')), 'active', '${ID.user(1)}', now());
+  INSERT INTO app.device_assignments (id, company_id, device_id, register_id, epoch, started_by) VALUES ('${uid(980034)}', '${ID.company(1)}', '${uid(980032)}', '${ID.register(1)}', 1, '${ID.user(1)}');
+  INSERT INTO app.device_sessions (id, company_id, device_id, token_hash, expires_at) VALUES ('${uid(980035)}', '${ID.company(1)}', '${uid(980032)}', sha256('d1'), now()), ('${uid(980036)}', '${ID.company(2)}', '${uid(980033)}', sha256('d2'), now());
+  INSERT INTO app.member_pins (company_id, membership_id, salt, memory_kib, passes, parallelism, pepper_kid, verifier) VALUES ('${ID.company(1)}', '${uid(1051)}', substr(sha256('s'), 1, 16), 64, 1, 1, 1, sha256('p'));
+  INSERT INTO app.operator_sessions (id, company_id, device_session_id, device_id, register_id, membership_id, user_id, token_hash, expires_at) VALUES ('${uid(980037)}', '${ID.company(1)}', '${uid(980035)}', '${uid(980032)}', '${ID.register(1)}', '${uid(1051)}', '${ID.user(1)}', sha256('o1'), now());
   INSERT INTO app.document_counters (company_id, branch_id, doc_type, year, last_no) VALUES ('${ID.company(1)}', '${ID.branch(1)}', 'invoice', 2026, 1);`;
 
 async function insertCopy(su, table, row) {
@@ -50,7 +58,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
   const { su } = await database();
   await su.query(FILL);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 89);
+  assert.equal(fks.length, 98); // R3-5: ‏9 للأجهزة وPIN
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
   const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id)/;
   const pick = async (t, n) => {
@@ -79,6 +87,11 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.company_transfers') Object.assign(row, fk.cols[0] === 'accepted_by' ? { status: 'accepted', closed_at: new Date() } : { status: 'cancelled', closed_at: new Date() });
     if (fk.src === 'app.group_grants') row.revoked_at = new Date();
     if (fk.src === 'app.ownership_offers') row.cancelled_at = new Date();
+    // R3-5: المفتوح والحي مغلق، والمفتاح العام جديد، كي لا يسبق التفردُ المفتاحَ الأجنبي
+    if (fk.src === 'app.devices') { row.public_key = crypto.randomBytes(91); row.key_hash = crypto.createHash('sha256').update(row.public_key).digest(); }
+    if (fk.src === 'app.device_assignments') Object.assign(row, { ended_at: new Date(), ended_by: uid(1), epoch: 900 + k });
+    if (fk.src === 'app.device_sessions') row.revoked_at = new Date();
+    if (fk.src === 'app.operator_sessions') Object.assign(row, { ended_at: new Date(), end_reason: 'logout' });
     if (fk.cols.length === 2 && fk.cols[0] !== 'company_id') {
       assert.match(fk.name, /^group_grants_(group_id_group_membership_id|live_group_id_company_id)_fkey$/);
       continue;
@@ -99,7 +112,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (err.code !== '23503') throw new Error(`${fk.name}: ${err.code} ${err.message}`);
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 26);
+  assert.equal(crossed, 33);
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });

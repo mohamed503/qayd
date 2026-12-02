@@ -12,8 +12,11 @@ const RBAC = { roles: ['authz_read', 'template_read', 'tenant'], role_permission
 // R3-4: عمليات وتدقيق وطابور؛ qayd_ops للعامل، وqayd_auth للحساب والبريد وحدهما.
 const OPS = { operations: ['ops_access', 'tenant'], account_operations: ['auth_access', 'ops_access'], audit_events: ['auth_insert', 'ops_access', 'tenant'], audit_changes: ['ops_access', 'tenant'],
   audit_seals: ['ops_access'], outbox: ['auth_access', 'ops_access', 'tenant'], outbox_attempts: ['ops_access'], inbox: ['ops_access'], jobs: ['ops_access'], document_counters: ['tenant'] };
+// R3-5: أبواب الجهاز لـ qayd_auth، وأوامر المدير في سياق شركته؛ التحدي للجهاز وحده.
+const DEVICES = { ...Object.fromEntries(['device_enrollments', 'devices', 'device_assignments', 'device_sessions', 'member_pins', 'operator_sessions'].map((t) => [t, ['auth_access', 'tenant']])),
+  device_challenges: ['auth_access'] };
 const EXPECTED = {
-  ...CATALOG, ...RBAC, ...OPS,
+  ...CATALOG, ...RBAC, ...OPS, ...DEVICES,
   company_groups: ['auth_access'],
   ...Object.fromEntries(TABLES.map((t) => [t, ['tenant']])),
   ...Object.fromEntries(PLATFORM.map((t) => [t, ['auth_only']])),
@@ -67,7 +70,7 @@ test('T5 بلا سياق ⇒ صفر في كل جدول من الكتالوج، �
   assert.deepEqual(tables, Object.keys(EXPECTED).sort());
   const app = await connect(name, 'qayd_app');
   for (const t of tables) {
-    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS, `${t} has rows`);
+    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES, `${t} has rows`);
     await fails(app.query(`SELECT 1 FROM app.${t}`), '42501');
     await su.query('GRANT SELECT ON app.' + t + ' TO qayd_app'); // جدار RLS وحده، ثم نسحبه
     assert.equal(await count(app, t), 0, t);

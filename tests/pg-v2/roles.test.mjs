@@ -72,7 +72,9 @@ test('T3 كل دالة: search_path بـ pg_temp أخيراً وبلا PUBLIC، 
     'grace_on_grant', 'grace_on_role', 'grant_violation', 'group_member_active', 'guard_exception', 'guard_role_company', 'is_owner_member', 'limit_for', 'lock_company',
     'lock_owner_change', 'member_live', 'member_names', 'my_scopes', 'require', 'require_any', 'require_member', 'role_holders', 'role_is_high', 'role_keys',
     'scope_branches', 'scope_is_all', 'scope_of', 'scope_registers', 'scope_warehouses', 'session_fresh', 'sign_context', 'sod_check_document', 'sod_check_user',
-    'sod_conflicts', 'sod_enforce_blockers', 'sod_mode', 'start_mfa_grace', 'why', 'ops_post_restore'];
+    'sod_conflicts', 'sod_enforce_blockers', 'sod_mode', 'start_mfa_grace', 'why', 'ops_post_restore',
+    // R3-5: إيقاف العضوية من أي باب يمسح PIN وينهي جلسات الأجهزة
+    'membership_left'];
   for (const r of definer.rows) assert.equal(r.d, r.x || HELPERS.includes(r.f), r.f);
   // مخالفات متعمدة
   await su.query("CREATE FUNCTION app.bad1() RETURNS int LANGUAGE sql SET search_path = pg_catalog, app AS 'SELECT 1'; REVOKE ALL ON FUNCTION app.bad1() FROM PUBLIC");

@@ -8,6 +8,7 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/my-permissions': { permissions: [MEMBERSHIP], scope: 'company', fn: 'app.read_my_permissions', page: 1 },
   '/api/v2/companies/{id}/branches': { permissions: ['branches.view'], scope: 'branch', fn: 'app.list_branches', page: 100 },
   '/api/v2/companies/{id}/warehouses': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_warehouses', page: 100 },
+  '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },
   '/api/v2/companies/{id}/members': { permissions: ['members.invite', 'members.suspend'], scope: 'grant', fn: 'app.list_members', page: 100 },

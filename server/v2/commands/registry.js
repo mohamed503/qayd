@@ -1,6 +1,9 @@
 // مخطط كل أمر (R2-03 §3). حقل مجهول = رفض. أمر بلا صف في command_types، أو بحقول تخالفه، يوقف الإقلاع.
 import { normalizeEmail } from '../auth/tokens.js';
+import { codeHash, enrollmentCode, formatCode } from '../devices/keys.js';
+import { hashPin, pinProblem, pinSalt } from '../devices/pins.js';
 import { bad, UUID } from '../http/fields.js';
+import { HttpError } from '../http/security.js';
 
 const uuid = (v, f) => (typeof v === 'string' && UUID.test(v) ? v.toLowerCase() : bad(f));
 const oneOf = (...list) => (v, f) => (list.includes(v) ? v : bad(f));
@@ -32,7 +35,11 @@ const limits = list(object({ limit_key: permission, value: number, currency: opt
 const scope = { branch: optional(uuid), warehouse: optional(uuid), register: optional(uuid), activity: optional(uuid) };
 const place = (extra = {}) => object({ code: text(1, 32), name, ...extra });
 
-const company = (payload, { needsVersion = false } = {}) => ({ scope: 'company', version: 1, payload: object(payload), needsVersion });
+// prepare: سرٌّ يحوّله الخادم قبل القاعدة (بصمة، لا نص)، ومفاتيحه في القاعدة dbKeys. reveal: ما يُعاد لصاحب الأمر وحده ولا يُخزَّن.
+const company = (payload, { needsVersion = false, prepare, dbKeys, reveal } = {}) => ({ scope: 'company', version: 1, payload: object(payload), needsVersion, prepare, dbKeys, reveal });
+const required = text(3, 300);
+const pinText = (v, f) => (typeof v === 'string' && /^[0-9]{6}$/.test(v) ? v : bad(f));
+const codeOf = (x) => enrollmentCode(x.config.hmacKey, x.companyId, x.operationId);
 const account = (payload) => ({ scope: 'account', version: 1, payload: object(payload), needsVersion: false });
 
 export const COMMANDS = {
@@ -53,6 +60,18 @@ export const COMMANDS = {
   'org.revoke_reports': company({ grant: uuid }),
   'org.request_transfer': company({ toGroup: uuid }),
   'org.cancel_transfer': company({ transfer: uuid }),
+  'devices.issue_code': company({ label: text(1, 80) }, { dbKeys: ['label', 'codeHash'],
+    prepare: (p, x) => ({ ...p, codeHash: codeHash(codeOf(x)).toString('hex') }), reveal: (x) => ({ code: formatCode(codeOf(x)) }) }),
+  'devices.approve': company({ device: uuid, register: optional(uuid) }, { needsVersion: true }),
+  'devices.assign': company({ device: uuid, register: uuid, reason }, { needsVersion: true }),
+  'devices.unassign': company({ device: uuid, reason }, { needsVersion: true }),
+  'devices.set_status': company({ device: uuid, status: oneOf('active', 'suspended', 'revoked'), reason: required }, { needsVersion: true }),
+  'pins.set': company({ pin: pinText }, { dbKeys: ['pinHash'], prepare: async (p, x) => {
+    const problem = pinProblem(p.pin);
+    if (problem) throw Object.assign(new HttpError(422, problem), { field: 'pin' });
+    return { pinHash: await hashPin(x.hasher, p.pin, pinSalt(x.config.hmacKey, x.companyId, x.operationId)) };
+  } }),
+  'pins.clear': company({ membership: uuid, reason: required }),
   'org.create_company': account({ group: optional(uuid), name, currency: match(/^[A-Z]{3}$/), timezone: match(/^[A-Za-z0-9_+/-]{3,60}$/),
     activity: place({ sector: match(/^[a-z][a-z0-9_]{1,39}$/) }), branch: place(), warehouse: place() }),
   'org.group_add_member': account({ group: uuid, user: uuid }),
@@ -79,7 +98,7 @@ export async function assertCommands(pool, commands = COMMANDS) {
   for (const r of rows) {
     const c = Object.hasOwn(commands, r.type) ? commands[r.type] : null;
     const same = c && c.version === r.version && c.scope === r.scope && c.needsVersion === r.needs_version
-      && [...c.payload.keys].sort().join() === [...r.payload_keys].sort().join();
+      && [...(c.dbKeys ?? c.payload.keys)].sort().join() === [...r.payload_keys].sort().join();
     if (!same) throw new Error(`COMMAND_MISMATCH: ${r.type}`);
     seen.add(r.type);
   }

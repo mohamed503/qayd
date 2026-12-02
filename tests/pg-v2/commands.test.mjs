@@ -6,6 +6,7 @@ import { assertCommands, COMMANDS } from '../../server/v2/commands/registry.js';
 import { ID, pool as makePool, ROLE, uid } from './harness.mjs';
 import { must, PW, startApp } from './app.mjs';
 import { person, snapshot, v7 } from './ops-kit.mjs';
+import { enroll } from './device-kit.mjs';
 
 const START = async () => {
   const app = await startApp();
@@ -15,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 الـ22 أمراً عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -35,11 +36,11 @@ test('C1 الـ22 أمراً عبر HTTP: أثر واحد، نتيجة بمرج�
     if (replayable) {
       const before = await snapshot(app.su);
       const again = must(await who.run(type, payload, { op, expected, company }), 200).body;
-      assert.deepEqual([again.replayed, again.result], [true, r.result], type);
+      assert.deepEqual([again.replayed, again.result, again.code], [true, r.result, r.code], type);
       assert.deepEqual(await snapshot(app.su), before, type);
     }
     done.add(type);
-    return r.result;
+    return r.code ? { ...r.result, code: r.code } : r.result;
   };
   // الدعوة: رسالة، قبول فعلي، عضوية
   const inv = await run(boss, 'members.invite', { email: 'New.Staff@x.test', grants: [{ role: ROLE.cashier, branch: ID.branch(1) }] }, { action: 'member_invited', entity: 'invitation' });
@@ -102,6 +103,16 @@ test('C1 الـ22 أمراً عبر HTTP: أثر واحد، نتيجة بمرج�
   const t2 = await run(founder, 'org.request_transfer', { toGroup }, { action: 'transfer_requested', entity: 'company_transfer', company: made.id });
   await run(other, 'org.accept_transfer', { transfer: t2.id }, { action: 'transfer_accepted', entity: 'company_transfer' });
   assert.equal((await app.su.query('SELECT group_id AS g FROM app.companies WHERE id = $1', [made.id])).rows[0].g, toGroup);
+  // الأجهزة وPIN (R3-5): الرمز يعود بالإعادة نفسها ولا يُخزَّن
+  const issued = await run(boss, 'devices.issue_code', { label: 'كاشير 1' }, { action: 'device_code_issued', entity: 'device_enrollment' });
+  assert.match(issued.code, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+  const dev = await enroll(app, issued.code);
+  await run(boss, 'devices.approve', { device: dev.id, register: ID.register(1) }, { action: 'device_approved', entity: 'device', expected: 1 });
+  await run(boss, 'devices.assign', { device: dev.id, register: ID.register(1, 2), reason: 'نقل للفرع الثاني' }, { action: 'device_assigned', entity: 'device', expected: 2 });
+  await run(boss, 'devices.unassign', { device: dev.id }, { action: 'device_unassigned', entity: 'device', expected: 3 });
+  await run(boss, 'devices.set_status', { device: dev.id, status: 'suspended', reason: 'جهاز مفقود' }, { action: 'device_suspended', entity: 'device', expected: 4 });
+  await run(boss, 'pins.set', { pin: '480917' }, { action: 'pin_set', entity: 'membership' });
+  await run(boss, 'pins.clear', { membership: boss.membership, reason: 'نسي الرمز' }, { action: 'pin_cleared', entity: 'membership' });
   // مالك يخرج نفسه: الأمر تم، وإعادته بلا صلاحية رفض بلا أثر
   const og = (await app.su.query('SELECT id, version FROM app.role_grants WHERE membership_id = $1 AND role_id = $2 AND revoked_at IS NULL', [boss.membership, ROLE.owner])).rows[0];
   await run(boss, 'roles.revoke', { grant: og.id }, { action: 'role_revoked', entity: 'role_grant', expected: og.version, replayable: false });
@@ -114,7 +125,8 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
   const boss = await person(app, 'owner', { mfa: true });
   const id = crypto.randomUUID();
   const sample = { email: 'a@b.test', grants: [], invitation: id, membership: id, status: 'active', key: 'kk', name: 'اسم', permissions: ['orders.view'], limits: [], role: id, branch: id, warehouse: id, register: id, activity: id,
-    expires: new Date(Date.now() + 1e7).toISOString(), reason: 'سبب كاف', grant: id, permission: 'orders.view', effect: 'deny', offer: id, mode: 'enforced', groupMembership: id, toGroup: id, transfer: id, group: id, currency: 'LYD', timezone: 'UTC', user: id, on: true };
+    expires: new Date(Date.now() + 1e7).toISOString(), reason: 'سبب كاف', grant: id, permission: 'orders.view', effect: 'deny', offer: id, mode: 'enforced', groupMembership: id, toGroup: id, transfer: id, group: id, currency: 'LYD', timezone: 'UTC', user: id, on: true,
+    device: id, label: 'جهاز', pin: '480917' };
   const place = { activity: { code: 'A', name: 'x', sector: 'shop' }, branch: { code: 'B', name: 'x' }, warehouse: { code: 'W', name: 'x' } };
   const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}) });
   const evil = ["'; DROP TABLE app.roles; --", '\u0000', '\ud800', 'A'.repeat(700), 0, -1, 1e308, true, [], {}, [[1]], { $ne: null }, '<script>'];
@@ -129,7 +141,7 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     for (const version of [2, '1', null]) must(await boss.run(type, good(type), { expected: c.needsVersion ? 1 : undefined, version }), 422);
     for (const k of c.payload.keys) {
       for (const v of evil) {
-        if (['name', 'reason'].includes(k) && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // نص حر سليم
+        if (['name', 'reason', 'label'].includes(k) && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // نص حر سليم
         if (Array.isArray(v) && v.length === 0 && ['grants', 'permissions', 'limits'].includes(k)) continue; // قائمة فارغة سليمة
         const r = await send({ ...good(type), [k]: v });
         assert.ok([403, 404, 409, 422].includes(r.status), `${type} ${k} ${JSON.stringify(v)}: ${r.status} ${r.text}`);

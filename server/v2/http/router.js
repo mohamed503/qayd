@@ -6,9 +6,10 @@ import { COMPANY_READS, readSql } from '../authz/registry.js';
 import { COMMANDS, commandBody, commandPath } from '../commands/registry.js';
 import { runCommand } from '../commands/run.js';
 import { ContextDeniedError, withCompanyContext } from '../db/context.js';
+import { DeviceService } from '../devices/service.js';
 import { classify, ERRORS } from '../errors.js';
 import { bad, UUID } from './fields.js';
-import { checkCsrf, clientIp, deviceCookie, HttpError, readCookies, readJson, sessionCookie } from './security.js';
+import { checkCsrf, clientIp, deviceCookie, HttpError, operatorCookie, posCookie, readCookies, readJson, sessionCookie } from './security.js';
 
 
 const F = {
@@ -22,6 +23,13 @@ const F = {
   },
   code: (v, f) => (v === undefined ? undefined : typeof v === 'string' && /^[0-9]{6}$/.test(v) ? v : bad(f)),
   recovery: (v, f) => (v === undefined ? undefined : typeof v === 'string' && /^[A-Za-z2-7 -]{16,24}$/.test(v) ? v : bad(f)),
+  uuid: (v, f) => (typeof v === 'string' && UUID.test(v) ? v.toLowerCase() : bad(f)),
+  short: (v, f) => (typeof v === 'string' && v.length >= 1 && v.length <= 200 ? v : bad(f)),
+  // أي مفتاح يُقرأ ثم يُرفض باسمه (DEVICE_KEY_INVALID)؛ الحد للجسم فقط
+  key: (v, f) => (typeof v === 'string' && v.length >= 1 && v.length <= 1000 ? v : bad(f)),
+  nonce: (v, f) => (typeof v === 'string' && /^[A-Za-z0-9_-]{43}$/.test(v) ? Buffer.from(v, 'base64url') : bad(f)),
+  signature: (v, f) => (typeof v === 'string' && /^[A-Za-z0-9_-]{86}$/.test(v) ? Buffer.from(v, 'base64url') : bad(f)),
+  pin: (v, f) => (typeof v === 'string' && /^[0-9]{6}$/.test(v) ? v : bad(f)),
 };
 
 const label = (req) => String(req.headers['user-agent'] || '').replace(/[^\x20-\x7e]/g, '').slice(0, 80) || null;
@@ -78,8 +86,24 @@ export const ROUTES = [
     async (s, x) => signedIn(await s.registerInvited({ token: x.body.token, name: x.body.displayName, password: x.body.password, label: x.label }))],
   ...Object.entries(COMPANY_READS).map(([path, r]) => ['GET', path, 'session', null, companyRead(r)]),
   // مسار لكل أمر معلن: نوع بلا صف لا مسار له
-  ...Object.entries(COMMANDS).map(([type, c]) => ['POST', commandPath(type, c), 'session', commandBody(c),
-    async (s, x) => ({ body: await runCommand({ pool: s.pool, log: x.log }, { type, command: c, token: x.session, companyId: x.params.id, body: x.body, requestId: x.requestId }) })]),
+  // جهاز البيع: auth = device (رمز الجهاز وحده؛ لا جلسة مستخدم).
+  ['POST', '/api/v2/devices/enroll', 'none', { code: F.short, publicKey: F.key }, async (s, x) => ({ status: 201, body: await s.devices.enroll({ ...x.body, ip: x.ip }) })],
+  ['POST', '/api/v2/devices/challenge', 'none', { companyId: F.uuid, deviceId: F.uuid }, async (s, x) => ({ body: await s.devices.challenge(x.body) })],
+  ['POST', '/api/v2/devices/session', 'none', { companyId: F.uuid, deviceId: F.uuid, nonce: F.nonce, signature: F.signature },
+    async (s, x) => ({ pos: (await s.devices.openSession(x.body)).token, clearOperator: true })],
+  ['GET', '/api/v2/devices/me', 'device', null, async (s, x) => ({ body: { deviceId: x.pos.device_id, companyId: x.pos.company_id, registerId: x.pos.register_id, label: x.pos.label,
+    operator: x.pos.operator_membership ? { membershipId: x.pos.operator_membership, displayName: x.pos.operator_name } : null } })],
+  ['GET', '/api/v2/devices/operators', 'device', null, async (s, x) => ({ body: { items: await s.devices.operators(x.posToken) } })],
+  ['POST', '/api/v2/devices/pin', 'device', { membershipId: F.uuid, pin: F.pin },
+    async (s, x) => ({ operator: (await s.devices.pinLogin({ token: x.posToken, ...x.body })).operator })],
+  ['POST', '/api/v2/devices/pin/logout', 'device', {}, async (s, x) => { await s.devices.pinLogout(x.posToken, x.operatorToken); return { clearOperator: true }; }],
+  ['POST', '/api/v2/devices/logout', 'device', {}, async (s, x) => { await s.devices.logout(x.posToken); return { clearPos: true, clearOperator: true }; }],
+  ...Object.entries(COMMANDS).map(([type, c]) => ['POST', commandPath(type, c), 'session', commandBody(c), async (s, x) => {
+    const ctx = { config: s.config, hasher: s.hasher, companyId: x.params.id, operationId: x.body.operationId };
+    const body = c.prepare ? { ...x.body, payload: await c.prepare(x.body.payload, ctx) } : x.body;
+    const out = await runCommand({ pool: s.pool, log: x.log }, { type, command: c, token: x.session, companyId: x.params.id, body, requestId: x.requestId });
+    return { body: c.reveal ? { ...out, ...c.reveal(ctx) } : out };
+  }]),
 ].map(([method, path, auth, schema, run]) => ({
   method, path, auth, schema, run, command: path.includes('/commands/'),
   pattern: new RegExp(`^${path.replaceAll('.', '\\.').replace(/\{(\w+)\}/g, '(?<$1>[0-9A-Za-z-]{1,64})')}$`),
@@ -93,6 +117,7 @@ function parse(schema, body) {
 
 export function createHandler({ pool, config, log = () => {} }) {
   const service = new AuthService({ pool, config, onError: (err) => log({ level: 'error', event: 'background_failed', code: String(err.code || err.name) }) });
+  service.devices = new DeviceService({ pool, config, hasher: service.hasher });
 
   async function handle(req, url, started) {
     const route = ROUTES.find((r) => r.method === req.method && r.pattern.test(url.pathname));
@@ -104,7 +129,12 @@ export function createHandler({ pool, config, log = () => {} }) {
     x.log = log;
     x.requestId = started.id;
     if (route.schema) x.body = parse(route.schema, await readJson(req));
-    if (route.auth !== 'none') {
+    if (route.auth === 'device') {
+      x.posToken = x.pos;
+      x.operatorToken = x.operator;
+      x.pos = x.pos ? await service.devices.me(x.pos, x.operator) : null;
+      if (!x.pos) throw new HttpError(401, 'SIGN_IN_REQUIRED');
+    } else if (route.auth !== 'none') {
       x.me = await service.me(x.session);
       if (!x.me || (route.auth === 'session' && x.me.pending)) throw new HttpError(401, 'SIGN_IN_REQUIRED');
       await service.touch(x.session);
@@ -129,6 +159,10 @@ export function createHandler({ pool, config, log = () => {} }) {
       if (out.session) cookies.push(sessionCookie(out.session));
       if (out.device) cookies.push(deviceCookie(out.device));
       if (out.clear) cookies.push(sessionCookie(null));
+      if (out.pos) cookies.push(posCookie(out.pos));
+      if (out.clearPos) cookies.push(posCookie(null));
+      if (out.operator) cookies.push(operatorCookie(out.operator));
+      else if (out.clearOperator) cookies.push(operatorCookie(null));
       if (cookies.length) headers['Set-Cookie'] = cookies;
       if (out.etag) {
         headers.ETag = `"${crypto.createHash('sha256').update(JSON.stringify(body)).digest('base64url')}"`;
