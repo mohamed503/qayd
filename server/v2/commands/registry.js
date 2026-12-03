@@ -53,7 +53,8 @@ const delta = (v, f) => (typeof v === 'number' && v !== 0 && money(Math.abs(v), 
 // الزبائن والحجوزات (R4-03): القاعدة تطبّع الهاتف (أرقام عربية، 00، فواصل).
 const phone = (v, f) => (typeof v === 'string' && /^[\s+0-9٠-٩۰-۹().-]{7,24}$/.test(v) ? v : bad(f));
 const int = (min, max) => (v, f) => (Number.isInteger(v) && v >= min && v <= max ? v : bad(f));
-const dateText = (v, f) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z')) ? v : bad(f));
+// تاريخ تقويمي حقيقي: Date.parse يقبل 2031-02-30 (يرحّله إلى مارس)، والقاعدة ترفضه ⇒ نقارن الرحلة ذهاباً وإياباً.
+const dateText = (v, f) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z')) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v ? v : bad(f));
 const lotItem = object({ lot: optional(uuid), lot_no: optional(code), expiry: optional(dateText), qty });
 const serialIn = object({ sn: optional(code), imei1: optional(code), imei2: optional(code), unit_cost: optional(money), imei_override: optional(flag), reason });
 const serialOut = (v, f) => (typeof v === 'string' && v.trim().length >= 1 && v.length <= 64 ? v : serialIn(v, f));
@@ -132,7 +133,7 @@ export const COMMANDS = {
   'lots.correct_expiry': company({ lot: uuid, expiry: dateText, reason: required }),
   'reservations.swap_lot': company({ reservation: uuid, line: int(1, 500), lot: uuid }),
   'catalog.enable_tracking': company({ product: uuid, track_lot: optional(flag), track_expiry: optional(flag), track_serial: optional(flag), valuation: optional(oneOf('wac', 'specific')), min_shelf_days: optional(int(0, 3650)),
-    warehouses: optional(list(object({ warehouse: uuid, lines: list(object({ variant: uuid, lots: optional(list(object({ lot_no: code, expiry: optional(dateText), qty }), 500)) }), 500) }), 100)) }),
+    warehouses: optional(list(object({ warehouse: uuid, lines: list(object({ variant: uuid, lots: optional(list(object({ lot_no: code, expiry: optional(dateText), qty }), 500)), serials: optional(list(serialIn, 500)) }), 500) }), 100)) }),
   'substitutions.create_group': company({ name }),
   'substitutions.add': company({ group: uuid, product: uuid }),
   'substitutions.remove': company({ group: uuid, product: uuid }),

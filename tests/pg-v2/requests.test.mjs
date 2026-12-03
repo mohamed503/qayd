@@ -185,6 +185,20 @@ test('Q6 إلغاء الطلب بعد الشحن وقبل الإرسال يلغ�
   no500(app);
 });
 
+test('Q6b (مراجعة V9) إلغاء التحويل المرتبط من جهة المورّد يحرر الطلب، فلا طلب «مشحون» يتيم', async () => {
+  const { app, make, staff, bal } = await shop();
+  const v = await make('شال', { stock: 3, w: W2 });
+  const cash1 = await staff('cashier', { register: R1 });
+  const keep2 = await staff('warehouse_keeper', { warehouse: W2 });
+  const req = rid(await cash1.run('stock_requests.create', { register: R1, supplier_branch: B2, kind: 'ship_here', lines: [{ variant: v, qty: 1 }] }));
+  must(await keep2.run('stock_requests.accept', { request: req }), 200);
+  const trId = rid(await keep2.run('stock_requests.ship', { request: req }));
+  must(await keep2.run('transfers.cancel', { transfer: trId, reason: 'لا شحن اليوم' }), 200);
+  assert.equal((await app.su.query('SELECT status FROM app.stock_requests WHERE id = $1', [req])).rows[0].status, 'released');
+  assert.equal((await bal(v, W2)).r, 0);
+  no500(app);
+});
+
 test('Q7 فرع لا يشارك لا يظهر إطلاقاً، وشركة أخرى صفر', async () => {
   const { app, boss, make, staff } = await shop();
   const v = await make('قميص', { stock: 5, w: W2 });
