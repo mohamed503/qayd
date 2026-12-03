@@ -46,3 +46,5 @@ BEGIN
   INSERT INTO app.company_memberships (id, company_id, user_id) VALUES
     ((p || lpad('1052', 12, '0'))::uuid, (p || lpad('1000', 12, '0'))::uuid, (p || lpad('900002', 12, '0'))::uuid);
 END $$;
+-- R5-01: كل شركة بدفترها من القالب العام (كما يفعل create_company_rows).
+SELECT app_private.apply_accounting_template(id, 'general', NULL) FROM app.companies ORDER BY id;

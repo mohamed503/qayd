@@ -37,8 +37,13 @@ const SERIALS = { serial_units: ['ops_read', 'tenant'], serial_identifiers: ['te
 // R4-6: طلبات الفروع وإعدادات التوفر؛ qayd_ops ينهي الطلبات المنتهية.
 const REQUESTS = { branch_availability_settings: ['tenant'], stock_requests: ['ops_read', 'ops_update', 'tenant'], stock_request_lines: ['tenant'] };
 CATALOG.template_attributes = ['catalog_read'];
+// R5-1: الدليل والقواعد والاشتقاق جداول شركة؛ والقوالب والأدوار والأحداث منصة للقراءة.
+const LEDGER = Object.fromEntries(['accounting_profiles', 'accounts', 'cost_centers', 'dimension_definitions', 'dimension_values', 'posting_rule_sets',
+  'posting_rule_lines', 'posting_conditions', 'account_determination'].map((t) => [t, ['tenant']]));
+for (const t of ['accounting_templates', 'posting_roles', 'accounting_event_types', 'accounting_event_sources', 'accounting_event_identities',
+  'template_accounts', 'template_role_accounts', 'template_rule_sets', 'template_rule_lines', 'template_rule_conditions']) CATALOG[t] = ['catalog_read'];
 const EXPECTED = {
-  ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS,
+  ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],
   ...Object.fromEntries(TABLES.map((t) => [t, ['tenant']])),
   ...Object.fromEntries(PLATFORM.map((t) => [t, ['auth_only']])),
@@ -92,7 +97,7 @@ test('T5 بلا سياق ⇒ صفر في كل جدول من الكتالوج، �
   assert.deepEqual(tables, Object.keys(EXPECTED).sort());
   const app = await connect(name, 'qayd_app');
   for (const t of tables) {
-    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES || t in KATALOG || t in STOCK || t in RESERVE || t in MOVES || t in LOTS || t in SERIALS || t in REQUESTS, `${t} has rows`);
+    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES || t in KATALOG || t in STOCK || t in RESERVE || t in MOVES || t in LOTS || t in SERIALS || t in REQUESTS || t in LEDGER, `${t} has rows`);
     await fails(app.query(`SELECT 1 FROM app.${t}`), '42501');
     await su.query('GRANT SELECT ON app.' + t + ' TO qayd_app'); // جدار RLS وحده، ثم نسحبه
     assert.equal(await count(app, t), 0, t);

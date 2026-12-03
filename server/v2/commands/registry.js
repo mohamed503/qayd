@@ -61,6 +61,12 @@ const serialOut = (v, f) => (typeof v === 'string' && v.trim().length >= 1 && v.
 const gs1Text = (v, f) => (typeof v === 'string' && v.length >= 4 && v.length <= 160 ? v : bad(f));
 const trackingObj = object({ track_lot: optional(flag), track_expiry: optional(flag), track_serial: optional(flag), valuation: optional(oneOf('wac', 'specific')), condition: optional(oneOf('new', 'used', 'refurbished')), min_shelf_days: optional(int(0, 3650)) });
 const account = (payload) => ({ scope: 'account', version: 1, payload: object(payload), needsVersion: false });
+// الدليل والقواعد (R5-01)
+const accountCode = match(/^[0-9A-Za-z][0-9A-Za-z.-]{0,19}$/);
+const accountType = oneOf('asset', 'liability', 'equity', 'income', 'expense');
+const controlKind = oneOf('inventory', 'receivable', 'payable', 'treasury', 'custody');
+const ruleLine = object({ line: int(1, 500), group: int(1, 50), side: oneOf('debit', 'credit'), amount: key, role: key });
+const ruleCondition = object({ group: int(1, 50), attribute: key, operator: oneOf('eq', 'ne', 'in'), values: list(text(1, 40), 20) });
 
 export const COMMANDS = {
   'members.invite': company({ email, grants: list(object({ role: uuid, ...scope, reason }), 50) }),
@@ -144,6 +150,20 @@ export const COMMANDS = {
   'stock_requests.release': company({ request: uuid, reason: required }),
   'stock_requests.ship': company({ request: uuid, transit: optional(uuid) }),
   'stock_requests.set_settings': company({ branch: uuid, shares: optional(flag), low_max: optional(int(0, 20)), answer_minutes: optional(int(5, 1440)), hold_pickup_hours: optional(int(1, 720)), hold_ship_hours: optional(int(1, 720)) }),
+  // محرك القيود (R5-01): المصدر والدور والصفة من قوائم المنصة، والقاعدة تفحصها.
+  'accounts.create': company({ code: accountCode, name, type: accountType, parent: optional(uuid), posting: flag, control: optional(controlKind), currency: optional(match(/^[A-Z]{3}$/)) }),
+  'accounts.update': company({ account: uuid, name, reason }, { needsVersion: true }),
+  'accounts.set_status': company({ account: uuid, status: oneOf('active', 'inactive'), reason }, { needsVersion: true }),
+  'cost_centers.create': company({ code: accountCode, name, parent: optional(uuid) }),
+  'dimensions.define': company({ key, name: text(1, 60), values: optional(list(object({ code: accountCode, name }), 200)) }),
+  'dimensions.add_value': company({ dimension: uuid, code: accountCode, name }),
+  'accounting.set_profile': company({ fiscal_start_month: optional(int(1, 12)), rounding_cap: optional(positive), reason }, { needsVersion: true }),
+  'accounting.map_role': company({ role: key, account: optional(uuid), branch: optional(uuid), activity: optional(uuid), category: optional(uuid),
+    warehouse_kind: optional(oneOf('sales', 'central', 'transit', 'quarantine', 'damaged')), valid_from: dateText }),
+  'rules.draft': company({ event: key, valid_from: dateText, lines: list(ruleLine, 100), conditions: optional(list(ruleCondition, 50)) }),
+  'rules.validate': company({ rule_set: uuid }),
+  'rules.activate': company({ rule_set: uuid, reason: required }),
+  'accounting.apply_template': company({ template: key }),
   'org.create_company': account({ group: optional(uuid), name, currency: match(/^[A-Z]{3}$/), timezone: match(/^[A-Za-z0-9_+/-]{3,60}$/),
     activity: place({ sector: match(/^[a-z][a-z0-9_]{1,39}$/) }), branch: place(), warehouse: place() }),
   'org.group_add_member': account({ group: uuid, user: uuid }),

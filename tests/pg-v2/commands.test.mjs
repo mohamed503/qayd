@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -190,6 +190,26 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'stock_requests.reject', { request: rq3.id, reason_code: 'sold', note: 'مباع' }, { action: 'stock_request_rejected', entity: 'stock_request' });
   const rq4 = await run(boss, 'stock_requests.create', { register: ID.register(1), supplier_branch: ID.branch(1, 2), kind: 'pickup_there', lines: [{ variant: v2, qty: 1 }] }, { action: 'stock_request_created', entity: 'stock_request' });
   await run(boss, 'stock_requests.cancel', { request: rq4.id, reason: 'إلغاء اختبار' }, { action: 'stock_request_cancelled', entity: 'stock_request' });
+  // R5-1: محرك القيود
+  const accX = await run(boss, 'accounts.create', { code: '6101', name: 'ضيافة', type: 'expense', posting: true }, { action: 'account_created', entity: 'account' });
+  await run(boss, 'accounts.update', { account: accX.id, name: 'ضيافة 2' }, { action: 'account_updated', entity: 'account', expected: 1 });
+  await run(boss, 'accounts.set_status', { account: accX.id, status: 'inactive' }, { action: 'account_status_set', entity: 'account', expected: 2 });
+  await run(boss, 'cost_centers.create', { code: 'CC1', name: 'الإدارة' }, { action: 'cost_center_created', entity: 'cost_center' });
+  const dimX = await run(boss, 'dimensions.define', { key: 'truck', name: 'الشاحنة', values: [{ code: 'T1', name: 'شاحنة 1' }] }, { action: 'dimension_defined', entity: 'dimension_definition' });
+  await run(boss, 'dimensions.add_value', { dimension: dimX.id, code: 'T2', name: 'شاحنة 2' }, { action: 'dimension_value_added', entity: 'dimension_definition' });
+  await run(boss, 'accounting.set_profile', { rounding_cap: 0.005 }, { action: 'accounting_profile_set', entity: 'accounting_profile', expected: 1 });
+  const cogsX = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '5101'", [ID.company(1)])).rows[0].id;
+  await run(boss, 'accounting.map_role', { role: 'cogs', account: cogsX, branch: ID.branch(1), valid_from: '2026-01-01' }, { action: 'determination_set', entity: 'account_determination' });
+  const dayX = (await app.su.query("SELECT (now() AT TIME ZONE 'Africa/Tripoli')::date::text AS d")).rows[0].d;
+  const expX = [['debit', 'net', 'expense_general'], ['debit', 'tax', 'tax_recoverable'], ['credit', 'total', 'treasury']].flatMap(([side, amount, role], i) =>
+    [{ line: i + 1, group: 1, side, amount, role }, { line: i + 4, group: 2, side, amount, role: role === 'treasury' ? 'payables' : role }]);
+  const rsX = await run(boss, 'rules.draft', { event: 'expense', valid_from: dayX, lines: expX, conditions: [{ group: 1, attribute: 'settlement', operator: 'eq', values: ['cash'] }, { group: 2, attribute: 'settlement', operator: 'eq', values: ['credit'] }] }, { action: 'rule_set_drafted', entity: 'posting_rule_set' });
+  await run(boss, 'rules.validate', { rule_set: rsX.id }, { action: 'rule_set_validated', entity: 'posting_rule_set' });
+  await run(boss, 'rules.activate', { rule_set: rsX.id, reason: 'تفعيل اختبار' }, { action: 'rule_set_activated', entity: 'posting_rule_set' });
+  await app.su.query(`INSERT INTO app.accounting_templates (key, version, name, review_kind, reviewed_at) VALUES ('general', 2, 'عام 2', 'claude_professional', now());
+    INSERT INTO app.template_accounts SELECT template_key, 2, code, name, type, parent_code, is_posting, control_kind FROM app.template_accounts WHERE template_key = 'general' AND version = 1;
+    INSERT INTO app.template_role_accounts SELECT template_key, 2, role, code FROM app.template_role_accounts WHERE template_key = 'general' AND version = 1;`);
+  await run(boss, 'accounting.apply_template', { template: 'general' }, { action: 'accounting_template_applied', entity: 'accounting_profile' });
   // مالك يخرج نفسه: الأمر تم، وإعادته بلا صلاحية رفض بلا أثر
   const og = (await app.su.query('SELECT id, version FROM app.role_grants WHERE membership_id = $1 AND role_id = $2 AND revoked_at IS NULL', [boss.membership, ROLE.owner])).rows[0];
   await run(boss, 'roles.revoke', { grant: og.id }, { action: 'role_revoked', entity: 'role_grant', expected: og.version, replayable: false });
@@ -205,7 +225,10 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     expires: new Date(Date.now() + 1e7).toISOString(), reason: 'سبب كاف', grant: id, permission: 'orders.view', effect: 'deny', offer: id, mode: 'enforced', groupMembership: id, toGroup: id, transfer: id, group: id, currency: 'LYD', timezone: 'UTC', user: id, on: true,
     device: id, label: 'جهاز', pin: '480917',
     kind: 'goods', category: id, activity: id, unit: 'قطعة', price: 10, options: [], variants: [{ values: [] }], product: id, variant: id, sku: 'SKU1', barcode: '123',
-    factor: 12, cost: 5, source: 'فاتورة مورد', components: [], template: 'clothing', definition: id, values: ['أ'], parent: id };
+    factor: 12, cost: 5, source: 'فاتورة مورد', components: [], template: 'clothing', definition: id, values: ['أ'], parent: id,
+    code: 'X1', type: 'expense', posting: true, control: 'inventory', account: id, dimension: id, rule_set: id, event: 'expense', valid_from: '2030-01-01',
+    lines: [{ line: 1, group: 1, side: 'debit', amount: 'net', role: 'cogs' }, { line: 2, group: 1, side: 'credit', amount: 'net', role: 'cogs' }], conditions: [],
+    fiscal_start_month: 1, rounding_cap: 0.01, warehouse_kind: 'sales' };
   const place = { activity: { code: 'A', name: 'x', sector: 'shop' }, branch: { code: 'B', name: 'x' }, warehouse: { code: 'W', name: 'x' } };
   const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}) });
   const evil = ["'; DROP TABLE app.roles; --", '\u0000', '\ud800', 'A'.repeat(700), 0, -1, 1e308, true, [], {}, [[1]], { $ne: null }, '<script>'];

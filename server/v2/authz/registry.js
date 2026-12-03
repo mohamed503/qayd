@@ -39,6 +39,11 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/availability': { permissions: ['stock.availability_others'], scope: 'register', fn: 'app.list_availability', page: 100, filters: [{ name: 'variant', type: 'uuid' }, { name: 'register', type: 'uuid' }] },
   '/api/v2/companies/{id}/stock-requests': { permissions: ['stock_requests.create', 'stock_requests.respond'], scope: 'register', fn: 'app.list_stock_requests', page: 100, filters: [{ name: 'box', type: 'text' }] },
   '/api/v2/companies/{id}/stock-requests/{request}': { permissions: ['stock_requests.create', 'stock_requests.respond'], scope: 'register', fn: 'app.read_stock_request', page: 1, param: 'request' },
+  // الدليل والأبعاد والقواعد (R5-01): بيانات شركة يفتحها صاحب القواعد أو التقارير المالية بأي نطاق (والمالك يملك coa.manage معهما).
+  '/api/v2/companies/{id}/accounts': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_accounts', page: 100 },
+  '/api/v2/companies/{id}/cost-centers': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_cost_centers', page: 100 },
+  '/api/v2/companies/{id}/dimensions': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_dimensions', page: 100 },
+  '/api/v2/companies/{id}/accounting/rule-sets': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_rule_sets', page: 100, filters: [{ name: 'event', type: 'text' }] },
   '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },
