@@ -45,6 +45,7 @@ const companyRead = (r) => async (s, x) => {
     if (v === null || v === '') return null;
     if (f.type === 'uuid') { if (!UUID.test(v)) bad(f.name); return v.toLowerCase(); }
     if (f.type === 'integer') { if (!/^\d{1,4}$/.test(v)) bad(f.name); return Number(v); }
+    if (f.type === 'date') { if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v + 'T00:00:00Z')) || new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) !== v) bad(f.name); return v; }
     return v.length <= 64 ? v : null;
   });
   const values = [

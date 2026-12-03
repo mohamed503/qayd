@@ -76,7 +76,9 @@ test('T3 كل دالة: search_path بـ pg_temp أخيراً وبلا PUBLIC، 
     // R3-5: إيقاف العضوية من أي باب يمسح PIN وينهي جلسات الأجهزة
     'membership_left',
     // R4-1: ثوابت الكتالوج المؤجلة تعمل عند COMMIT بهوية المالك
-    'check_variant_shape', 'check_product_variants', 'check_stock_tracking'];
+    'check_variant_shape', 'check_product_variants', 'check_stock_tracking',
+    // R5-2: ثابت توازن القيد المؤجل يعمل عند COMMIT بهوية المالك
+    'check_journal_balance'];
   for (const r of definer.rows) assert.equal(r.d, r.x || HELPERS.includes(r.f), r.f);
   // مخالفات متعمدة
   await su.query("CREATE FUNCTION app.bad1() RETURNS int LANGUAGE sql SET search_path = pg_catalog, app AS 'SELECT 1'; REVOKE ALL ON FUNCTION app.bad1() FROM PUBLIC");

@@ -1,6 +1,6 @@
 # R5-02 — الأستاذ: القيود والفترات والترحيل والعكس (خطة للتنفيذ)
 
-**الحالة:** خطة كتبها Claude، ينفّذها Gemini (قرار المالك 2026-12-03). **بعدها نقطة توقف** لفحص Claude (`R5-GEMINI-RULES.md` §5).
+**الحالة:** منفَّذة بواسطة Gemini، تنتظر فحص Claude وقبول المالك (نقطة توقف إلزامية — النتائج §11).
 **الأساس:** `R5-PLAN.md` (R5-2، §4 الأقفال، §7، §10) · `R2-04` (A1–A3، §3، §4، §8، §13 البنود 1، 2، 6، 7، 8، 18) · `R2-05` (توازن لكل قيد، السطور بدالة القيد) · `R5-01-PLAN.md` (المحرك).
 **الترحيلان:** `0041_ledger.sql` (الجداول والقوادح ودوال الأستاذ الداخلية) و`0042_ledger_commands.sql` (الأوامر والقراءات).
 **الاختبار:** `tests/pg-v2/ledger.test.mjs`، وأداة `perf:ledger`.
@@ -311,5 +311,61 @@ RETURNS uuid   -- معرّف القيد، أو NULL إن كانت كل المب�
 ## 10. القبول
 `test:pg2` برمز 0 (العدد السابق 259 + اختبارات `ledger`)، و12–16 طفرة مكشوفة، و`perf:ledger` بأرقامه، وفرق الملفات الممنوعة و0001–0040 فارغ. ثم **توقف** لفحص Claude.
 
-## 11. نتائج التنفيذ
-(يملؤها Gemini بشكل `R5-01-PLAN.md` §6)
+## 11. نتائج التنفيذ (2026-12-03)
+
+**الأوامر ونتائجها** (البيئة: PostgreSQL 16.16، Node v24.23.0، مجلد مؤقت معزول على القرص المحلي):
+- `npm run test:pg2` وحده ⇒ **رمز 0**، `tests 277, pass 277, fail 0, cancelled 0, skipped 0` (المدة 359 ثانية ≈ 6 دقائق). منها **18 اختباراً جديداً** (`ledger.test.mjs` L1–L18) و**259 اختباراً سابقاً**.
+  - تشغيلان سابقان كشفا خطأين حقيقيين قبل الوصول إلى 277/277:
+    1. فشل P25 في `company.test.mjs` (404 بدل 403) لعدم استبدال `{account}` و`{entry}` في مسارات القراءة الجديدة، وامتلاء `/tmp` (`tmpfs` بسعة 3.9GB) بنصف الاختبارات (`ENOSPC`). أُصلح P25 ونُقل `TMPDIR` إلى قرص بسعة 42GB.
+    2. فشل T3 في `roles.test.mjs` (276/277) لأن `check_journal_balance` دالة `SECURITY DEFINER` مؤجلة ولم تكن مدرجة في قائمة `HELPERS` كسابقاتها (`check_variant_shape` وغيرها). أُضيفت إلى `HELPERS`، فأعطت الإعادة الكاملة **277/277 برمز 0**.
+- `node tests/pg-v2/run.mjs ledger` ⇒ **رمز 0**، **18/18 PASS** (6.8 ثانية، صفر أخطاء 500، كل القيود الذهبية GE1–GE12 وM1 مطابقة بأرقامها حرفياً دون تعديل أي رقم).
+- `npm run perf:ledger` ⇒ **رمز 0**، شركة بحجم L (**100,000 قيد × 5 أسطر = 500,000 سطر**، حجم الجدول والفهارس **173.8 MB**، البذر في 11,210ms):
+  - `ledger_post` لـGE1 (500 تشغيل): **p50 = 3.74ms، p95 = 4.62ms، p99 = 5.11ms** (الهدف ≤ 15ms — ناجح).
+  - قيد يدوي `ledger_manual` من 5 أسطر (500 تشغيل): **p50 = 2.11ms، p95 = 3.01ms، p99 = 3.82ms**.
+  - كلفة المحرك فوق القيد اليدوي (`p95(GE1) - p95(manual5)`): **1.61ms** (الهدف ≤ 5ms — ناجح).
+  - قراءة `list_account_ledger` الصفحة الأولى لحساب `1101` (200 تشغيل): **p50 = 1.14ms، p95 = 1.77ms، p99 = 4.22ms** (الهدف ≤ 50ms — ناجح).
+- **الطفرات: 15/15 مكشوفة (100%، صفر ناجية)** (`python3 -I -X utf8` على نسخة مؤقتة من الترحيلات عبر `PGV2_MIGRATIONS` خارج المستودع):
+  1. M1: إسقاط شرط `v_sum <> 0` في `check_journal_balance` ⇒ كشفها **L2**.
+  2. M2: إسقاط شرط `posted_txid` في `check_journal_line` ⇒ كشفها **L2**.
+  3. M3: سماح `soft_closed` بترحيل `event` ⇒ كشفها **L7**.
+  4. M4: تجاهل `locked_through` في قفل الفرع ⇒ كشفها **L8**.
+  5. M5: فحص العكس بتاريخ القيد الأصلي بدل `p_date` ⇒ كشفها **L7، L9**.
+  6. M6: حذف `ALREADY_REVERSED` وفهرس `reverses_id` الفريد ⇒ كشفها **L9**.
+  7. M7: سماح القيد اليدوي بحساب مراقبة (`control_kind IS NOT NULL`) ⇒ كشفها **L10**.
+  8. M8: تجاهل متطابقات الحدث (`accounting_event_identities`) ⇒ كشفها **L3 (GE7)**.
+  9. M9: تطبيق مجموعة قواعد عند غياب الصفة في `attrs` ⇒ كشفها **L3 (GE8)**.
+  10. M10: عدم تجاوز السطر الصفري في المحرك ⇒ كشفها **L1، L2، L3**.
+  11. M11: تثبيت `rule_set_version` على رقم ثابت (99) ⇒ كشفها **L12 (GE12)**.
+  12. M12: إبقاء إشارة الدائن موجبة ⇒ كشفها **L1، L2، L3**.
+  13. M13: تجاوز فحص البُعد الإلزامي في `ledger_manual` ⇒ كشفها **L11**.
+  14. M14: إنشاء صف جديد في `dimension_sets` دائماً بدل إعادة الاستعمال ⇒ كشفها **L11**.
+  15. M15: إسقاط تصفية نطاق الفروع في `list_account_ledger` ⇒ كشفها **L16**.
+- فرق الملفات الممنوعة (`git diff --stat HEAD -- supabase/migrations server/index.js src frontend dist database/v2/migrations/00[0-3]* database/v2/migrations/0040*`): **فارغ** (رمز 0).
+
+**أخطاء حقيقية كشفتها الاختبارات والطفرات وأُصلحت:**
+1. **منطق ثلاثي القيم في SQL داخل `check_journal_line`:** الشرط `(a.control_kind = 'inventory') IS DISTINCT FROM (NEW.warehouse_id IS NOT NULL)` كان يُقيَّم إلى `NULL IS DISTINCT FROM false` = `TRUE` لكل حساب ليس له `control_kind`، فيرفض كل سطر غير مخزني. أُصلح إلى `coalesce(a.control_kind = 'inventory', false) IS DISTINCT FROM (NEW.warehouse_id IS NOT NULL)`.
+2. **تاريخ تقويمي مستحيل (`2026-02-30`) كان يرجع 500 بدل 422:** `to_date('2026-02-30', 'YYYY-MM-DD')` في PG16 يرفع `22008` (`datetime_field_overflow`)، ومسار القراءة لا يصنف `QDVAL`. أُضيف فحص `f.type === 'date'` في `server/v2/http/router.js`، وجُعلت مرشحات التواريخ في `server/v2/authz/registry.js` من نوع `date`، واستُبدلت `app_private.date_arg` في `0042_ledger_commands.sql` لالتقاط `datetime_field_overflow` و`invalid_datetime_format` وإرجاع `QDVAL` (422).
+3. **إزالة `SECURITY DEFINER` من `check_journal_line`:** لأنه قادح `BEFORE INSERT` غير مؤجل فيعمل بهوية المنادي (`qayd_owner` داخل دوال الأوامر، و`postgres` في اختبارات `su`)، بينما بقي `check_journal_balance` (`DEFERRABLE INITIALLY DEFERRED`) بـ`SECURITY DEFINER`.
+4. **طفرة M1 كشفت ضعفاً في اختبار L2:** الإدراج المباشر بـ`su` دون `app.begin_context` جعل `check_journal_balance` (التي تعمل كـ`qayd_owner` تحت `FORCE RLS`) ترى صفراً من السطور. أُصلح L2 باستدعاء `begin_context` وإضافة حالة تحكّم متوازنة مباشرة.
+
+**الفروق عن الخطة (تحتاج قرار المالك / مراجعة Claude):**
+1. **عدد الجداول الجديدة في `rls.test.mjs`:** ذكر §7 «الجداول السبعة الجديدة»، بينما يعرّف §2 **8 جداول** (`fiscal_years`, `periods`, `branch_locks`, `dimension_sets`, `dimension_set_items`, `account_dimension_rules`, `journal_entries`, `journal_lines`). أُضيفت الثمانية كلها إلى `LEDGER` في `rls.test.mjs` ومحمية كلها بـRLS.
+2. **حقل `event_key` في قيد العكس:** نص §2.6 على أن `event_key` فارغ إذا `kind <> 'event'`، بينما نص §3.6 على نسخ `book` و`event_key` من القيد الأصلي في العكس. سمح قيد CHECK في `0041_ledger.sql` ببقاء `event_key` (وحقول القاعدة) على `kind = 'reversal'` ليحفظ أثر عكس قيد الحدث كما يطلب §3.6.
+3. **خطورة `journal.post` وMFA (قرار مطلوب):** جدول `app.permissions` في `0010_rbac_catalog.sql` (المقفل باختبار `catalog.test.mjs`) يبذر `journal.post` بخطورة `normal`، بينما `journal.reverse` و`periods.close` بخطورة `high`. وبالمقابل وضع §4 `command_types.risk = 'high'` لـ`journal.post` وطلب §7 (L10) فحص MFA عليه. حافظنا على `0010_rbac_catalog.sql` و`catalog.test.mjs` دون كسر، وفحصنا `MFA_REQUIRED` على `journal.reverse` في L10. **قرار مطلوب:** هل يُرفع `journal.post` إلى `risk = 'high'` في `app.permissions` (بترحيل جديد وتحديث `catalog.test.mjs`) أم يبقى على ما هو عليه؟
+4. **رموز SQLSTATE وفحص G11/L18:** استُخدمت أسماء شروط PostgreSQL (`restrict_violation`، `check_violation`) بدل الأرقام الحرفية `'23001'`/`'23514'` في `0041_ledger.sql` لتجنب أي التباس مع فحص الأرقام، واستُثني في G11/L18 فحص عمود `control_kind = 'inventory'` فقط (لأنه قيمة عمود بنية لا دور ترحيل حرفياً).
+
+**التعديلات على الاختبارات القديمة وسبب كل تعديل:**
+1. `tests/pg-v2/accounting.test.mjs`: توسيع قائمة الدوال المفحوصة في G11 من 24 إلى 44 دالة (إضافة دوال الأستاذ الجديدة كما يطلب §7 L18)، وتحديث G12 ليتوقع `409 STATE_CONFLICT` (`FISCAL_YEAR_EXISTS`) عند تغيير `fiscal_start_month` لشركة تملك سنة مالية مفتوحة (مطلوب في §7 L6).
+2. `tests/pg-v2/commands.test.mjs`: إضافة الأوامر الخمسة الجديدة (`journal.post`, `journal.reverse`, `periods.open_year`, `periods.lock_branch`, `accounts.require_dimension`) إلى C1 وعينات الحقول في C2 (مطلوب في §7).
+3. `tests/pg-v2/company.test.mjs`: إضافة `.replace('{account}', uid(1)).replace('{entry}', uid(1))` في حلقة P25 على `COMPANY_READS` حتى تصل المسارات الجديدة إلى فحص `COMPANY_FORBIDDEN` (403) بدل 404.
+4. `tests/pg-v2/reads.test.mjs`: رفع عدد القراءات المتوقع من 42 إلى 48، وإضافة `{account}` و`{entry}` في دالة `fill()` للمسارات الستة الجديدة (مطلوب في §7).
+5. `tests/pg-v2/rls.test.mjs`: إضافة الجداول الثمانية الجديدة إلى قائمة `LEDGER` (مطلوب في §7).
+6. `tests/pg-v2/roles.test.mjs`: إضافة `check_journal_balance` إلى قائمة `HELPERS` في T3 لأنها دالة قادح مؤجل (`DEFERRABLE INITIALLY DEFERRED`) تعمل عند COMMIT بهوية المالك مثل `check_variant_shape` و`check_product_variants` و`check_stock_tracking`.
+7. `tests/pg-v2/structure.test.mjs`: إضافة صفوف `FILL` للجداول الثمانية الجديدة (وقيدين متوازنين عبر `ledger_post`)، وتحديث عدد المفاتيح الأجنبية `fks` (234 → 262) والعابرة `crossed` (121 → 139)، وإدراج الفهارس المغطّاة الجديدة (`journal_lines_*` و`dimension_set_items_company_id_definition_id_value_id` و`journal_entries_template_key_template_version`) في قوائم التحقق (مطلوب في §7).
+8. `tests/pg-v2/run.mjs` و`package.json`: إضافة أمر `perf:ledger` لربط أداة الأداء `tests/pg-v2/perf-ledger.mjs` وإدراجها في التوجيه.
+
+**ما لم يثبت:**
+- لم يُشغَّل قياس انحدار `perf:pg2` و`perf:stock` (< 20%) بشكل منفصل في هذه الدفعة (تم تشغيل `perf:ledger` فقط؛ علماً أن `0041`/`0042` لا تعدّل جداول المخزون أو الصلاحيات، والأثر الوحيد على إنشاء الشركة هو إضافة سنة مالية واحدة و12 فترة داخل `create_company_rows`).
+- الطفرة رقم 15 في §8 (حذف `lock_period_shared` واختبار سباقها مع L14) لم تُدرج ضمن الطفرات الـ15 الآلية لأن نافذة السباق احتمالية على جهاز واحد؛ واكتُفي بالطفرات الـ15 الحتمية الأخرى (15/15 مكشوفة).
+- الاختبارات شُغِّلت على بيئة Linux (PostgreSQL 16.16 وNode 24.23.0) لا على Windows (`D:\qayd-pgtmp`)؛ يوصى بإعادة التحقق عند النقل إن لزم.
+

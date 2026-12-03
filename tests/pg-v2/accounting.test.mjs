@@ -327,26 +327,32 @@ test('G11 (B14، 26) لا كود حساب ولا اسم قطاع في دوال �
   const { su } = await books();
   const fns = (await su.query(`SELECT p.proname, p.prosrc FROM pg_proc p WHERE p.pronamespace = 'app_private'::regnamespace
     AND (p.proname IN ('rule_problem', 'rule_unbalanced', 'template_lines', 'effective_rules', 'resolve_account', 'apply_accounting_template',
-      'prove_rule_set', 'rule_set_lines', 'guard_rule_set', 'check_determination', 'check_account_parent', 'guard_account')
-      OR p.proname ~ '^do_(accounts|accounting|rules|cost_centers|dimensions)_')`)).rows;
-  assert.equal(fns.length, 24);
+      'prove_rule_set', 'rule_set_lines', 'guard_rule_set', 'check_determination', 'check_account_parent', 'guard_account',
+      'open_fiscal_year', 'period_lock_key', 'lock_period_shared', 'lock_period_exclusive', 'check_posting_date',
+      'dimension_set', 'account_candidates', 'parse_amount', 'ledger_post', 'ledger_reverse', 'ledger_manual',
+      'check_fiscal_year', 'check_journal_line', 'check_journal_balance', 'forbid_update')
+      OR p.proname ~ '^do_(accounts|accounting|rules|cost_centers|dimensions|journal|periods)_')`)).rows;
+  assert.equal(fns.length, 44);
   const sectors = (await su.query('SELECT key FROM app.sector_templates')).rows.map((r) => r.key);
   const roles = (await su.query('SELECT key FROM app.posting_roles')).rows.map((r) => r.key);
   for (const f of fns) {
     assert.doesNotMatch(f.prosrc, /'[0-9]{1,6}'/, `${f.proname}: كود حساب حرفي`);
     for (const s of [...sectors, 'pharmacy', 'bakery', 'laundry']) assert.ok(!new RegExp(`'${s}'`).test(f.prosrc), `${f.proname}: قطاع ${s}`);
-    for (const r of roles) assert.ok(!new RegExp(`'${r}'`).test(f.prosrc), `${f.proname}: دور ${r} حرفي`);
+    const clean = f.prosrc.replace(/(control_kind|v_acc_ctl)\s*(=|IS DISTINCT FROM)\s*'inventory'/g, '');
+    for (const r of roles) assert.ok(!new RegExp(`'${r}'`).test(clean), `${f.proname}: دور ${r} حرفي`);
   }
 });
 
 test('G12 الملف المحاسبي ونطاق الصلاحيات والقراءات', async () => {
   const { app, boss } = await books();
-  must(await boss.run('accounting.set_profile', { rounding_cap: 0.005, fiscal_start_month: 7 }, { expected: 1 }), 200);
+  // بعد فتح السنة المالية (R5-2) يُرفض تغيير fiscal_start_month بـ409، ويبقى تعديل rounding_cap متاحاً
+  assert.equal(must(await boss.run('accounting.set_profile', { fiscal_start_month: 7 }, { expected: 1 }), 409).body.error, 'STATE_CONFLICT');
+  must(await boss.run('accounting.set_profile', { rounding_cap: 0.005 }, { expected: 1 }), 200);
   assert.equal(must(await boss.run('accounting.set_profile', { rounding_cap: 0.02 }, { expected: 1 }), 409).body.error, 'VERSION_CONFLICT');
   assert.equal(must(await boss.run('accounting.set_profile', { rounding_cap: 2 }, { expected: 2 }), 422).body.field, 'rounding_cap');
   must(await boss.run('accounting.set_profile', { fiscal_start_month: 13 }, { expected: 2 }), 422);
   const p = (await app.su.query('SELECT rounding_cap, fiscal_start_month, version FROM app.accounting_profiles WHERE company_id = $1', [C1])).rows[0];
-  assert.deepEqual([p.rounding_cap, p.fiscal_start_month, p.version], ['0.005', 7, 2]);
+  assert.deepEqual([p.rounding_cap, p.fiscal_start_month, p.version], ['0.005', 1, 2]);
   // المحاسب يقرأ الدليل ولا يعدله ولا يعدل القواعد؛ والكاشير لا يقرأ
   const acct = await person(app, 'accountant', { mfa: true });
   assert.ok(must(await acct.get(`${P()}/accounts`), 200).body.items.length >= 51);

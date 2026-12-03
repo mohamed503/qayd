@@ -210,6 +210,15 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
     INSERT INTO app.template_accounts SELECT template_key, 2, code, name, type, parent_code, is_posting, control_kind FROM app.template_accounts WHERE template_key = 'general' AND version = 1;
     INSERT INTO app.template_role_accounts SELECT template_key, 2, role, code FROM app.template_role_accounts WHERE template_key = 'general' AND version = 1;`);
   await run(boss, 'accounting.apply_template', { template: 'general' }, { action: 'accounting_template_applied', entity: 'accounting_profile' });
+  // R5-2: الأستاذ العام والفترات
+  const a5130 = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '5130'", [ID.company(1)])).rows[0].id;
+  const a3101 = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '3101'", [ID.company(1)])).rows[0].id;
+  const jeX = await run(boss, 'journal.post', { branch: ID.branch(1), date: dayX, description: 'قيد C1', reason: 'إثبات C1', lines: [{ account: a5130, debit: '10.000', branch: ID.branch(1) }, { account: a3101, credit: '10.000', branch: ID.branch(1) }] }, { action: 'journal_posted', entity: 'journal_entry' });
+  await run(boss, 'journal.reverse', { entry: jeX.id, date: dayX, reason: 'عكس C1' }, { action: 'journal_reversed', entity: 'journal_entry' });
+  await run(boss, 'periods.open_year', {}, { action: 'fiscal_year_opened', entity: 'fiscal_year' });
+  const yestX = (await app.su.query("SELECT ((now() AT TIME ZONE 'Africa/Tripoli')::date - 1)::text AS d")).rows[0].d;
+  await run(boss, 'periods.lock_branch', { branch: ID.branch(1), through: yestX }, { action: 'branch_locked', entity: 'branch_lock' });
+  await run(boss, 'accounts.require_dimension', { account: a5130, dimension: 'truck' }, { action: 'account_dimension_required', entity: 'account' });
   // مالك يخرج نفسه: الأمر تم، وإعادته بلا صلاحية رفض بلا أثر
   const og = (await app.su.query('SELECT id, version FROM app.role_grants WHERE membership_id = $1 AND role_id = $2 AND revoked_at IS NULL', [boss.membership, ROLE.owner])).rows[0];
   await run(boss, 'roles.revoke', { grant: og.id }, { action: 'role_revoked', entity: 'role_grant', expected: og.version, replayable: false });
@@ -228,9 +237,9 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     factor: 12, cost: 5, source: 'فاتورة مورد', components: [], template: 'clothing', definition: id, values: ['أ'], parent: id,
     code: 'X1', type: 'expense', posting: true, control: 'inventory', account: id, dimension: id, rule_set: id, event: 'expense', valid_from: '2030-01-01',
     lines: [{ line: 1, group: 1, side: 'debit', amount: 'net', role: 'cogs' }, { line: 2, group: 1, side: 'credit', amount: 'net', role: 'cogs' }], conditions: [],
-    fiscal_start_month: 1, rounding_cap: 0.01, warehouse_kind: 'sales' };
+    fiscal_start_month: 1, rounding_cap: 0.01, warehouse_kind: 'sales', date: '2026-01-15', through: '2026-01-15', entry: id, description: 'وصف' };
   const place = { activity: { code: 'A', name: 'x', sector: 'shop' }, branch: { code: 'B', name: 'x' }, warehouse: { code: 'W', name: 'x' } };
-  const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}) });
+  const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}), ...(type === 'journal.post' ? { lines: [{ account: id, debit: '10.000', branch: id }, { account: id, credit: '10.000', branch: id }] } : {}), ...(type === 'accounts.require_dimension' ? { dimension: 'truck' } : {}) });
   const evil = ["'; DROP TABLE app.roles; --", '\u0000', '\ud800', 'A'.repeat(700), 0, -1, 1e308, true, [], {}, [[1]], { $ne: null }, '<script>'];
   const before = await snapshot(app.su);
   let n = 0;
@@ -243,7 +252,7 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     for (const version of [2, '1', null]) must(await boss.run(type, good(type), { expected: c.needsVersion ? 1 : undefined, version }), 422);
     for (const k of c.payload.keys) {
       for (const v of evil) {
-        if (['name', 'reason', 'label', 'unit', 'source'].includes(k) && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // نص حر سليم
+        if (['name', 'reason', 'label', 'unit', 'source', 'description'].includes(k) && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // نص حر سليم
         if (Array.isArray(v) && v.length === 0 && ['grants', 'permissions', 'limits', 'values', 'options', 'components'].includes(k)) continue; // قائمة فارغة سليمة
         const r = await send({ ...good(type), [k]: v });
         assert.ok([403, 404, 409, 422].includes(r.status), `${type} ${k} ${JSON.stringify(v)}: ${r.status} ${r.text}`);

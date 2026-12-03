@@ -44,6 +44,13 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/cost-centers': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_cost_centers', page: 100 },
   '/api/v2/companies/{id}/dimensions': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_dimensions', page: 100 },
   '/api/v2/companies/{id}/accounting/rule-sets': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_rule_sets', page: 100, filters: [{ name: 'event', type: 'text' }] },
+  // الأستاذ والقيود والفترات (R5-02)
+  '/api/v2/companies/{id}/ledger/{account}': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'branch', fn: 'app.list_account_ledger', page: 100, param: 'account', filters: [{ name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
+  '/api/v2/companies/{id}/journal': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'branch', fn: 'app.list_journal', page: 100, filters: [{ name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
+  '/api/v2/companies/{id}/journal/{entry}': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'branch', fn: 'app.read_journal_entry', page: 1, param: 'entry' },
+  '/api/v2/companies/{id}/journal-sources': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'branch', fn: 'app.list_entries_by_source', page: 100, filters: [{ name: 'type', type: 'text' }, { name: 'source', type: 'uuid' }] },
+  '/api/v2/companies/{id}/accounting/why': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.explain_account', page: 1, filters: [{ name: 'role', type: 'text' }, { name: 'date', type: 'date' }, { name: 'branch', type: 'uuid' }, { name: 'activity', type: 'uuid' }, { name: 'category', type: 'uuid' }, { name: 'warehouse_kind', type: 'text' }] },
+  '/api/v2/companies/{id}/fiscal-years': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_fiscal_years', page: 100 },
   '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },

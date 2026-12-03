@@ -67,6 +67,19 @@ const accountType = oneOf('asset', 'liability', 'equity', 'income', 'expense');
 const controlKind = oneOf('inventory', 'receivable', 'payable', 'treasury', 'custody');
 const ruleLine = object({ line: int(1, 500), group: int(1, 50), side: oneOf('debit', 'credit'), amount: key, role: key });
 const ruleCondition = object({ group: int(1, 50), attribute: key, operator: oneOf('eq', 'ne', 'in'), values: list(text(1, 40), 20) });
+// الأستاذ العام (R5-02): المبالغ نص عشري بثلاث منازل على الأكثر (لا float)
+const amountText = (v, f) => (typeof v === 'string' && /^\d{1,15}(\.\d{1,3})?$/.test(v) && !/^0+(\.0+)?$/.test(v) ? v : bad(f));
+const dimsMap = (v, f) => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) bad(f);
+  const out = {};
+  for (const [k, val] of Object.entries(v)) {
+    if (!/^[a-z][a-z0-9_]{1,39}$/.test(k) || typeof val !== 'string' || !/^[0-9A-Za-z][0-9A-Za-z.-]{0,19}$/.test(val)) bad(f);
+    out[k] = val;
+  }
+  return out;
+};
+const journalLine = object({ account: uuid, debit: optional(amountText), credit: optional(amountText), branch: uuid, cost_center: optional(uuid), dimensions: optional(dimsMap), memo: optional(text(1, 200)) });
+const journalLines = (v, f) => (Array.isArray(v) && v.length >= 2 && v.length <= 200 ? v.map((x) => journalLine(x, f)) : bad(f));
 
 export const COMMANDS = {
   'members.invite': company({ email, grants: list(object({ role: uuid, ...scope, reason }), 50) }),
@@ -164,6 +177,12 @@ export const COMMANDS = {
   'rules.validate': company({ rule_set: uuid }),
   'rules.activate': company({ rule_set: uuid, reason: required }),
   'accounting.apply_template': company({ template: key }),
+  // الأستاذ العام (R5-02)
+  'journal.post': company({ branch: uuid, date: dateText, lines: journalLines, description: optional(text(1, 300)), reason: required }),
+  'journal.reverse': company({ entry: uuid, date: optional(dateText), reason: required }),
+  'periods.open_year': company({}),
+  'periods.lock_branch': company({ branch: uuid, through: dateText }),
+  'accounts.require_dimension': company({ account: uuid, dimension: key }),
   'org.create_company': account({ group: optional(uuid), name, currency: match(/^[A-Z]{3}$/), timezone: match(/^[A-Za-z0-9_+/-]{3,60}$/),
     activity: place({ sector: match(/^[a-z][a-z0-9_]{1,39}$/) }), branch: place(), warehouse: place() }),
   'org.group_add_member': account({ group: uuid, user: uuid }),
