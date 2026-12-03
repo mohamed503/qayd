@@ -1,0 +1,315 @@
+# R5-02 — الأستاذ: القيود والفترات والترحيل والعكس (خطة للتنفيذ)
+
+**الحالة:** خطة كتبها Claude، ينفّذها Gemini (قرار المالك 2026-12-03). **بعدها نقطة توقف** لفحص Claude (`R5-GEMINI-RULES.md` §5).
+**الأساس:** `R5-PLAN.md` (R5-2، §4 الأقفال، §7، §10) · `R2-04` (A1–A3، §3، §4، §8، §13 البنود 1، 2، 6، 7، 8، 18) · `R2-05` (توازن لكل قيد، السطور بدالة القيد) · `R5-01-PLAN.md` (المحرك).
+**الترحيلان:** `0041_ledger.sql` (الجداول والقوادح ودوال الأستاذ الداخلية) و`0042_ledger_commands.sql` (الأوامر والقراءات).
+**الاختبار:** `tests/pg-v2/ledger.test.mjs`، وأداة `perf:ledger`.
+
+## 1. بكلام بسيط
+R5-1 بنى «القاعدة»: أي حساب يُدين وأيه يُدائن لكل حدث. R5-2 يبني **الدفتر نفسه**: مكان يُكتب فيه القيد مرة واحدة ولا يُمحى أبداً، ومتوازناً دائماً.
+مثال: بيع نقدي بـ1000 دينار وخصم 50 وتكلفة 600. الدالة `ledger_post` تقرأ قاعدة البيع، وتعرف حساب الصندوق لهذا الفرع، وتكتب قيداً من خمسة أسطر مجموعه صفر. ولو أخطأ أحد لاحقاً فلا يعدّل القيد: يكتب **قيد عكس** بتاريخ مفتوح.
+
+## 2. الجداول (0041)
+كلها جداول شركة: `company_id` أول المفتاح، RLS `tenant`، فهرس كامل على كل مفتاح أجنبي، و`qayd_app` بلا منح.
+
+### 2.1 `fiscal_years`
+| العمود | النوع | قيود |
+|---|---|---|
+| `company_id, id` | uuid | PK |
+| `start_date, end_date` | date | `start_date` أول يوم من `fiscal_start_month` في الملف المحاسبي؛ `end_date = start_date + 1 year - 1 day` |
+| `status` | text | `open` أو `closed` (الإقفال في R5-7) |
+| `version` | integer | `touch_row` |
+| `created_at, updated_at` | timestamptz | |
+
+- `UNIQUE (company_id, start_date)`.
+- **بلا تداخل ولا فجوة:** قادح BEFORE INSERT: إن وُجدت سنة للشركة فالجديدة تبدأ في `max(end_date) + 1` بالضبط، وإلا `invalid('start_date')`. السنوات تُفتح للأمام فقط.
+
+### 2.2 `periods`
+| العمود | النوع | قيود |
+|---|---|---|
+| `company_id, id` | uuid | PK |
+| `fiscal_year_id` | uuid | FK إلى `fiscal_years` |
+| `no` | smallint | 1..12، و`UNIQUE (company_id, fiscal_year_id, no)` |
+| `start_date, end_date` | date | شهر كامل، `UNIQUE (company_id, start_date)` |
+| `status` | text | `open`، `soft_closed`، `closed`؛ الافتراض `open` |
+| `version` | integer | `touch_row` |
+
+- الفترات تُنشأ **فقط** مع سنتها بدالة `open_fiscal_year` (12 فترة شهرية متتالية).
+- تغيير `status` يأتي بأوامر R5-7. في R5-2 لا أمر يغيّره، والاختبارات تغيّره بـ`su` مباشرة.
+
+### 2.3 `branch_locks`
+`company_id, branch_id` (PK، وFK إلى `branches`)، `locked_through date NOT NULL`، `version`، `updated_at`، و`touch_row`.
+**القفل الفعلي لسطر = الأبعد من:** حالة فترة تاريخه، و`locked_through` لفرعه (`R2-04` §3). الفرع يقفل قبل الشركة، ولا يفتح ما أقفلته.
+
+### 2.4 `dimension_sets` و`dimension_set_items` (منقولة من R5-1)
+- `dimension_sets (company_id, id, signature text NOT NULL)` و`UNIQUE (company_id, signature)`.
+- `dimension_set_items (company_id, set_id, definition_id, value_id)`؛ PK `(company_id, set_id, definition_id)`؛ FK إلى المجموعة، وإلى `dimension_values (company_id, id)`، وإلى `dimension_definitions`.
+- **قيمة البُعد يجب أن تتبع تعريفها:** أضف `UNIQUE (company_id, definition_id, id)` على `dimension_values` بترحيل `ALTER`، واجعل FK البند `(company_id, definition_id, value_id)` إليه.
+- `signature` = `string_agg(definition_id || ':' || value_id, ',' ORDER BY definition_id)`.
+- الدالة `app_private.dimension_set(p_company uuid, p_dims jsonb) RETURNS uuid`:
+  - `p_dims` كائن `{ "<key>": "<value code>" }`. فارغ أو NULL ⇒ ترجع NULL.
+  - مفتاح غير معرّف أو قيمة غير موجودة أو غير نشطة ⇒ `invalid('dimensions')`.
+  - تدرج المجموعة إن لم توجد (`ON CONFLICT (company_id, signature) DO NOTHING`) ثم ترجع معرّفها. مجموعتان بنفس القيم = صف واحد.
+
+### 2.5 `account_dimension_rules` (البعد الإلزامي، B17)
+`(company_id, account_id, definition_id)` PK، وFK إلى `accounts` و`dimension_definitions`، و`created_at`.
+كل سطر على هذا الحساب يجب أن يحمل قيمة لهذا البُعد، وإلا `invalid('dimensions')`. إدراج فقط في R5-2.
+
+### 2.6 `journal_entries` (الرأس)
+| العمود | النوع | قيود |
+|---|---|---|
+| `company_id, id` | uuid | PK؛ المعرّف من `app_private.new_id()` |
+| `book` | text | `main` أو `tax`، الافتراض `main` |
+| `kind` | text | `event` (من حدث)، `manual` (قيد يدوي)، `reversal` (عكس) |
+| `branch_id` | uuid | فرع الترقيم، FK إلى `branches` |
+| `year, no` | smallint, bigint | الرقم من `next_document_no(branch, 'journal', year)`؛ ودفتر `tax` بنوع `journal_tax`. `UNIQUE (company_id, branch_id, book, year, no)` |
+| `entry_date` | date | تاريخ القيد المحاسبي |
+| `period_id` | uuid | FK إلى `periods`؛ الفترة التي تحوي `entry_date` |
+| `posted_at` | timestamptz | `DEFAULT now()` |
+| `posted_txid` | xid8 | `DEFAULT pg_current_xact_id()` (يمنع إضافة سطور بعد المعاملة) |
+| `actor_id, operation_id` | uuid | من الأمر |
+| `entry_seq` | smallint | 1..50؛ `UNIQUE (company_id, operation_id, entry_seq)` (أمر واحد قد يكتب أكثر من قيد) |
+| `event_key` | text | FK إلى `accounting_event_types`؛ إلزامي إذا `kind='event'` وفارغ غير ذلك |
+| `source_type, source_id` | text, uuid | المستند المصدر؛ الاثنان معاً أو لا شيء؛ إلزاميان إذا `kind='event'`. `source_type ~ '^[a-z_]{2,40}$'`. **بلا FK** (مستندات من جداول مختلفة)، ويفحصه ثابت R5-7 |
+| `rule_source` | text | `company` أو `template`؛ إلزامي إذا `kind='event'` |
+| `rule_set_id` | uuid | FK `(company_id, rule_set_id)` إلى `posting_rule_sets`؛ عند `rule_source='company'` |
+| `template_key, template_version` | text, smallint | FK إلى `accounting_templates`؛ عند `rule_source='template'` |
+| `reverses_id` | uuid | FK إلى القيد نفسه؛ و`UNIQUE (company_id, reverses_id)` (قيد يُعكس مرة واحدة) |
+| `description` | text | اختياري، 1..300 |
+| `reason` | text | 3..300؛ إلزامي إذا `kind IN ('manual','reversal')` |
+
+فهارس: `(company_id, entry_date, id)` لدفتر القيود، و`(company_id, source_type, source_id)` من المستند إلى قيده، وفهارس المفاتيح الأجنبية.
+كل الشروط «إلزامي إذا» قيود CHECK. **وتُكتب مسطحة** (درس T25).
+
+### 2.7 `journal_lines` (السطور)
+| العمود | النوع | قيود |
+|---|---|---|
+| `company_id, entry_id, line_no` | uuid, uuid, smallint | PK؛ `line_no` 1..500؛ FK `(company_id, entry_id)` إلى الرأس |
+| `book, entry_date` | text, date | **نسخة من الرأس** لأجل الفهارس؛ القادح يتحقق من تطابقها |
+| `account_id` | uuid | FK إلى `accounts` |
+| `amount` | numeric(18,3) | **موقّع: + مدين، − دائن**؛ `amount <> 0` |
+| `currency` | text | `^[A-Z]{3}$`؛ في R5-2 = `companies.base_currency` |
+| `amount_tx` | numeric(18,6) | بعملة المعاملة؛ في R5-2 = `amount` |
+| `rate` | numeric(20,10) | `> 0`؛ في R5-2 = 1 (R5-5 يوسّعه) |
+| `branch_id` | uuid | **إلزامي**، FK إلى `branches` |
+| `activity_id` | uuid | اختياري، FK إلى `activities` |
+| `cost_center_id` | uuid | اختياري، FK إلى `cost_centers` |
+| `dimension_set_id` | uuid | اختياري، FK إلى `dimension_sets` |
+| `warehouse_id` | uuid | FK إلى `warehouses`؛ **إلزامي إذا كان حساب السطر `control_kind='inventory'`** (سطر المراقبة يلزمه دفتره المساعد، `R2-04` §3)، وفارغ لغيره |
+| `rule_set_version` | integer | إصدار القاعدة التي ولّدت السطر (إصدار مجموعة الشركة، أو إصدار القالب) |
+| `rule_line` | smallint | رقم سطر القاعدة |
+| `memo` | text | اختياري، 1..200 |
+
+- CHECK: `(rule_set_version IS NULL) = (rule_line IS NULL)`.
+- الفهرس الرئيسي (دفتر الأستاذ لحساب): `(company_id, account_id, entry_date, entry_id, line_no)`. وهو يكفي فهرساً للمفتاح الأجنبي إلى `accounts`.
+- فهارس المفاتيح الأجنبية الباقية: الفرع، والنشاط، ومركز التكلفة، ومجموعة الأبعاد.
+- شرط المخزن يفحصه قادح السطر (2.8)، لأن نوع المراقبة في جدول الحسابات.
+- **لا `party_id` ولا `treasury_id` ولا `open_item_id` الآن.** R5-4 يضيفها بـ`ALTER TABLE ... ADD COLUMN` مع جداولها، لأن المفتاح الأجنبي يحتاج جدوله.
+- **`project_id` مؤجل** إلى أول قدرة تملك جدول مشاريع (`R5-PLAN` G6: لا عمود بلا جدوله).
+
+### 2.8 القوادح (حراسة الدفتر)
+1. **لا تعديل ولا حذف لأي دور** (بند القبول 2): BEFORE UPDATE وBEFORE DELETE على `journal_entries` و`journal_lines` ترفع خطأ (`forbid_delete` الموجودة للحذف، ودالة جديدة `forbid_update` بالرمز نفسه `23001`).
+2. **السطر يُدرج فقط مع رأسه في المعاملة نفسها** (`R2-05`): BEFORE INSERT على `journal_lines` بـ`SECURITY DEFINER`:
+   - الرأس موجود و`posted_txid = pg_current_xact_id()`، وإلا QDSTA `LEDGER_LINE_OUTSIDE_ENTRY`.
+   - `book` و`entry_date` يطابقان الرأس.
+   - الحساب `is_posting` و`status='active'`.
+   - حساب `control_kind='inventory'` ⇔ `warehouse_id` غير فارغ.
+3. **التوازن عند COMMIT** (بند القبول 1): `CONSTRAINT TRIGGER ... AFTER INSERT ON journal_entries DEFERRABLE INITIALLY DEFERRED`، ودالته `SECURITY DEFINER` لأنها تعمل بهوية `qayd_app`:
+   - سطران على الأقل، و`sum(amount) = 0`.
+   - وإلا خطأ `23514` ورسالة `journal entry unbalanced`.
+   - هذا **شبكة أمان**: دوال الأستاذ تفحص التوازن قبل الإدراج وترفع 422 واضحاً. الاختبار يثبت الشبكة بإدراج مباشر بـ`su`.
+
+## 3. الدوال الداخلية (0041)
+لا باب لـ`qayd_app` لأي منها، وتُستدعى من المعالجات (هوية `qayd_owner`).
+
+### 3.1 الفترات
+- `app_private.open_fiscal_year(p_company uuid, p_start date) RETURNS uuid`: تدرج السنة و12 فترة `open`.
+- `app_private.period_lock_key(p_company uuid) RETURNS bigint` = `hashtextextended('period:' || p_company, 0)`.
+- `app_private.lock_period_shared(p_company)` بـ`pg_advisory_xact_lock_shared`؛ يأخذه كل ترحيل.
+- `app_private.lock_period_exclusive(p_company)` بـ`pg_advisory_xact_lock`؛ يأخذه `periods.lock_branch` الآن، والإقفال في R5-7.
+- `app_private.check_posting_date(p_company uuid, p_date date, p_kind text, p_branches uuid[]) RETURNS uuid` (ترجع معرّف الفترة):
+
+  | الحالة | النتيجة |
+  |---|---|
+  | لا فترة تحوي التاريخ | QDSTA `NO_PERIOD` |
+  | الفترة `closed` | QDSTA `PERIOD_CLOSED` |
+  | الفترة `soft_closed` و`p_kind = 'event'` | QDSTA `PERIOD_CLOSED` (المسموح فيها القيد اليدوي والعكس فقط، وكلاهما بسبب) |
+  | أي فرع في `p_branches` له `locked_through >= p_date` | QDSTA `PERIOD_CLOSED` |
+
+- **الترتيب داخل كل ترحيل:** `lock_period_shared` أولاً، ثم `check_posting_date`. الفحص بعد القفل هو الحاسم.
+
+### 3.2 `apply_accounting_template` (CREATE OR REPLACE)
+انسخ جسمها من `0040` كما هو، وأضف في آخرها: إن لم تكن للشركة سنة مالية، فافتح السنة التي تحوي `current_date` حسب `fiscal_start_month`. بهذا كل شركة جديدة تولد بدليل **وفترات مفتوحة** (`R5-PLAN` G3).
+وافحص أن بذور الاختبار (`seed.sql`) تنادي الدالة نفسها، فتحصل شركات الاختبار على سنة مفتوحة.
+
+### 3.3 `do_accounting_set_profile` (CREATE OR REPLACE)
+تغيير `fiscal_start_month` بعد وجود سنة مالية ⇒ QDSTA `FISCAL_YEAR_EXISTS`.
+
+### 3.4 `app_private.account_candidates` و`resolve_account` (مصدر واحد للحقيقة)
+- `account_candidates(p_company, p_role, p_date, p_branch, p_activity, p_category, p_warehouse_kind)` ترجع كل مرشح بعد «الأحدث لكل مفتاح»: المفتاح، و`valid_from`، والحساب، والوزن.
+- `resolve_account` (CREATE OR REPLACE بالتوقيع نفسه) تصير: أعلى وزن من `account_candidates` بحساب غير فارغ.
+- قراءة «لماذا هذا الحساب؟» تعرض `account_candidates` نفسها. **لا منطق اشتقاق ثانٍ.**
+- يجب أن تبقى اختبارات R5-1 (G5) ناجحة كما هي.
+
+### 3.5 `app_private.ledger_post` — الكاتب الوحيد للأستاذ
+```sql
+ledger_post(p_op uuid, p_event text, p_source_type text, p_source_id uuid, p_date date, p_branch uuid,
+            p_amounts jsonb, p_attrs jsonb DEFAULT '{}', p_context jsonb DEFAULT '{}', p_book text DEFAULT 'main')
+RETURNS uuid   -- معرّف القيد، أو NULL إن كانت كل المبالغ صفراً
+```
+`p_context` اختياري: `activity`، `category`، `cost_center`، `dimensions` (كائن)، `description`، و`warehouses` (كائن من الدور إلى المخزن، مثل `{"inventory": "<W1>", "inventory_transit": "<WT>"}`).
+
+**الخطوات بهذا الترتيب** (plpgsql):
+1. `c := app.company_id()`. الحدث غير موجود ⇒ `invalid('event')`.
+2. **المبالغ:**
+   - كل مفتاح في `p_amounts` مصدر مبلغ (`kind='amount'`) لهذا الحدث، وإلا `invalid('amounts')`.
+   - كل قيمة رقم `≥ 0` وبثلاث منازل عشرية على الأكثر، وإلا `invalid('amounts')`.
+   - المفتاح الغائب = 0.
+3. **المتطابقات:** لكل `amount_key` في `accounting_event_identities` للحدث: قيمته = Σ (المعامل × الحد). وإلا `invalid('<amount_key>')`، مثل `invalid('total')`.
+4. **الصفات:**
+   - كل مفتاح في `p_attrs` صفة للحدث (`kind='attribute'`)، وقيمته من قائمتها، وإلا `invalid('<attribute>')`.
+   - صفة تشترطها مجموعة في القاعدة الفعالة وغائبة ⇒ `invalid('<attribute>')`، مثل `invalid('settlement')`.
+5. **القاعدة الفعالة:** `effective_rules(c, p_event, p_date)`. لا صف ⇒ QDSTA `NO_POSTING_RULE`.
+6. **السطور:** سطور مجموعة الشركة (`posting_rule_lines`) أو سطور القالب (`template_rule_lines`)، وشروط كل منهما.
+   - المجموعة تُطبَّق إذا تحققت كل شروطها (`eq` و`in`: القيمة ضمن القائمة؛ `ne`: ليست ضمنها). المجموعة بلا شروط تُطبَّق دائماً.
+   - السطر الذي مبلغه 0 يُتجاوز.
+   - الإشارة: `debit` موجب، `credit` سالب.
+   - كل المبالغ صفر ⇒ ارجع NULL بلا قيد ولا قفل ولا رقم.
+7. **الحساب لكل سطر:**
+   - إذا كان للدور مخزن في `p_context->'warehouses'`، فالمخزن للشركة وإلا `invalid('warehouses')`، و`warehouse_kind` للاشتقاق = نوع هذا المخزن.
+   - `resolve_account(c, role, p_date, p_branch, activity, category, warehouse_kind)`. NULL ⇒ QDSTA `NO_ACCOUNT_FOR_ROLE` (بند القبول 18: رفض بلا أثر).
+   - الحساب الناتج `control_kind='inventory'` ولا مخزن لدوره ⇒ `invalid('warehouses')`.
+8. **الأبعاد:** `dimension_set(c, p_context->'dimensions')`. ولكل سطر حسابه له بُعد إلزامي (`account_dimension_rules`) غير موجود ⇒ `invalid('dimensions')`.
+9. **التوازن:** مجموع السطور = 0، وسطران على الأقل. وإلا `invalid('amounts')`. (لا يقع مع قاعدة مبرهنة، لكنه يُفحص.)
+10. **القفل L6:** `lock_period_shared(c)`، ثم `period := check_posting_date(c, p_date, 'event', ARRAY[p_branch])`.
+11. **L7 داخل الدالة:** الرقم من `next_document_no(p_branch, 'journal' أو 'journal_tax', سنة التاريخ)`. **عدّاد القيد هو آخر قفل في المعاملة كلها.** المستدعي يأخذ رقم مستنده أولاً، ثم يستدعي `ledger_post` (R5-3 يستدعيها من قادح إدراج رأس مستند المخزون، أي بعد عدّاد المستند). الترتيب الثابت: عدّاد المستند ثم عدّاد القيد.
+12. **الإدراج:** الرأس أولاً بالرقم، ثم السطور بترتيب `rule_line` و`line_no` من 1. (الرأس قبل السطور كي يتحقق قادح السطر من `posted_txid`.)
+    - `rule_set_version` = إصدار مجموعة الشركة، أو `template_version`. و`rule_line` = رقم سطر القاعدة.
+    - `entry_seq` = عدد قيود هذه العملية في الشركة + 1.
+    - `currency` = العملة الأساسية، و`amount_tx = amount`، و`rate = 1`.
+
+**لا تدمج سطرين لنفس الحساب:** كل سطر قاعدة = سطر قيد، لتبقى «لماذا هذا الرقم؟» ممكنة.
+**دفتر `tax`:** نفس الدالة بـ`p_book='tax'`. القراءات وميزان R5-7 تقرأ `main` فقط افتراضياً (B13).
+
+### 3.6 `app_private.ledger_reverse(p_op uuid, p_entry uuid, p_date date, p_reason text, p_source_type text DEFAULT NULL, p_source_id uuid DEFAULT NULL) RETURNS uuid`
+- `p_source_*` إن جاءا يصيران مصدر قيد العكس (مستند العكس في R5-3)، وإلا يُنسخ مصدر الأصل.
+- القيد غير موجود ⇒ P0002. القيد نفسه عكس (`kind='reversal'`) ⇒ QDSTA `REVERSAL_OF_REVERSAL`. معكوس سابقاً ⇒ QDSTA `ALREADY_REVERSED` (والفهرس الفريد يحمي السباق).
+- قيد جديد `kind='reversal'`، و`reverses_id = p_entry`، وكل سطر بعكس الإشارة وبالحساب والفرع والمخزن والأبعاد ونسخة حقول القاعدة نفسها، ونفس `book` و`event_key`، والمصدر كما في البند الأول.
+- القفل والفحص كما في 3.5 بنوع `reversal`، ولكل فروع السطور. **تاريخ العكس هو الذي يُفحص لا تاريخ الأصل** (يغلق F48).
+- يستدعيها R5-3 لعكس مستندات المخزون.
+
+### 3.7 القيد اليدوي `app_private.ledger_manual(p_op, p_branch, p_date, p_lines jsonb, p_description, p_reason) RETURNS uuid`
+كل سطر: `{ "account": uuid, "debit": "100.000" | "credit": "100.000", "branch": uuid, "cost_center"?: uuid, "dimensions"?: {}, "memo"?: text }`.
+- 2..200 سطر، وفي كل سطر واحد فقط من `debit` و`credit` وقيمته `> 0` بثلاث منازل على الأكثر، وإلا `invalid('lines')`.
+- الحساب للشركة، و`is_posting`، و`active`، و**`control_kind IS NULL`** (حساب المراقبة لا يقبل قيداً يدوياً)، وإلا `invalid('lines')`.
+- المجموع = 0 بالضبط، وإلا `invalid('lines')` (422، `R5-PLAN` §4).
+- البعد الإلزامي كما في 3.5.
+- القفل والفحص بنوع `manual` ولكل فروع السطور. السطور بلا حقول قاعدة.
+
+## 4. الأوامر (0042)
+| الأمر | الصلاحية والنطاق | الحمولة | ملاحظات |
+|---|---|---|---|
+| `journal.post` | `journal.post` بنطاق **كل** فرع في السطور وفرع الرأس | `branch, date, lines, description?, reason` | `requires_reason`، خطر `high` |
+| `journal.reverse` | `journal.reverse` بنطاق فرع القيد | `entry, date?` (الافتراض اليوم)، `reason` | قيد `kind='event'` ⇒ QDSTA `SOURCE_DOCUMENT` (يُعكس بعكس مستنده) |
+| `periods.open_year` | `periods.close` (نطاق الشركة) | `{}` | `locks_company`. تفتح السنة التالية لآخر سنة، أو الأولى إن لم توجد |
+| `periods.lock_branch` | `periods.close` | `branch, through` | `lock_period_exclusive` أولاً. `through > current_date` ⇒ `invalid('through')`؛ أقدم من القفل الحالي ⇒ QDSTA `LOCK_BACKWARD` (الفتح بـ`periods.reopen` في R5-7) |
+| `accounts.require_dimension` | `coa.manage` | `account, dimension` (مفتاح البُعد) | تكرار ⇒ 409 |
+
+- `entity_of`: `journal_*` ← `journal_entry`، `periods.open_year` ← `fiscal_year`، `periods.lock_branch` ← `branch_lock`، `accounts.require_dimension` ← `account`. اتبع صيغة الفروع الموجودة في `0040`.
+- **موافقة القيد اليدوي والعكس** (`R2-04` Q15) **ليست هنا**: محرك الموافقات في R5-6، وهو يلفّ هذين الأمرين. اكتبه في الفروق.
+- مخططات JS: `date` بصيغة `YYYY-MM-DD`، والمبالغ نص عشري بثلاث منازل على الأكثر (ليس رقم JS)، و`lines` مصفوفة 2..200.
+
+## 5. القراءات (0042 و`authz/registry.js`)
+كلها `SECURITY DEFINER`، والفحص في جسمها، وصلاحياتها `['accounting.rules.manage', 'reports.finance']`. التواريخ تُمرَّر نصاً وتُحلَّل بـ`app_private.date_arg` (تاريخ خاطئ ⇒ 422 لا 500).
+
+| المسار | الدالة | النطاق | ملاحظات |
+|---|---|---|---|
+| `/ledger/{account}?from&to` | `app.list_account_ledger(p_account uuid, p_from text, p_to text, p_after uuid)` | `branch` | سطور دفتر `main` لفروع النطاق، بترتيب `(entry_date, entry_id, line_no)`. الصفحة 100 **قيد**، و`p_after` معرّف قيد |
+| `/journal?from&to` | `app.list_journal(p_from text, p_to text, p_after uuid)` | `branch` | الرؤوس بترتيب `(entry_date, id)` |
+| `/journal/{entry}` | `app.read_journal_entry(p_entry uuid)` | `branch` | الرأس + `lines` jsonb؛ صفحة 1 |
+| `/journal-sources?type&source` | `app.list_entries_by_source(p_type text, p_source uuid, p_after uuid)` | `branch` | من المستند إلى قيده (والعكس) |
+| `/accounting/why?role&date&branch&activity&category&warehouse_kind` | `app.explain_account(...)` | `any` | صفحة 1: `{ role, account: {id, code, name}, candidates: [{branch, activity, category, warehouse_kind, valid_from, account, weight, winner}] }` من `account_candidates` |
+| `/fiscal-years` | `app.list_fiscal_years(p_after uuid)` | `any` | كل سنة ومعها `periods` jsonb وحالتها |
+
+حدّث عدد القراءات في `reads.test.mjs`.
+
+## 6. القيود الذهبية (أرقام ملزمة)
+الحسابات من القالب العام. التاريخ = اليوم، والفرع الافتراضي B1، و`ledger_post` مباشرة بـ`su` في سياق الشركة (أو عبر دالة اختبار). **لا تغيّر رقماً لتنجح** (`R5-GEMINI-RULES` §3).
+
+| # | الحدث والمدخلات | السطور المتوقعة بالترتيب (الحساب: المبلغ الموقّع، `rule_line`) |
+|---|---|---|
+| GE1 | `sale` نقدي: `revenue 1000, discount 50, tax 0, total 950, cost 600`، `settlement=cash` | 1101: +950 (1) · 4101: −1000 (2) · 4103: +50 (3) · 5101: +600 (9) · 1120: −600 (10) |
+| GE2 | `sale` آجل: `revenue 200, discount 0, tax 20, total 220, cost 0`، `settlement=credit` | 1110: +220 (5) · 4101: −200 (6) · 2120: −20 (8) |
+| GE3 | `sale_return` آجل: `revenue 100, discount 10, tax 0, total 90, cost 70`، `settlement=credit` | 4102: +100 (5) · 4103: −10 (6) · 1110: −90 (8) · 1120: +70 (9) · 5101: −70 (10) |
+| GE4 | `courier_delivered`: `collected 300, deposit 50, tax 0, revenue 350, cost 200` | 1130: +300 (1) · 2110: +50 (2) · 4101: −350 (3) · 5101: +200 (5) · 1121: −200 (6) |
+| GE5 | `payroll_paid`: `payable 1000, net 900, advances 100` | 2130: +1000 (1) · 1101: −900 (2) · 1150: −100 (3) |
+| GE6 | `cash_count_difference`: `amount 5`، `direction=short`؛ ثم `amount 3`، `direction=over` | 5170: +5 (1) · 1101: −5 (2)؛ ثم 1101: +3 (3) · 5170: −3 (4) |
+| GE7 | `sale` بـ`total 951` والباقي كـGE1 | 422، `field = 'total'`، ولا قيد ولا رقم |
+| GE8 | `sale` كـGE1 بلا `settlement` | 422، `field = 'settlement'` |
+| GE9 | `sale` بمفتاح `bonus` أو مبلغ سالب أو `1.0001` | 422، `field = 'amounts'` |
+| GE10 | `sale` كل مبالغه 0 | ترجع NULL، ولا قيد ولا رقم مستهلك |
+| GE11 | **اشتقاق بالفرع:** حساب إيراد جديد `4105` «مبيعات الفرع 2» (أب `4`) بـ`accounts.create`، ثم `accounting.map_role {role: sales_revenue, branch: B2, account: 4105}`؛ ثم GE1 في B2 | السطر الثاني على 4105 بدل 4101، والباقي كما GE1. و`/accounting/why` لـ`sales_revenue` في B2 يعرض مرشحين، والفائز 4105 بوزن 8. (لا نستعمل دور الخزينة هنا لأن R5-4 يجعل حساب سطر الخزينة من الخزينة نفسها) |
+| GE12 | **قاعدة شركة (B5):** مجموعة قواعد `sale` إصدار 1 تبدل دور سطر الخصم إلى `expense_general`، مفعّلة من الغد (`rules.draft/validate/activate`)؛ ثم GE1 اليوم وGE1 غداً | اليوم: 4103 و`rule_source='template'` و`rule_set_version=1`. غداً: 5130 مكان 4103، و`rule_source='company'`، و`rule_set_id` المجموعة، و`rule_set_version` إصدارها. **قيد اليوم لم يتغير** |
+| M1 | `journal.post`: 5130 مدين 100، 3101 دائن 100، فرع B1 | 5130: +100 · 3101: −100؛ `kind='manual'`، والسطور بلا حقول قاعدة |
+
+**المخازن في القيود الذهبية:** GE1 وGE3 وGE11 وGE12 تمرر `warehouses: {inventory: W1}` (مخزن البيع في B1، أو B2 في GE11)، وGE4 تمرر `{inventory_transit: WT}` (مخزن من نوع `transit`؛ أنشئه في الاختبار إن لم يوجد). وكل سطر 1120 أو 1121 يحمل `warehouse_id` مخزنه. وGE1 بلا `warehouses` ⇒ 422 `warehouses`.
+
+**ملاحظة GE12:** في القالب سطرا خصم (3 في المجموعة النقدية و7 في الآجلة)؛ غيّر الاثنين. وإن كان اليوم آخر يوم في السنة المالية، فافتح السنة التالية قبل ترحيل الغد.
+
+**التحقق من كل قيد ذهبي:** السطور بالحساب والمبلغ والترتيب و`rule_line` حرفياً، ومجموع القيد 0، و`event_key/source_*/rule_*` صحيحة.
+
+## 7. الاختبارات (`ledger.test.mjs`)
+| # | الاختبار | المرجع |
+|---|---|---|
+| L1 | الدفتر بلا تعديل: `UPDATE` و`DELETE` على رأس وسطر يُرفضان لكل من `postgres` و`qayd_owner` و`qayd_app` | R2-04 §13 (2) |
+| L2 | التوازن عند COMMIT: إدراج مباشر بـ`su` لقيد سطراه 100 و−99 يفشل عند COMMIT ولا يبقى شيء؛ وسطر واحد يفشل؛ وسطر بلا فرع يُرفض؛ وسطر يُضاف لقيد من معاملة سابقة يُرفض بـ`LEDGER_LINE_OUTSIDE_ENTRY` | (1)، R2-05 |
+| L3 | القيود الذهبية GE1–GE10 | (3) |
+| L4 | دور بلا حساب (في شركة مستقلة كي لا يؤثر على غيره): إلغاء اشتقاق `treasury` الافتراضي بـ`su` (صف `account_determination` بحساب NULL و`valid_from` = اليوم) ⇒ GE1 يرفض بـ`NO_ACCOUNT_FOR_ROLE`، **وعدد القيود والسطور وقيمة عدّاد `journal` لم تتغير** | (18) |
+| L5 | حدث بلا قاعدة: حدث منصة جديد بـ`su` بلا مجموعة قواعد ⇒ `NO_POSTING_RULE` | A6 |
+| L6 | الفترات: شركة جديدة لها سنة مفتوحة تحوي اليوم و12 فترة؛ `periods.open_year` يفتح التالية متصلة؛ إدراج سنة بفجوة بـ`su` ⇒ رفض؛ تاريخ خارج كل السنوات ⇒ `NO_PERIOD`؛ و`set_profile` بشهر بداية جديد بعد السنة ⇒ `FISCAL_YEAR_EXISTS` | R2-04 §3 |
+| L7 | حالات الفترة: `closed` ترفض الحدث واليدوي والعكس؛ `soft_closed` ترفض الحدث وتقبل اليدوي والعكس بسبب | R2-04 §8 |
+| L8 | قفل الفرع: `periods.lock_branch` حتى أمس ⇒ قيد أمس في هذا الفرع يُرفض وفي فرع آخر يُقبل؛ قيد يدوي سطراه في فرعين أحدهما مقفل يُرفض؛ الرجوع بالقفل ⇒ `LOCK_BACKWARD`؛ قفل للغد ⇒ 422 | R2-04 §3 |
+| L9 | **F48:** قيد في فترة يُقفل (بـ`su`)، ثم `journal.reverse` بتاريخ اليوم في فترة مفتوحة ⇒ ينجح، والسطور معكوسة بالضبط، والرصيد صفر؛ عكس ثانٍ ⇒ 409؛ عكس بتاريخ الفترة المقفلة ⇒ 409؛ عكس العكس ⇒ 409؛ `journal.reverse` لقيد `event` ⇒ 409 | (8) |
+| L10 | القيد اليدوي: M1 ينجح؛ حساب مراقبة (1101) ⇒ 422 `lines`؛ غير متوازن ⇒ 422؛ حساب أب أو غير نشط ⇒ 422؛ فرع خارج نطاق المستخدم ⇒ 403؛ بلا سبب ⇒ 422 `reason`؛ وMFA كبقية أوامر الخطر العالي | R2-04 §3 |
+| L11 | البعد الإلزامي (B17): `accounts.require_dimension` على 5130 ببُعد `project`؛ M1 بلا البُعد ⇒ 422 `dimensions`، ومعه ينجح؛ قيدان بنفس الأبعاد يشتركان في `dimension_set_id` واحد | B17 |
+| L12 | الاشتقاق والإصدار: GE11 وGE12؛ و`/accounting/why` يطابق `resolve_account` في 200 سياق عشوائي (فرع/نشاط/تصنيف/نوع مخزن) | B4، B5 |
+| L13 | دفتر `tax` (B13): `ledger_post(..., p_book => 'tax')` لا يغيّر مجموع أي حساب في `main`، ورقمه من عدّاد `journal_tax`، ولا يظهر في `/ledger` و`/journal` | B13 |
+| L14 | **إقفال × ترحيل متزامنان** (7): 20 ترحيلاً متزامناً بتاريخ اليوم، وجلسة تأخذ `lock_period_exclusive` وتغيّر حالة فترة اليوم إلى `closed` ثم COMMIT. كل ترحيل إما نجح **وانتهى قبل** تغيير الحالة، أو رُفض بـ`PERIOD_CLOSED`. عدد القيود في الفترة = عدد الناجحين | (7) |
+| L15 | **200 ترحيل متزامن** (6) لـGE1 على 8 اتصالات: كلها تنجح، بلا deadlock، ومجموع حساب 4101 = −200,000، والأرقام في فرع B1 متصلة بلا تكرار | (6) |
+| L16 | القراءات: `/ledger/{account}` يعرض سطور GE1 لحساب 1101 بالترتيب وبالصفحات؛ مستخدم بنطاق فرع B1 لا يرى سطور B2؛ `/journal-sources` من المستند إلى قيده؛ `/journal/{entry}` بالسطور؛ تاريخ خاطئ ⇒ 422؛ بلا صلاحية ⇒ 403 | §10 |
+| L17 | العزل: شركتان في مجموعة واحدة؛ قيد في الأولى لا يظهر في قراءات الثانية، و`ledger_post` في سياق الثانية لا يقبل حساباً أو فرعاً من الأولى | (23) |
+| L18 | فحص آلي (G11 موسّع): لا كود حساب ولا اسم قطاع ولا اسم قالب في دوال الأستاذ الجديدة. أضف أسماءها إلى قائمة G11 في `accounting.test.mjs` | (26) |
+
+**العقود القديمة التي ستتغير:** `commands` (الأوامر الخمسة في C1 وعيّناتها في C2)، `reads` (عدد القراءات)، `rls` (`LEDGER` للجداول السبعة الجديدة)، `structure` (صفوف `FILL`، وعدد `fks` و`crossed`)، `products` (K6 لا يزال يمر). اكتب كل تعديل في النتائج.
+
+## 8. الطفرات المقترحة (12–16)
+1. قادح التوازن يقبل `sum(amount) <> 0` (أو يتحقق من `count >= 1`) ⇒ L2.
+2. حذف شرط `posted_txid` في قادح السطر ⇒ L2.
+3. `soft_closed` يقبل الحدث ⇒ L7.
+4. تجاهل `locked_through` ⇒ L8.
+5. الفحص بتاريخ الأصل لا تاريخ العكس ⇒ L9.
+6. حذف فحص `ALREADY_REVERSED` والفهرس الفريد معاً، أو حذف الفهرس وحده ⇒ L9.
+7. القيد اليدوي يقبل حساب مراقبة ⇒ L10.
+8. تجاهل متطابقة الحدث ⇒ GE7.
+9. المجموعة تُطبَّق عند غياب الصفة ⇒ GE8.
+10. عدم تجاوز السطر الصفري (يُدرج سطراً بمبلغ 0 فيكسره CHECK) أو تجاوز المجموعة كلها ⇒ GE2/GE10.
+11. `rule_set_version` من القالب دائماً ⇒ GE12.
+12. إشارة الدائن موجبة ⇒ GE1 والتوازن.
+13. البعد الإلزامي غير مفحوص ⇒ L11.
+14. `dimension_set` تنشئ مجموعة جديدة دائماً ⇒ L11.
+15. ترحيل بلا `lock_period_shared` ⇒ L14.
+16. القراءة لا تحصر الفروع بالنطاق ⇒ L16.
+
+## 9. بوابة السرعة (`npm run perf:ledger`)
+أداة جديدة بنمط `perf:stock`: شركة بحجم L (100,000 قيد سابق تقريباً، كل قيد 5 أسطر)، ثم:
+- `ledger_post` لـGE1: **p95 ≤ 15ms** على 500 ترحيل.
+- كلفة المحرك فوق قيد يدوي بالسطور نفسها: **≤ 5ms** (p95 للأول ناقص p95 للثاني).
+- `/ledger/{account}` الصفحة الأولى لحساب 1101 بعد الحجم: **p95 ≤ 50ms**.
+- لا انحدار p95 أكبر من 20% في `perf:pg2` و`perf:stock`.
+اكتب الأرقام في النتائج. هدف لم يتحقق يُكتب بأرقامه ولا يُخفى.
+
+## 10. القبول
+`test:pg2` برمز 0 (العدد السابق 259 + اختبارات `ledger`)، و12–16 طفرة مكشوفة، و`perf:ledger` بأرقامه، وفرق الملفات الممنوعة و0001–0040 فارغ. ثم **توقف** لفحص Claude.
+
+## 11. نتائج التنفيذ
+(يملؤها Gemini بشكل `R5-01-PLAN.md` §6)
