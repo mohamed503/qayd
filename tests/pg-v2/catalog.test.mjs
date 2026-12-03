@@ -28,7 +28,7 @@ const GROUPS = {
 const ALL = Object.values(GROUPS).flatMap(([k]) => k);
 const UNBUILT = ['pharmacy', 'rental', 'integrations'].flatMap((g) => GROUPS[g][0]);
 const HIGH = words(`company.manage company.export members.invite members.suspend roles.manage coa.manage accounting.rules.manage templates.apply payroll.view payroll.manage payroll.approve
-  journal.reverse periods.close periods.reopen writeoff.approve reservations.write_off fx.approve bank.reconcile approvals.manage integrations.manage devices.approve devices.transfer guests.export tracking.view payments.disburse`);
+  journal.post journal.reverse periods.close periods.reopen writeoff.approve reservations.write_off fx.approve bank.reconcile approvals.manage integrations.manage devices.approve devices.transfer guests.export tracking.view payments.disburse`);
 const SCOPE = {
   register: words('pos.sell pos.shift.open pos.shift.close_own pos.shift.close_any pos.discount pos.exchange pos.view stock.availability_others stock_requests.create catalog.view'),
   warehouse: words('inventory.view inventory.receive inventory.adjust inventory.dispose transfers.create transfers.approve audit.count audit.approve stock.lot_override stock_requests.respond'),

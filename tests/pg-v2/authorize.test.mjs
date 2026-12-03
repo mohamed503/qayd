@@ -132,7 +132,8 @@ test('P6 المصفوفة: 20 ألف حالة عشوائية = النموذج ا
       const exception = g.bool(0.3);
       if (exception) {
         const effect = g.bool(0.4) ? 'deny' : 'allow';
-        const key = g.pick(KEYS.filter((k) => effect === 'deny' || k !== 'templates.apply'));
+        // الخطر العالي لا يُسمح باستثناء (مراجعة R5-2: journal.post صار high)
+        const key = g.pick(KEYS.filter((k) => effect === 'deny' || !['templates.apply', 'journal.post'].includes(k)));
         const sig = JSON.stringify([key, effect, s]);
         if (seen.has(sig)) continue;
         seen.add(sig);

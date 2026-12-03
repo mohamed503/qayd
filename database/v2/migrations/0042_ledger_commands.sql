@@ -11,6 +11,18 @@ INSERT INTO app.command_types (type, version, scope, handler, permission, scope_
   ('accounts.require_dimension', 1, 'company', 'do_accounts_require_dimension', 'coa.manage', 'company', 'high', false, false, false, 1, '{account,dimension}', true, NULL, NULL, '{}');
 ALTER TABLE app.command_types FORCE ROW LEVEL SECURITY;
 
+-- مراجعة R5-2 (قرار المالك): القيد اليدوي أخطر باب للتلاعب، فخطره عالٍ ويطلب MFA كعكس القيد
+-- (FORCE RLS على الكتالوج يحجب التحديث بصمت، فيُرفع ويعاد في المعاملة نفسها، ويُفحص أن الصف تغيّر)
+ALTER TABLE app.permissions NO FORCE ROW LEVEL SECURITY;
+DO $$
+DECLARE n integer;
+BEGIN
+  UPDATE app.permissions SET risk = 'high' WHERE key = 'journal.post' AND risk = 'normal';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 1 THEN RAISE EXCEPTION 'journal.post risk not raised (% rows)', n; END IF;
+END $$;
+ALTER TABLE app.permissions FORCE ROW LEVEL SECURITY;
+
 CREATE OR REPLACE FUNCTION app_private.entity_of(p_action text) RETURNS text
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, app, pg_temp AS $$
   SELECT CASE
@@ -239,6 +251,8 @@ DECLARE
   v_from date;
   v_to date;
   v_after_date date;
+  v_after_entry uuid;
+  v_after_line smallint;
 BEGIN
   IF app_private.can('accounting.rules.manage') THEN
     v_all := true;
@@ -249,18 +263,20 @@ BEGIN
   END IF;
   v_from := p_from;
   v_to := p_to;
+  -- المؤشر سطر لا قيد: قيد بسطرين على الحساب نفسه لا يُقطع بين صفحتين
   IF p_after IS NOT NULL THEN
-    SELECT e.entry_date INTO v_after_date FROM app.journal_entries e WHERE e.company_id = c AND e.id = p_after;
+    SELECT l.entry_date, l.entry_id, l.line_no INTO v_after_date, v_after_entry, v_after_line
+    FROM app.journal_lines l WHERE l.company_id = c AND l.id = p_after AND l.account_id = p_account;
     IF v_after_date IS NULL THEN RETURN; END IF;
   END IF;
   RETURN QUERY
-  SELECT l.entry_id AS id, l.entry_id, l.line_no, l.entry_date, l.branch_id, l.amount, l.currency, l.amount_tx, l.rate,
+  SELECT l.id, l.entry_id, l.line_no, l.entry_date, l.branch_id, l.amount, l.currency, l.amount_tx, l.rate,
          l.activity_id, l.cost_center_id, l.dimension_set_id, l.warehouse_id, l.rule_set_version, l.rule_line, l.memo
   FROM app.journal_lines l
   WHERE l.company_id = c AND l.account_id = p_account AND l.book = 'main'
     AND (v_from IS NULL OR l.entry_date >= v_from)
     AND (v_to IS NULL OR l.entry_date <= v_to)
-    AND (v_after_date IS NULL OR (l.entry_date, l.entry_id) > (v_after_date, p_after))
+    AND (v_after_date IS NULL OR (l.entry_date, l.entry_id, l.line_no) > (v_after_date, v_after_entry, v_after_line))
     AND (v_all OR l.branch_id = ANY (v_branches))
   ORDER BY l.entry_date, l.entry_id, l.line_no
   LIMIT 101;

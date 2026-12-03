@@ -570,6 +570,11 @@ test('L10 القيد اليدوي M1، ومنع المراقبة وغير الم
   assert.equal(must(await acctNoMfa.run('journal.reverse', {
     entry: m1, date: d, reason: 'عكس بلا mfa',
   }), 403).body.error, 'MFA_REQUIRED');
+  // مراجعة R5-2 (قرار المالك): القيد اليدوي نفسه خطر عالٍ ⇒ MFA
+  assert.equal(must(await acctNoMfa.run('journal.post', {
+    branch: B1, date: d, reason: 'قيد بلا mfa',
+    lines: [{ account: a5130, debit: '1.000', branch: B1 }, { account: a3101, credit: '1.000', branch: B1 }],
+  }), 403).body.error, 'MFA_REQUIRED');
   no500(app);
 });
 
@@ -887,5 +892,35 @@ test('L18 (G11 موسّع) لا كود حساب ولا اسم قطاع ولا ا
       assert.ok(!new RegExp(`'${r}'`).test(clean), `${f.proname}: دور ${r} حرفي`);
     }
   }
+  no500(app);
+});
+
+test('L19 (مراجعة R5-2) ترقيم كشف الحساب بالسطر: قيد بسطرين على الحساب نفسه لا يُقطع بين صفحتين', async () => {
+  const { app, boss, su } = await setup();
+  const d = await today(su);
+  const a5130 = await acc(su, '5130');
+  const a3101 = await acc(su, '3101');
+  // 51 قيداً يدوياً، في كل منها سطران مدينان على 5130 ⇒ 102 سطر: الحد بين الصفحتين يقع داخل القيد الخمسين
+  await su.query('BEGIN');
+  await su.query('SELECT * FROM app.begin_context($1, $2)', [token('u1'), C1]);
+  for (let i = 0; i < 51; i += 1) {
+    await su.query('SELECT app_private.ledger_manual($1, $2, $3::date, $4::jsonb, NULL, $5)', [v7(), B1, d, JSON.stringify([
+      { account: a5130, debit: '1.000', branch: B1 }, { account: a5130, debit: '2.000', branch: B1 }, { account: a3101, credit: '3.000', branch: B1 },
+    ]), 'ترقيم L19']);
+  }
+  await su.query('COMMIT');
+  const want = (await su.query('SELECT count(*)::int AS n FROM app.journal_lines WHERE company_id = $1 AND account_id = $2', [C1, a5130])).rows[0].n;
+  assert.ok(want >= 102);
+  const seen = new Set();
+  let after = null;
+  let pages = 0;
+  do {
+    const body = must(await boss.get(`${P()}/ledger/${a5130}${after ? `?after=${after}` : ''}`), 200).body;
+    for (const it of body.items) seen.add(`${it.entry_id}:${it.line_no}`);
+    after = body.next;
+    pages += 1;
+  } while (after && pages < 10);
+  assert.equal(pages, 2);
+  assert.equal(seen.size, want);
   no500(app);
 });

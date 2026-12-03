@@ -137,6 +137,7 @@ CREATE TABLE app.journal_lines (
   company_id       uuid NOT NULL REFERENCES app.companies (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   entry_id         uuid NOT NULL,
   line_no          smallint NOT NULL CHECK (line_no >= 1 AND line_no <= 500),
+  id               uuid NOT NULL DEFAULT app_private.new_id(),
   book             text NOT NULL CHECK (book IN ('main', 'tax')),
   entry_date       date NOT NULL,
   account_id       uuid NOT NULL,
@@ -153,6 +154,7 @@ CREATE TABLE app.journal_lines (
   rule_line        smallint CHECK (rule_line IS NULL OR (rule_line >= 1 AND rule_line <= 500)),
   memo             text CHECK (memo IS NULL OR (char_length(memo) >= 1 AND char_length(memo) <= 200)),
   PRIMARY KEY (company_id, entry_id, line_no),
+  UNIQUE (company_id, id), -- مؤشر ترقيم كشف الحساب لكل سطر (مراجعة R5-2: قيد بسطرين على الحساب نفسه)
   CHECK ((rule_set_version IS NULL) = (rule_line IS NULL)),
   FOREIGN KEY (company_id, entry_id) REFERENCES app.journal_entries (company_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   FOREIGN KEY (company_id, account_id) REFERENCES app.accounts (company_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT,
