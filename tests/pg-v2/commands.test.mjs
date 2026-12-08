@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -135,6 +135,9 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'stock.adjust', { warehouse: W, lines: [{ variant: v2, qty: 1 }], reason: 'عدّ الرف' }, { action: 'stock_adjusted', entity: 'stock_document' });
   const sd = await run(boss, 'stock.dispose', { warehouse: W, kind: 'damage', lines: [{ variant: v2, qty: 1 }], reason: 'تلف' }, { action: 'stock_disposed', entity: 'stock_document' });
   await run(boss, 'stock.reverse', { document: sd.id, reason: 'سُجّل خطأ' }, { action: 'stock_reversed', entity: 'stock_document' });
+  // R5-3: التخفيض إلى صافي القيمة وعكسه
+  await run(boss, 'stock.writedown', { warehouse: W, variant: v2, amount: 1, reason: 'هبوط السعر' }, { action: 'stock_writedown_recorded', entity: 'stock_writedown' });
+  await run(boss, 'stock.writedown_reverse', { warehouse: W, variant: v2, amount: 1, reason: 'تعافى السعر' }, { action: 'stock_writedown_reversed', entity: 'stock_writedown' });
   // R4-3: الزبائن والحجوزات
   const cus = await run(boss, 'customers.create', { name: 'زبون', phone: '0911111111', branch: ID.branch(1) }, { action: 'customer_created', entity: 'customer' });
   await run(boss, 'customers.update', { customer: cus.id, name: 'زبون', phone: '0911111111', verified: true }, { action: 'customer_updated', entity: 'customer', expected: 1 });
@@ -237,7 +240,7 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     factor: 12, cost: 5, source: 'فاتورة مورد', components: [], template: 'clothing', definition: id, values: ['أ'], parent: id,
     code: 'X1', type: 'expense', posting: true, control: 'inventory', account: id, dimension: id, rule_set: id, event: 'expense', valid_from: '2030-01-01',
     lines: [{ line: 1, group: 1, side: 'debit', amount: 'net', role: 'cogs' }, { line: 2, group: 1, side: 'credit', amount: 'net', role: 'cogs' }], conditions: [],
-    fiscal_start_month: 1, rounding_cap: 0.01, warehouse_kind: 'sales', date: '2026-01-15', through: '2026-01-15', entry: id, description: 'وصف' };
+    fiscal_start_month: 1, rounding_cap: 0.01, warehouse_kind: 'sales', date: '2026-01-15', through: '2026-01-15', entry: id, description: 'وصف', amount: 5 };
   const place = { activity: { code: 'A', name: 'x', sector: 'shop' }, branch: { code: 'B', name: 'x' }, warehouse: { code: 'W', name: 'x' } };
   const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}), ...(type === 'journal.post' ? { lines: [{ account: id, debit: '10.000', branch: id }, { account: id, credit: '10.000', branch: id }] } : {}), ...(type === 'accounts.require_dimension' ? { dimension: 'truck' } : {}) });
   const evil = ["'; DROP TABLE app.roles; --", '\u0000', '\ud800', 'A'.repeat(700), 0, -1, 1e308, true, [], {}, [[1]], { $ne: null }, '<script>'];

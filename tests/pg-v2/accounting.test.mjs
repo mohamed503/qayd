@@ -54,7 +54,7 @@ test('G1 شركة جديدة بدفتر كامل: الدليل والملف وح
   const n = async (t, co) => (await su.query(`SELECT count(*)::int AS n FROM app.${t} WHERE company_id = $1`, [co])).rows[0].n;
   for (const co of [c, C1]) {
     assert.equal(await n('accounts', co), 51);
-    assert.equal(await n('account_determination', co), 45);
+    assert.equal(await n('account_determination', co), 46); // R5-3: ‏45 افتراضياً + المخزون لمخزن العبور (1121)
     const p = (await su.query('SELECT template_key, template_version, rounding_cap, tax_regime, inventory_method FROM app.accounting_profiles WHERE company_id = $1', [co])).rows[0];
     assert.deepEqual([p.template_key, p.template_version, p.rounding_cap, p.tax_regime, p.inventory_method], ['general', 1, '0.010', 'none', 'perpetual']);
   }
@@ -73,7 +73,7 @@ test('G2 قواعد القالب كلها متوازنة رمزياً، وحال
   const bad = (await su.query(`SELECT s.event_key FROM app.template_rule_sets s
     WHERE app_private.rule_unbalanced(s.event_key, app_private.template_lines(s.template_key, s.version, s.event_key))`)).rows;
   assert.deepEqual(bad, []);
-  assert.equal((await su.query('SELECT count(*)::int AS n FROM app.template_rule_sets')).rows[0].n, 29);
+  assert.equal((await su.query('SELECT count(*)::int AS n FROM app.template_rule_sets')).rows[0].n, 31); // R5-3: + stock_writedown وعكسه
   // بيع آجل: إيراد 100، خصم 10، ضريبة 0 ⇒ إجمالي 90؛ تكلفة 60. مجموعة النقد لا تنطبق.
   const amounts = { revenue: 100, discount: 10, tax: 0, total: 90, cost: 60 };
   const lines = SALE.filter((l) => l.group !== 1).map((l) => [l.role, (l.side === 'debit' ? 1 : -1) * amounts[l.amount]]);
@@ -303,7 +303,7 @@ test('G10 (B16) تطبيق قالب ينقطع في منتصفه ⇒ لا أثر
   const n = async (t) => (await su.query(`SELECT count(*)::int AS n FROM app.${t} WHERE company_id = $1`, [bare])).rows[0].n;
   assert.deepEqual([await n('accounts'), await n('account_determination'), await n('accounting_profiles')], [0, 0, 0]);
   await su.query("SELECT app_private.apply_accounting_template($1, 'general', NULL)", [bare]);
-  assert.deepEqual([await n('accounts'), await n('account_determination'), await n('accounting_profiles')], [51, 45, 1]);
+  assert.deepEqual([await n('accounts'), await n('account_determination'), await n('accounting_profiles')], [51, 46, 1]); // R5-3: + اشتقاق مخزن العبور
   // عبر الأمر: القالب نفسه مطبق ⇒ 409، وقالب آخر ⇒ 409، وغير موجود ⇒ 404؛ ولا أثر
   const before = (await su.query('SELECT count(*)::int AS n FROM app.accounts')).rows[0].n;
   assert.equal(must(await boss.run('accounting.apply_template', { template: 'general' }), 409).body.error, 'STATE_CONFLICT');

@@ -377,7 +377,7 @@ test('S10 قائمة الأنواع واحدة تغطي R2-02 (F40)، وبطاق
   assert.deepEqual(keys.filter((x) => x.manual).map((x) => x.key), ['adjustment', 'damage', 'loss', 'opening']);
   // لا نوع حركة نصي في جدول آخر: المستند يشير إلى القائمة
   const fk = (await app.su.query(`SELECT conrelid::regclass::text AS t FROM pg_constraint WHERE contype = 'f' AND confrelid = 'app.stock_movement_types'::regclass`)).rows.map((x) => x.t);
-  assert.deepEqual(fk, ['app.stock_documents']);
+  assert.deepEqual(fk.sort(), ['app.stock_documents', 'app.stock_posting_rules']); // R5-3: قاعدة ترحيل المخزون تشير إلى القائمة نفسها
   // بطاقة الصنف على 200 ألف حركة: مسح عكسي لمفتاح الرصيد
   const v = await make('بطاقة');
   await app.su.query('BEGIN; SET LOCAL session_replication_role = replica');

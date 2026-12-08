@@ -129,6 +129,9 @@ export const COMMANDS = {
   'stock.adjust': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty: delta, cost: optional(money), lots: optional(list(lotItem, 200)), serials: optional(list(serialOut, 200)), gs1: optional(gs1Text) }), 500), reason: required }),
   'stock.dispose': company({ warehouse: uuid, kind: oneOf('damage', 'loss'), lines: list(object({ variant: uuid, qty, lots: optional(list(lotItem, 200)), serials: optional(list(serialOut, 200)) }), 500), reason: required }),
   'stock.reverse': company({ document: uuid, reason: required }),
+  // التخفيض إلى صافي القيمة القابلة للتحقق وعكسه (R5-03)
+  'stock.writedown': company({ warehouse: uuid, variant: uuid, amount: positive, reason: required }),
+  'stock.writedown_reverse': company({ warehouse: uuid, variant: uuid, amount: positive, reason: required }),
   'customers.create': company({ name, phone, branch: uuid }),
   'customers.update': company({ customer: uuid, name, phone, verified: flag, reason }, { needsVersion: true }),
   'reservations.reserve': company({ branch: uuid, warehouse: uuid, customer: uuid, source: oneOf('phone', 'whatsapp', 'facebook', 'walk_in', 'storefront', 'other'),

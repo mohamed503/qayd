@@ -175,8 +175,15 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     );
     await su.query('COMMIT');
   }
+  // R5-3: تخفيض مخزون لكل شركة على قيدها
+  await su.query(`INSERT INTO app.inventory_writedowns (company_id, id, warehouse_id, variant_id, kind, amount, entry_id, reason, actor_id, operation_id)
+    SELECT e.company_id, CASE e.company_id WHEN '${ID.company(1)}' THEN '${uid(988301)}'::uuid ELSE '${uid(988302)}'::uuid END,
+      CASE e.company_id WHEN '${ID.company(1)}' THEN '${ID.warehouse(1)}'::uuid ELSE '${ID.warehouse(2)}'::uuid END,
+      CASE e.company_id WHEN '${ID.company(1)}' THEN '${uid(981010)}'::uuid ELSE '${uid(981012)}'::uuid END,
+      'writedown', 1, e.id, 'تخفيض', '${ID.user(1)}', '${uid(1)}'
+    FROM app.journal_entries e WHERE e.company_id IN ('${ID.company(1)}', '${ID.company(2)}')`);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 262); // R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
+  assert.equal(fks.length, 272); // R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
   const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|dimension_set_items_company_id_definition_id_value_id)/;
   // R4-3: claim الحجز بسلة أيضاً يرفضه قيد المصدر الواحد قبل المفتاح
@@ -188,7 +195,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     return (await su.query(`SELECT * FROM ${t} ${key ? `WHERE ${key} = $1` : ''} ORDER BY 1 LIMIT 1`, key ? [ID.company(n)] : [])).rows[0];
   };
   const PLATFORM = ['app.accounting_event_sources', 'app.accounting_event_identities', 'app.template_accounts', 'app.template_role_accounts',
-    'app.template_rule_sets', 'app.template_rule_lines', 'app.template_rule_conditions'];
+    'app.template_rule_sets', 'app.template_rule_lines', 'app.template_rule_conditions', 'app.stock_posting_rules', 'app.template_kind_accounts'];
   let k = 0;
   let crossed = 0;
   for (const fk of fks) {
@@ -265,7 +272,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (err.code !== '23503') throw new Error(`${fk.name}: ${err.code} ${err.message}`);
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 139); // R5-1: ‏9 للمحرك
+  assert.equal(crossed, 142); // R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });

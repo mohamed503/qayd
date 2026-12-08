@@ -40,9 +40,11 @@ CATALOG.template_attributes = ['catalog_read'];
 // R5-1: الدليل والقواعد والاشتقاق جداول شركة؛ والقوالب والأدوار والأحداث منصة للقراءة.
 const LEDGER = Object.fromEntries(['accounting_profiles', 'accounts', 'cost_centers', 'dimension_definitions', 'dimension_values', 'posting_rule_sets',
   'posting_rule_lines', 'posting_conditions', 'account_determination',
-  'fiscal_years', 'periods', 'branch_locks', 'dimension_sets', 'dimension_set_items', 'account_dimension_rules', 'journal_entries', 'journal_lines'].map((t) => [t, ['tenant']]));
+  'fiscal_years', 'periods', 'branch_locks', 'dimension_sets', 'dimension_set_items', 'account_dimension_rules', 'journal_entries', 'journal_lines',
+  'inventory_writedowns'].map((t) => [t, ['tenant']])); // R5-3
 for (const t of ['accounting_templates', 'posting_roles', 'accounting_event_types', 'accounting_event_sources', 'accounting_event_identities',
-  'template_accounts', 'template_role_accounts', 'template_rule_sets', 'template_rule_lines', 'template_rule_conditions']) CATALOG[t] = ['catalog_read'];
+  'template_accounts', 'template_role_accounts', 'template_rule_sets', 'template_rule_lines', 'template_rule_conditions',
+  'stock_posting_rules', 'template_kind_accounts']) CATALOG[t] = ['catalog_read']; // R5-3
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],
