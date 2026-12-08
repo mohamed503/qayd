@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
 import { assertCommands, COMMANDS } from '../../server/v2/commands/registry.js';
-import { ID, pool as makePool, ROLE, uid } from './harness.mjs';
+import { ID, pool as makePool, ROLE, token, uid } from './harness.mjs';
 import { must, PW, startApp } from './app.mjs';
 import { person, snapshot, v7 } from './ops-kit.mjs';
 import { enroll } from './device-kit.mjs';
@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -209,6 +209,30 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const rsX = await run(boss, 'rules.draft', { event: 'expense', valid_from: dayX, lines: expX, conditions: [{ group: 1, attribute: 'settlement', operator: 'eq', values: ['cash'] }, { group: 2, attribute: 'settlement', operator: 'eq', values: ['credit'] }] }, { action: 'rule_set_drafted', entity: 'posting_rule_set' });
   await run(boss, 'rules.validate', { rule_set: rsX.id }, { action: 'rule_set_validated', entity: 'posting_rule_set' });
   await run(boss, 'rules.activate', { rule_set: rsX.id, reason: 'تفعيل اختبار' }, { action: 'rule_set_activated', entity: 'posting_rule_set' });
+  // R5-4: الأطراف والخزائن والقبض والصرف والتخصيص والمخصص
+  const a1101 = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '1101'", [ID.company(1)])).rows[0].id;
+  const pX = await run(boss, 'parties.create', { kind: 'organization', name: 'طرف C1', roles: ['customer', 'supplier'] }, { action: 'party_created', entity: 'party' });
+  await run(boss, 'parties.add_role', { party: pX.id, role: 'courier' }, { action: 'party_role_added', entity: 'party' });
+  await run(boss, 'credit.set_limit', { party: pX.id, limit: 1000 }, { action: 'party_credit_limit_set', entity: 'party' });
+  const tX = await run(boss, 'treasuries.create', { kind: 'safe', name: 'خزنة C1', branch: ID.branch(1), account: a1101 }, { action: 'treasury_created', entity: 'treasury' });
+  const tY = await run(boss, 'treasuries.create', { kind: 'safe', name: 'خزنة C1 ب', branch: ID.branch(1, 2), account: a1101 }, { action: 'treasury_created', entity: 'treasury' });
+  // بيع آجل مباشر عبر المحرك (لا أمر بيع في هذه المرحلة) ⇒ بند مدين للطرف
+  await app.su.query('BEGIN');
+  await app.su.query('SELECT * FROM app.begin_context($1, $2)', [token('u1'), ID.company(1)]);
+  const saleX = (await app.su.query(`SELECT app_private.ledger_post($1, 'sale', 'sale', $2, $3::date, $4, '{"revenue":100,"discount":0,"tax":0,"total":100,"cost":0}', '{"settlement":"credit"}', $5::jsonb) AS id`,
+    [v7(), v7(), dayX, ID.branch(1), JSON.stringify({ parties: { receivables: pX.id } })])).rows[0].id;
+  await app.su.query('COMMIT');
+  const dX = (await app.su.query("SELECT id FROM app.open_items WHERE entry_id = $1 AND side = 'debit'", [saleX])).rows[0].id;
+  const payX = await run(boss, 'payments.receive', { party: pX.id, branch: ID.branch(1), date: dayX, splits: [{ treasury: tX.id, amount: 60, channel: 'cash' }] }, { action: 'payment_received', entity: 'payment' });
+  const kX = (await app.su.query("SELECT o.id FROM app.open_items o JOIN app.payment_splits s ON s.company_id = o.company_id AND s.entry_id = o.entry_id WHERE s.payment_id = $1 AND o.side = 'credit'", [payX.id])).rows[0].id;
+  await run(boss, 'payments.allocate', { debit_item: dX, credit_item: kX, amount: 20 }, { action: 'allocation_recorded', entity: 'allocation' });
+  await run(boss, 'payments.disburse', { party: pX.id, branch: ID.branch(1), date: dayX, splits: [{ treasury: tX.id, amount: 10, channel: 'cash' }], reason: 'سداد C1' }, { action: 'payment_disbursed', entity: 'payment' });
+  await run(boss, 'receivables.set_allowance', { target: 5, reason: 'تقدير C1' }, { action: 'credit_allowance_set', entity: 'credit_allowance' });
+  await run(boss, 'receivables.write_off', { open_item: dX, amount: 10, reason: 'شطب C1' }, { action: 'receivable_written_off', entity: 'open_item' });
+  const trX = await run(boss, 'treasury.transfer', { from: tX.id, to: tY.id, amount: 5 }, { action: 'treasury_transfer_sent', entity: 'treasury_transfer' });
+  const keeperX = await person(app, 'owner', { mfa: true });
+  await run(keeperX, 'treasury.receive_transfer', { transfer: trX.id, counted: 5 }, { action: 'treasury_transfer_received', entity: 'treasury_transfer' });
+  await run(boss, 'treasury.count', { treasury: tX.id, counted: 44, reason: 'عد C1' }, { action: 'treasury_counted', entity: 'treasury' });
   await app.su.query(`INSERT INTO app.accounting_templates (key, version, name, review_kind, reviewed_at) VALUES ('general', 2, 'عام 2', 'claude_professional', now());
     INSERT INTO app.template_accounts SELECT template_key, 2, code, name, type, parent_code, is_posting, control_kind FROM app.template_accounts WHERE template_key = 'general' AND version = 1;
     INSERT INTO app.template_role_accounts SELECT template_key, 2, role, code FROM app.template_role_accounts WHERE template_key = 'general' AND version = 1;`);
@@ -240,9 +264,11 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     factor: 12, cost: 5, source: 'فاتورة مورد', components: [], template: 'clothing', definition: id, values: ['أ'], parent: id,
     code: 'X1', type: 'expense', posting: true, control: 'inventory', account: id, dimension: id, rule_set: id, event: 'expense', valid_from: '2030-01-01',
     lines: [{ line: 1, group: 1, side: 'debit', amount: 'net', role: 'cogs' }, { line: 2, group: 1, side: 'credit', amount: 'net', role: 'cogs' }], conditions: [],
-    fiscal_start_month: 1, rounding_cap: 0.01, warehouse_kind: 'sales', date: '2026-01-15', through: '2026-01-15', entry: id, description: 'وصف', amount: 5 };
+    fiscal_start_month: 1, rounding_cap: 0.01, warehouse_kind: 'sales', date: '2026-01-15', through: '2026-01-15', entry: id, description: 'وصف', amount: 5,
+    roles: ['customer'], party: id, splits: [{ treasury: id, amount: 5, channel: 'cash' }], allocations: [], recovery: false, debit_item: id, credit_item: id,
+    from: id, to: id, counted: 5, treasury: id, limit: 5, target: 5, open_item: id };
   const place = { activity: { code: 'A', name: 'x', sector: 'shop' }, branch: { code: 'B', name: 'x' }, warehouse: { code: 'W', name: 'x' } };
-  const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}), ...(type === 'journal.post' ? { lines: [{ account: id, debit: '10.000', branch: id }, { account: id, credit: '10.000', branch: id }] } : {}), ...(type === 'accounts.require_dimension' ? { dimension: 'truck' } : {}) });
+  const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}), ...(type === 'journal.post' ? { lines: [{ account: id, debit: '10.000', branch: id }, { account: id, credit: '10.000', branch: id }] } : {}), ...(type === 'accounts.require_dimension' ? { dimension: 'truck' } : {}), ...(type === 'parties.create' ? { kind: 'person' } : {}), ...(type === 'treasuries.create' ? { kind: 'safe' } : {}) });
   const evil = ["'; DROP TABLE app.roles; --", '\u0000', '\ud800', 'A'.repeat(700), 0, -1, 1e308, true, [], {}, [[1]], { $ne: null }, '<script>'];
   const before = await snapshot(app.su);
   let n = 0;
@@ -257,6 +283,7 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
       for (const v of evil) {
         if (['name', 'reason', 'label', 'unit', 'source', 'description'].includes(k) && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // نص حر سليم
         if (Array.isArray(v) && v.length === 0 && ['grants', 'permissions', 'limits', 'values', 'options', 'components'].includes(k)) continue; // قائمة فارغة سليمة
+        if (type === 'receivables.set_allowance' && k === 'target' && v === 0) continue; // مخصص صفري هدف سليم
         const r = await send({ ...good(type), [k]: v });
         assert.ok([403, 404, 409, 422].includes(r.status), `${type} ${k} ${JSON.stringify(v)}: ${r.status} ${r.text}`);
         assert.doesNotMatch(r.text, /syntax|relation|PL\/pgSQL|node_modules|invalid input|constraint/i);

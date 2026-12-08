@@ -41,7 +41,8 @@ CATALOG.template_attributes = ['catalog_read'];
 const LEDGER = Object.fromEntries(['accounting_profiles', 'accounts', 'cost_centers', 'dimension_definitions', 'dimension_values', 'posting_rule_sets',
   'posting_rule_lines', 'posting_conditions', 'account_determination',
   'fiscal_years', 'periods', 'branch_locks', 'dimension_sets', 'dimension_set_items', 'account_dimension_rules', 'journal_entries', 'journal_lines',
-  'inventory_writedowns'].map((t) => [t, ['tenant']])); // R5-3
+  'inventory_writedowns', // R5-3
+  'party_roles', 'treasuries', 'treasury_balances', 'party_balances', 'open_items', 'allocations', 'payments', 'payment_splits', 'treasury_transfers'].map((t) => [t, ['tenant']])); // R5-4
 for (const t of ['accounting_templates', 'posting_roles', 'accounting_event_types', 'accounting_event_sources', 'accounting_event_identities',
   'template_accounts', 'template_role_accounts', 'template_rule_sets', 'template_rule_lines', 'template_rule_conditions',
   'stock_posting_rules', 'template_kind_accounts']) CATALOG[t] = ['catalog_read']; // R5-3

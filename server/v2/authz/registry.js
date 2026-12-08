@@ -51,6 +51,13 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/journal-sources': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'branch', fn: 'app.list_entries_by_source', page: 100, filters: [{ name: 'type', type: 'text' }, { name: 'source', type: 'uuid' }] },
   '/api/v2/companies/{id}/accounting/why': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.explain_account', page: 1, filters: [{ name: 'role', type: 'text' }, { name: 'date', type: 'date' }, { name: 'branch', type: 'uuid' }, { name: 'activity', type: 'uuid' }, { name: 'category', type: 'uuid' }, { name: 'warehouse_kind', type: 'text' }] },
   '/api/v2/companies/{id}/fiscal-years': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_fiscal_years', page: 100 },
+  // الأطراف والخزائن والبنود المفتوحة والسندات (R5-04)
+  '/api/v2/companies/{id}/parties': { permissions: ['customers.view', 'procurement.view', 'reports.finance'], scope: 'any', fn: 'app.list_parties', page: 100, filters: [{ name: 'role', type: 'text' }] },
+  '/api/v2/companies/{id}/parties/{party}/statement': { permissions: ['reports.finance', 'customers.view'], scope: 'branch', fn: 'app.read_party_statement', page: 1, param: 'party', filters: [{ name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
+  '/api/v2/companies/{id}/open-items': { permissions: ['reports.finance', 'payments.collect'], scope: 'branch', fn: 'app.list_open_items', page: 100, filters: [{ name: 'party', type: 'uuid' }, { name: 'account', type: 'uuid' }] },
+  '/api/v2/companies/{id}/aging': { permissions: ['reports.finance'], scope: 'any', fn: 'app.list_aging', page: 100, filters: [{ name: 'account', type: 'uuid' }, { name: 'as_of', type: 'date' }] },
+  '/api/v2/companies/{id}/treasuries': { permissions: ['reports.finance', 'treasury.count'], scope: 'branch', fn: 'app.list_treasuries', page: 100 },
+  '/api/v2/companies/{id}/payments/{payment}': { permissions: ['payments.collect', 'payments.disburse', 'reports.finance'], scope: 'branch', fn: 'app.read_payment', page: 1, param: 'payment' },
   '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },

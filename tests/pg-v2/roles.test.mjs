@@ -78,7 +78,9 @@ test('T3 كل دالة: search_path بـ pg_temp أخيراً وبلا PUBLIC، 
     // R4-1: ثوابت الكتالوج المؤجلة تعمل عند COMMIT بهوية المالك
     'check_variant_shape', 'check_product_variants', 'check_stock_tracking',
     // R5-2: ثابت توازن القيد المؤجل يعمل عند COMMIT بهوية المالك
-    'check_journal_balance'];
+    'check_journal_balance',
+    // R5-4: ثابت مجموع أجزاء السند المؤجل يعمل عند COMMIT بهوية المالك
+    'check_payment_splits'];
   for (const r of definer.rows) assert.equal(r.d, r.x || HELPERS.includes(r.f), r.f);
   // مخالفات متعمدة
   await su.query("CREATE FUNCTION app.bad1() RETURNS int LANGUAGE sql SET search_path = pg_catalog, app AS 'SELECT 1'; REVOKE ALL ON FUNCTION app.bad1() FROM PUBLIC");

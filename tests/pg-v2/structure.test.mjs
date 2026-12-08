@@ -164,15 +164,35 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
   const { su } = await database();
   await su.query(FILL);
   // R5-2: قيدان متوازنان في C1 وC2 (مع سياق الشركة لتمرير قادح التوازن المؤجل)
+  // R5-4: لكل شركة طرف بدور وخزنتان (نقدية ببند رصيد وبنك)، وبيع نقدي وآجل وقبض، ثم سند بجزئه وتخصيص وتحويل خزائن
   for (const [n, br, wh] of [[1, ID.branch(1), ID.warehouse(1)], [2, ID.branch(2), ID.warehouse(2)]]) {
+    const c = ID.company(n);
+    const [pa, t1, t2] = [uid(988400 + n), uid(988410 + n), uid(988420 + n)];
+    await su.query(`INSERT INTO app.parties (company_id, id, kind, name) VALUES ($1, $2, 'person', 'طرف T7');
+      INSERT INTO app.party_roles (company_id, party_id, role, created_by) VALUES ($1, $2, 'customer', $3);
+      INSERT INTO app.treasuries (company_id, id, kind, name, branch_id, account_id, currency)
+        SELECT $1, x.id, x.kind, x.kind, $6, (SELECT id FROM app.accounts WHERE company_id = $1 AND code = '1101'), base_currency
+        FROM app.companies, (VALUES ($4::uuid, 'safe'), ($5::uuid, 'bank')) x (id, kind) WHERE companies.id = $1;
+      INSERT INTO app.treasury_balances (company_id, treasury_id) VALUES ($1, $4);`.replace(/\$(\d)/g, (m, d) => `'${[c, pa, ID.user(1), t1, t2, br][d - 1]}'`));
     await su.query('BEGIN');
-    await su.query('SELECT * FROM app.begin_context($1, $2)', [token('u1'), ID.company(n)]);
-    await su.query(
-      `SELECT app_private.ledger_post($1, 'sale', 'sale', $2, (now() AT TIME ZONE 'Africa/Tripoli')::date, $3,
-        '{"revenue":100,"discount":0,"tax":0,"total":100,"cost":50}'::jsonb, '{"settlement":"cash"}'::jsonb,
-        jsonb_build_object('warehouses', jsonb_build_object('inventory', $4::text)), 'main')`,
-      [uid(988100 + n), uid(988200 + n), br, wh],
-    );
+    await su.query('SELECT * FROM app.begin_context($1, $2)', [token('u1'), c]);
+    const ctx = JSON.stringify({ warehouses: { inventory: wh }, treasuries: { treasury: t1 }, parties: { receivables: pa } });
+    const post = async (i, event, amounts, attrs) => (await su.query(
+      `SELECT app_private.ledger_post($1, $5, 'sale', $2, (now() AT TIME ZONE 'Africa/Tripoli')::date, $3, $6::jsonb, $7::jsonb, $4::jsonb, 'main') AS id`,
+      [uid(988100 + 10 * i + n), uid(988200 + 10 * i + n), br, ctx, event, JSON.stringify(amounts), JSON.stringify(attrs)],
+    )).rows[0].id;
+    const cash = await post(0, 'sale', { revenue: 100, discount: 0, tax: 0, total: 100, cost: 50 }, { settlement: 'cash' });
+    const sale = await post(1, 'sale', { revenue: 100, discount: 0, tax: 0, total: 100, cost: 50 }, { settlement: 'credit' });
+    const rcpt = await post(2, 'customer_receipt', { amount: 40 }, {});
+    await su.query(`INSERT INTO app.payments (company_id, id, direction, party_id, branch_id, payment_date, amount, currency, year, no, actor_id, operation_id)
+        SELECT $1, $2, 'receive', $3, $4, (now() AT TIME ZONE 'Africa/Tripoli')::date, 40, base_currency, extract(year FROM now())::smallint, 1, $5, $6 FROM app.companies WHERE id = $1`,
+      [c, uid(988430 + n), pa, br, ID.user(1), uid(1)]);
+    await su.query("INSERT INTO app.payment_splits (company_id, payment_id, line_no, treasury_id, amount, channel, entry_id) VALUES ($1, $2, 1, $3, 40, 'cash', $4)", [c, uid(988430 + n), t1, rcpt]);
+    await su.query(`INSERT INTO app.allocations (company_id, id, debit_item_id, credit_item_id, amount, kind, actor_id, operation_id)
+        SELECT $1, $2, (SELECT id FROM app.open_items WHERE entry_id = $3), (SELECT id FROM app.open_items WHERE entry_id = $4), 1, 'payment', $5, $6`,
+      [c, uid(988440 + n), sale, rcpt, ID.user(1), uid(1)]);
+    await su.query('INSERT INTO app.treasury_transfers (company_id, id, from_treasury_id, to_treasury_id, amount, sent_by, sent_entry_id) VALUES ($1, $2, $3, $4, 5, $5, $6)',
+      [c, uid(988450 + n), t1, t2, ID.user(1), cash]);
     await su.query('COMMIT');
   }
   // R5-3: تخفيض مخزون لكل شركة على قيدها
@@ -181,11 +201,11 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       CASE e.company_id WHEN '${ID.company(1)}' THEN '${ID.warehouse(1)}'::uuid ELSE '${ID.warehouse(2)}'::uuid END,
       CASE e.company_id WHEN '${ID.company(1)}' THEN '${uid(981010)}'::uuid ELSE '${uid(981012)}'::uuid END,
       'writedown', 1, e.id, 'تخفيض', '${ID.user(1)}', '${uid(1)}'
-    FROM app.journal_entries e WHERE e.company_id IN ('${ID.company(1)}', '${ID.company(2)}')`);
+    FROM app.journal_entries e WHERE e.company_id IN ('${ID.company(1)}', '${ID.company(2)}') AND e.source_id IN ('${uid(988201)}', '${uid(988202)}')`);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 272); // R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
+  assert.equal(fks.length, 308); // R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
-  const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|dimension_set_items_company_id_definition_id_value_id)/;
+  const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|treasuries_company_id_(fkey|account_id|register_id)|dimension_set_items_company_id_definition_id_value_id)/;
   // R4-3: claim الحجز بسلة أيضاً يرفضه قيد المصدر الواحد قبل المفتاح
   // R4-2: الحركة لا تُدرج إلا تالية لرصيدها (الحارس قبل المفتاحين)
   // R4-1: عمق التصنيف يُحسب من أبيه قبل المفتاح، وعمودا المتغير يسبقان الأضيق في جدولي القيم والباركود
@@ -245,6 +265,11 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.dimension_sets') row.signature = `fpX${k}`;
     if (fk.src === 'app.journal_entries') { row.no = 900 + k; row.operation_id = uid(750000 + k); if (fk.cols.includes('reverses_id')) { row.kind = 'reversal'; row.reason = 'عكس'; } else row.reverses_id = null; if (fk.cols.includes('rule_set_id')) { row.rule_source = 'company'; row.template_key = null; row.template_version = null; } }
     if (fk.src === 'app.journal_lines') row.line_no = 100 + k;
+    // R5-4: رقم السند وسطر جزئه جديدان، ودور الطرف آخر حين لا يُعبر الطرف، كي لا يسبق التفردُ المفتاحَ الأجنبي
+    if (fk.src === 'app.payments') row.no = 900 + k;
+    if (fk.src === 'app.payment_splits') row.line_no = 10 + (k % 10);
+    if (fk.src === 'app.party_roles' && !fk.cols.includes('party_id')) row.role = 'supplier';
+    if (fk.src === 'app.treasuries' && fk.cols.includes('register_id')) row.kind = 'drawer'; // قادح الخزينة يفحص النقطة وفرعها قبل المفتاح
     if (fk.src === 'app.periods') { row.start_date = new Date(Date.UTC(2035, 0, 1 + k)); row.end_date = new Date(Date.UTC(2035, 0, 2 + k)); }
     if (fk.src === 'app.devices') { row.public_key = crypto.randomBytes(91); row.key_hash = crypto.createHash('sha256').update(row.public_key).digest(); }
     if (fk.src === 'app.device_assignments') Object.assign(row, { ended_at: new Date(), ended_by: uid(1), epoch: 900 + k });
@@ -272,7 +297,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (err.code !== '23503') throw new Error(`${fk.name}: ${err.code} ${err.message}`);
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 142); // R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
+  assert.equal(crossed, 166); // R5-4: ‏24 مركّبة · R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });

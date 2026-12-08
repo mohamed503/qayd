@@ -69,6 +69,9 @@ const ruleLine = object({ line: int(1, 500), group: int(1, 50), side: oneOf('deb
 const ruleCondition = object({ group: int(1, 50), attribute: key, operator: oneOf('eq', 'ne', 'in'), values: list(text(1, 40), 20) });
 // الأستاذ العام (R5-02): المبالغ نص عشري بثلاث منازل على الأكثر (لا float)
 const amountText = (v, f) => (typeof v === 'string' && /^\d{1,15}(\.\d{1,3})?$/.test(v) && !/^0+(\.0+)?$/.test(v) ? v : bad(f));
+// القبض والصرف (R5-04): أجزاء السند بخزائنها، والتخصيص لبنود الطرف
+const paymentSplits = (v, f) => (Array.isArray(v) && v.length >= 1 && v.length <= 10 ? list(object({ treasury: uuid, amount: positive, channel: oneOf('cash', 'card', 'transfer', 'wallet'), reference: optional(text(1, 80)) }), 10)(v, f) : bad(f));
+const paymentAllocations = list(object({ item: uuid, amount: optional(positive) }), 50);
 const dimsMap = (v, f) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) bad(f);
   const out = {};
@@ -132,6 +135,19 @@ export const COMMANDS = {
   // التخفيض إلى صافي القيمة القابلة للتحقق وعكسه (R5-03)
   'stock.writedown': company({ warehouse: uuid, variant: uuid, amount: positive, reason: required }),
   'stock.writedown_reverse': company({ warehouse: uuid, variant: uuid, amount: positive, reason: required }),
+  // الأطراف والخزائن والقبض والصرف (R5-04)
+  'parties.create': company({ kind: oneOf('person', 'organization'), name, roles: list(oneOf('customer', 'supplier', 'employee', 'courier'), 4) }),
+  'parties.add_role': company({ party: uuid, role: oneOf('customer', 'supplier', 'employee', 'courier') }),
+  'treasuries.create': company({ kind: oneOf('drawer', 'safe', 'bank', 'wallet', 'terminal'), name, branch: uuid, register: optional(uuid), account: uuid }),
+  'payments.receive': company({ party: uuid, branch: uuid, date: dateText, splits: paymentSplits, allocations: optional(paymentAllocations), recovery: optional(flag) }),
+  'payments.disburse': company({ party: uuid, branch: uuid, date: dateText, splits: paymentSplits, allocations: optional(paymentAllocations), reason }),
+  'payments.allocate': company({ debit_item: uuid, credit_item: uuid, amount: positive }),
+  'treasury.transfer': company({ from: uuid, to: uuid, amount: positive }),
+  'treasury.receive_transfer': company({ transfer: uuid, counted: money }),
+  'treasury.count': company({ treasury: uuid, counted: money, reason }),
+  'credit.set_limit': company({ party: uuid, limit: optional(money) }),
+  'receivables.set_allowance': company({ target: money, reason: required }),
+  'receivables.write_off': company({ open_item: uuid, amount: positive, reason: required }),
   'customers.create': company({ name, phone, branch: uuid }),
   'customers.update': company({ customer: uuid, name, phone, verified: flag, reason }, { needsVersion: true }),
   'reservations.reserve': company({ branch: uuid, warehouse: uuid, customer: uuid, source: oneOf('phone', 'whatsapp', 'facebook', 'walk_in', 'storefront', 'other'),

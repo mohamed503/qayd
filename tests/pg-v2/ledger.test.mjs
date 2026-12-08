@@ -32,9 +32,31 @@ async function setup() {
   return { app, boss, su: app.su };
 }
 
+/**
+ * R5-4: سطر الخزينة يلزمه treasuries وسطر الذمم يلزمه parties. السياق وحده يُضاف هنا (بلا تغيير مبلغ ولا حساب):
+ * خزينة اختبار على 1101 من نوع غير نقدي (بلا رصيد متزامن ولا فحص نقد)، وطرف اختبار، لكل شركة لها 1101.
+ */
+async function subledgerContext(su, company, context) {
+  const a1101 = await acc(su, '1101', company);
+  if (!a1101) return context;
+  let t = (await su.query("SELECT id FROM app.treasuries WHERE company_id = $1 AND name = 'خزينة الاختبار'", [company])).rows[0]?.id;
+  let p = (await su.query("SELECT id FROM app.parties WHERE company_id = $1 AND name = 'طرف الاختبار'", [company])).rows[0]?.id;
+  if (!t) {
+    t = crypto.randomUUID();
+    const br = (await su.query('SELECT id FROM app.branches WHERE company_id = $1 ORDER BY id LIMIT 1', [company])).rows[0].id;
+    await su.query("INSERT INTO app.treasuries (company_id, id, kind, name, branch_id, account_id, currency) SELECT $1, $2, 'bank', 'خزينة الاختبار', $3, $4, base_currency FROM app.companies WHERE id = $1", [company, t, br, a1101]);
+  }
+  if (!p) {
+    p = crypto.randomUUID();
+    await su.query("INSERT INTO app.parties (company_id, id, kind, name) VALUES ($1, $2, 'person', 'طرف الاختبار')", [company, p]);
+  }
+  return { treasuries: { treasury: t, treasury_transit: t }, parties: { receivables: p, payables: p, courier_clearing: p }, ...context };
+}
+
 /** استدعاء ledger_post داخل معاملة بسياق الشركة (u1 مالك C1 وC2). */
-async function postEvent(su, { company = C1, event, sourceType = 'sale', sourceId = v7(), date, branch = B1, amounts, attrs = {}, context = {}, book = 'main' }) {
+async function postEvent(su, { company = C1, event, sourceType = 'sale', sourceId = v7(), date, branch = B1, amounts, attrs = {}, context: ctx = {}, book = 'main' }) {
   const d = date ?? await today(su);
+  const context = await subledgerContext(su, company, ctx);
   await su.query('BEGIN');
   try {
     await su.query('SELECT * FROM app.begin_context($1, $2)', [token('u1'), company]);
@@ -887,7 +909,8 @@ test('L18 (G11 موسّع) لا كود حساب ولا اسم قطاع ولا ا
     for (const s of [...sectors, ...templates, 'pharmacy', 'bakery', 'laundry']) {
       assert.ok(!new RegExp(`'${s}'`).test(f.prosrc), `${f.proname}: قطاع/قالب ${s}`);
     }
-    const clean = f.prosrc.replace(/control_kind\s*(=|IS DISTINCT FROM)\s*'inventory'/g, '').replace(/v_acc_ctl\s*(=|IS DISTINCT FROM)\s*'inventory'/g, '');
+    // نوع المراقبة ليس دوراً (R5-4: 'treasury' نوع مراقبة واسم دور معاً)
+    const clean = f.prosrc.replace(/(control_kind|v_acc_ctl)\s*(=|IS DISTINCT FROM)\s*'(inventory|treasury)'/g, '');
     for (const r of roles) {
       assert.ok(!new RegExp(`'${r}'`).test(clean), `${f.proname}: دور ${r} حرفي`);
     }
