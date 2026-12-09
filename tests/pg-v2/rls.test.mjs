@@ -43,10 +43,13 @@ const LEDGER = Object.fromEntries(['accounting_profiles', 'accounts', 'cost_cent
   'fiscal_years', 'periods', 'branch_locks', 'dimension_sets', 'dimension_set_items', 'account_dimension_rules', 'journal_entries', 'journal_lines',
   'inventory_writedowns', // R5-3
   'party_roles', 'treasuries', 'treasury_balances', 'party_balances', 'open_items', 'allocations', 'payments', 'payment_splits', 'treasury_transfers', // R5-4
-  'fx_rate_policies', 'fx_rates', 'fx_revaluations'].map((t) => [t, ['tenant']])); // R5-5
+  'fx_rate_policies', 'fx_rates', 'fx_revaluations', // R5-5
+  'approval_policies', 'approval_steps', 'approval_requests', 'approval_decisions', 'expenses', 'payroll_runs', 'payroll_lines', 'employee_advances', // R5-6
+].map((t) => [t, ['tenant']]));
 for (const t of ['accounting_templates', 'posting_roles', 'accounting_event_types', 'accounting_event_sources', 'accounting_event_identities',
   'template_accounts', 'template_role_accounts', 'template_rule_sets', 'template_rule_lines', 'template_rule_conditions',
   'stock_posting_rules', 'template_kind_accounts']) CATALOG[t] = ['catalog_read']; // R5-3
+CATALOG.default_approval_policies = ['catalog_read']; // R5-6
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],

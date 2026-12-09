@@ -199,6 +199,17 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
         VALUES ($1, $3, 'USD', 'market', 5, now(), $5, 'approved', $5, now(), true, $5);
       INSERT INTO app.fx_revaluations (company_id, id, as_of, actor_id, operation_id) VALUES ($1, $4, '2026-01-31', $5, $5);`
       .replace(/\$(\d)/g, (m, d) => `'${[c, uid(988460 + n), uid(988470 + n), uid(988480 + n), ID.user(1)][d - 1]}'`));
+    // R5-6: طلب موافقة بقرار، ومصروف نقدي مرحَّل، ومسير مصروف بسطره (شهر مختلف لكل شركة)، وسلفة
+    await su.query(`INSERT INTO app.approval_requests (company_id, id, operation, payload, content_hash, amount, branch_id, policy_id, requested_by, deadline)
+        SELECT $1, $2, 'journal.post', '{}', md5('{}'), 1, $7, (SELECT id FROM app.approval_policies WHERE company_id = $1 AND operation = 'journal.post' AND status = 'active'), $6, now() + interval '72 hours';
+      INSERT INTO app.approval_decisions (company_id, request_id, step_no, actor_id, decision) VALUES ($1, $2, 1, $6, 'approve');
+      INSERT INTO app.expenses (company_id, id, branch_id, expense_date, role, net, total, settlement, treasury_id, description, status, entry_id, year, no, created_by)
+        VALUES ($1, $3, $7, '2026-01-15', 'expense_general', 1, 1, 'cash', $9, 'T7', 'posted', $10, 2026, 1, $6);
+      INSERT INTO app.payroll_runs (company_id, id, branch_id, month, status, gross_total, prepared_by, approved_by, paid_by, accrual_entry_id, payment_entry_id, treasury_id)
+        VALUES ($1, $4, $7, $11, 'paid', 1, $6, $6, $6, $10, $10, $9);
+      INSERT INTO app.payroll_lines (company_id, run_id, employee_id, month, base, payable, net) VALUES ($1, $4, $8, $11, 1, 1, 1);
+      INSERT INTO app.employee_advances (company_id, id, employee_id, amount, granted_at, treasury_id, entry_id) VALUES ($1, $5, $8, 1, '2026-01-15', $9, $10);`
+      .replace(/\$(\d+)/g, (m, d) => `'${[c, uid(988490 + n), uid(988500 + n), uid(988510 + n), uid(988520 + n), ID.user(1), br, pa, t1, cash, `2026-0${n}-01`][d - 1]}'`));
     await su.query('COMMIT');
   }
   // R5-3: تخفيض مخزون لكل شركة على قيدها
@@ -209,7 +220,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       'writedown', 1, e.id, 'تخفيض', '${ID.user(1)}', '${uid(1)}'
     FROM app.journal_entries e WHERE e.company_id IN ('${ID.company(1)}', '${ID.company(2)}') AND e.source_id IN ('${uid(988201)}', '${uid(988202)}')`);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 314); // R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
+  assert.equal(fks.length, 343); // R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
   const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|treasuries_company_id_(fkey|account_id|register_id)|dimension_set_items_company_id_definition_id_value_id)/;
   // R4-3: claim الحجز بسلة أيضاً يرفضه قيد المصدر الواحد قبل المفتاح
@@ -221,7 +232,8 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     return (await su.query(`SELECT * FROM ${t} ${key ? `WHERE ${key} = $1` : ''} ORDER BY 1 LIMIT 1`, key ? [ID.company(n)] : [])).rows[0];
   };
   const PLATFORM = ['app.accounting_event_sources', 'app.accounting_event_identities', 'app.template_accounts', 'app.template_role_accounts',
-    'app.template_rule_sets', 'app.template_rule_lines', 'app.template_rule_conditions', 'app.stock_posting_rules', 'app.template_kind_accounts'];
+    'app.template_rule_sets', 'app.template_rule_lines', 'app.template_rule_conditions', 'app.stock_posting_rules', 'app.template_kind_accounts',
+    'app.default_approval_policies']; // R5-6
   let k = 0;
   let crossed = 0;
   for (const fk of fks) {
@@ -273,6 +285,10 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.journal_lines') row.line_no = 100 + k;
     // R5-4: رقم السند وسطر جزئه جديدان، ودور الطرف آخر حين لا يُعبر الطرف، كي لا يسبق التفردُ المفتاحَ الأجنبي
     if (fk.src === 'app.payments') row.no = 900 + k;
+    // R5-6: رقم المصروف جديد، والطرف يُعبر بمصروف آجل (قيد التسوية يسبق المفتاح)، والسياسة المنسوخة متقاعدة بإصدار جديد
+    if (fk.src === 'app.expenses') { row.no = 900 + k; if (fk.cols.includes('party_id')) { row.settlement = 'credit'; row.treasury_id = null; } }
+    if (fk.src === 'app.approval_policies') { row.status = 'retired'; row.version = 900 + k; }
+    if (fk.src === 'app.approval_steps' && !fk.cols.includes('policy_id')) row.step_no = 2;
     if (fk.src === 'app.payment_splits') row.line_no = 10 + (k % 10);
     if (fk.src === 'app.party_roles' && !fk.cols.includes('party_id')) row.role = 'supplier';
     if (fk.src === 'app.treasuries' && fk.cols.includes('register_id')) row.kind = 'drawer'; // قادح الخزينة يفحص النقطة وفرعها قبل المفتاح
@@ -303,7 +319,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (err.code !== '23503') throw new Error(`${fk.name}: ${err.code} ${err.message}`);
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 166); // R5-4: ‏24 مركّبة · R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
+  assert.equal(crossed, 184); // R5-6: ‏18 مركّبة · R5-4: ‏24 مركّبة · R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });

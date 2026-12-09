@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -228,6 +228,8 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'payments.allocate', { debit_item: dX, credit_item: kX, amount: 20 }, { action: 'allocation_recorded', entity: 'allocation' });
   await run(boss, 'payments.disburse', { party: pX.id, branch: ID.branch(1), date: dayX, splits: [{ treasury: tX.id, amount: 10, channel: 'cash' }], reason: 'سداد C1' }, { action: 'payment_disbursed', entity: 'payment' });
   await run(boss, 'receivables.set_allowance', { target: 5, reason: 'تقدير C1' }, { action: 'credit_allowance_set', entity: 'credit_allowance' });
+  // R5-6: السياسات الافتراضية (Q15) تحوّل الشطب والقيد اليدوي والعكس إلى طلبات؛ تُتقاعد هنا ليُختبر أثر الأمر المباشر
+  await app.su.query("UPDATE app.approval_policies SET status = 'retired' WHERE company_id = $1 AND status = 'active'", [ID.company(1)]);
   await run(boss, 'receivables.write_off', { open_item: dX, amount: 10, reason: 'شطب C1' }, { action: 'receivable_written_off', entity: 'open_item' });
   const trX = await run(boss, 'treasury.transfer', { from: tX.id, to: tY.id, amount: 5 }, { action: 'treasury_transfer_sent', entity: 'treasury_transfer' });
   const keeperX = await person(app, 'owner', { mfa: true });
@@ -239,6 +241,19 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'fx.approve', { rate: fxX.id, decision: 'approve', reason: 'اعتماد C1' }, { action: 'fx_rate_self_approved', entity: 'fx_rate' });
   const yX = (await app.su.query("SELECT ((now() AT TIME ZONE 'Africa/Tripoli')::date - 1)::text AS d")).rows[0].d;
   await run(boss, 'fx.revalue', { as_of: yX }, { action: 'fx_revalued', entity: 'fx_revaluation' });
+  // R5-6: الموافقات والمصروفات والسلف والرواتب
+  await run(boss, 'approvals.set_policy', { operation: 'expenses.create', steps: [{ permission: 'approvals.manage', approvers: 1 }] }, { action: 'approval_policy_set', entity: 'approval_policy' });
+  const reqX = await run(boss, 'expenses.create', { branch: ID.branch(1), date: dayX, net: 5, settlement: 'cash', treasury: tX.id, description: 'مصروف C1' }, { action: 'approval_requested', entity: 'approval_request' });
+  const expDocX = (await app.su.query('SELECT document_id FROM app.approval_requests WHERE id = $1', [reqX.id])).rows[0].document_id;
+  const req2X = await run(boss, 'expenses.update', { expense: expDocX, net: 6 }, { action: 'approval_requested', entity: 'approval_request' });
+  await run(keeperX, 'approvals.decide', { request: req2X.id, decision: 'approve' }, { action: 'approval_executed', entity: 'approval_request' });
+  const req3X = must(await boss.run('expenses.create', { branch: ID.branch(1), date: dayX, net: 3, settlement: 'cash', treasury: tX.id, description: 'مصروف C1 ب' }), 200).body.result;
+  await run(boss, 'approvals.cancel', { request: req3X.id }, { action: 'approval_cancelled', entity: 'approval_request' });
+  const empX = await run(boss, 'parties.create', { kind: 'person', name: 'موظف C1', roles: ['employee'] }, { action: 'party_created', entity: 'party' });
+  await run(boss, 'advances.grant', { employee: empX.id, amount: 5, treasury: tX.id, date: dayX }, { action: 'advance_granted', entity: 'employee_advance' });
+  const runX = await run(boss, 'payroll.prepare', { branch: ID.branch(1), month: `${dayX.slice(0, 8)}01`, lines: [{ employee: empX.id, base: 10, advance_deduction: 5 }] }, { action: 'payroll_prepared', entity: 'payroll_run' });
+  await run(keeperX, 'payroll.approve', { run: runX.id }, { action: 'payroll_approved', entity: 'payroll_run' });
+  await run(keeperX, 'payroll.pay', { run: runX.id, treasury: tX.id, date: dayX }, { action: 'payroll_paid', entity: 'payroll_run' });
   await app.su.query(`INSERT INTO app.accounting_templates (key, version, name, review_kind, reviewed_at) VALUES ('general', 2, 'عام 2', 'claude_professional', now());
     INSERT INTO app.template_accounts SELECT template_key, 2, code, name, type, parent_code, is_posting, control_kind FROM app.template_accounts WHERE template_key = 'general' AND version = 1;
     INSERT INTO app.template_role_accounts SELECT template_key, 2, role, code FROM app.template_role_accounts WHERE template_key = 'general' AND version = 1;`);
@@ -272,7 +287,10 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     lines: [{ line: 1, group: 1, side: 'debit', amount: 'net', role: 'cogs' }, { line: 2, group: 1, side: 'credit', amount: 'net', role: 'cogs' }], conditions: [],
     fiscal_start_month: 1, rounding_cap: 0.01, warehouse_kind: 'sales', date: '2026-01-15', through: '2026-01-15', entry: id, description: 'وصف', amount: 5,
     roles: ['customer'], party: id, splits: [{ treasury: id, amount: 5, channel: 'cash' }], allocations: [], recovery: false, debit_item: id, credit_item: id,
-    from: id, to: id, counted: 5, treasury: id, limit: 5, target: 5, open_item: id };
+    from: id, to: id, counted: 5, treasury: id, limit: 5, target: 5, open_item: id,
+    // R5-6: خطوة بصلاحية قراءة كي لا يُحفظ شيء ولو مرّ المخطط
+    operation: 'journal.post', min_amount: 5, steps: [{ permission: 'orders.view', approvers: 1 }], request: id, decision: 'approve', expense: id, net: 5, tax: 0, settlement: 'cash',
+    employee: id, month: '2026-01-01', run: id };
   const place = { activity: { code: 'A', name: 'x', sector: 'shop' }, branch: { code: 'B', name: 'x' }, warehouse: { code: 'W', name: 'x' } };
   const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}), ...(type === 'journal.post' ? { lines: [{ account: id, debit: '10.000', branch: id }, { account: id, credit: '10.000', branch: id }] } : {}), ...(type === 'accounts.require_dimension' ? { dimension: 'truck' } : {}), ...(type === 'parties.create' ? { kind: 'person' } : {}), ...(type === 'treasuries.create' ? { kind: 'safe' } : {}) });
   const evil = ["'; DROP TABLE app.roles; --", '\u0000', '\ud800', 'A'.repeat(700), 0, -1, 1e308, true, [], {}, [[1]], { $ne: null }, '<script>'];

@@ -71,6 +71,8 @@ async function lines(su, entry) {
 
 async function setup() {
   const app = await startApp();
+  // R5-6: السياسات الافتراضية (Q15) تحوّل القيد اليدوي والعكس والشطب إلى طلبات؛ هذا الملف يختبر الأمر المباشر (الموافقة في approvals.test.mjs)
+  await app.su.query("UPDATE app.approval_policies SET status = 'retired' WHERE status = 'active'");
   const su = app.su;
   const boss = await person(app, 'owner', { mfa: true });
   const a1101 = await acc(su, '1101');

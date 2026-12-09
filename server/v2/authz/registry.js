@@ -60,6 +60,8 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/payments/{payment}': { permissions: ['payments.collect', 'payments.disburse', 'reports.finance'], scope: 'branch', fn: 'app.read_payment', page: 1, param: 'payment' },
   // العملات (R5-05)
   '/api/v2/companies/{id}/fx-rates': { permissions: ['fx.enter', 'fx.approve', 'reports.finance'], scope: 'any', fn: 'app.list_fx_rates', page: 100, filters: [{ name: 'status', type: 'text' }] },
+  // الموافقات (R5-06): «موافقاتي»
+  '/api/v2/companies/{id}/approvals': { permissions: ['approvals.manage', 'writeoff.approve', 'payroll.approve', 'reports.finance'], scope: 'any', fn: 'app.list_approval_requests', page: 100, filters: [{ name: 'status', type: 'text' }] },
   '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },

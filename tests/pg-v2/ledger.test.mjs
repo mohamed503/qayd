@@ -28,6 +28,8 @@ const SALE_IF = [{ group: 1, attribute: 'settlement', operator: 'eq', values: ['
 
 async function setup() {
   const app = await startApp();
+  // R5-6: السياسات الافتراضية (Q15) تحوّل القيد اليدوي والعكس والشطب إلى طلبات؛ هذا الملف يختبر الأمر المباشر (الموافقة في approvals.test.mjs)
+  await app.su.query("UPDATE app.approval_policies SET status = 'retired' WHERE status = 'active'");
   const boss = await person(app, 'owner', { mfa: true });
   return { app, boss, su: app.su };
 }
