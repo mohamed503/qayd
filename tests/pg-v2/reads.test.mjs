@@ -89,7 +89,7 @@ test('P27 qayd_app بلا SELECT على أي جدول، وكل دالة قراء
   assert.deepEqual((await su.query(priv)).rows, []);
   assert.deepEqual((await su.query(UNGUARDED)).rows, []);
   const reads = (await su.query("SELECT count(*)::int AS n FROM pg_proc p WHERE p.pronamespace = 'app'::regnamespace AND p.proowner = 'qayd_owner'::regrole AND has_function_privilege('qayd_app', p.oid, 'EXECUTE')")).rows[0].n;
-  assert.equal(reads, 54); // R5-4: ‏6 للأطراف والخزائن والسندات · R5-1: ‏4 للدليل والقواعد · R3-5: list_devices · R4-1: ‏5 للكتالوج · R4-2: ‏2 للمخزون · R4-3: ‏4 للزبائن والحجوزات
+  assert.equal(reads, 55); // R5-5: list_fx_rates · R5-4: ‏6 للأطراف والخزائن والسندات · R5-1: ‏4 للدليل والقواعد · R3-5: list_devices · R4-1: ‏5 للكتالوج · R4-2: ‏2 للمخزون · R4-3: ‏4 للزبائن والحجوزات
   // member_scope نفسها تفحص
   assert.match((await su.query("SELECT prosrc FROM pg_proc WHERE proname = 'member_scope'")).rows[0].prosrc, /can\('members\.suspend'\)[\s\S]*require_any\('members\.invite'\)/);
   await su.query("GRANT SELECT (name) ON app.branches TO qayd_app; SET ROLE qayd_owner; CREATE FUNCTION app.naked() RETURNS int LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS 'SELECT 1'; GRANT EXECUTE ON FUNCTION app.naked() TO qayd_app; RESET ROLE");

@@ -73,7 +73,7 @@ test('G2 قواعد القالب كلها متوازنة رمزياً، وحال
   const bad = (await su.query(`SELECT s.event_key FROM app.template_rule_sets s
     WHERE app_private.rule_unbalanced(s.event_key, app_private.template_lines(s.template_key, s.version, s.event_key))`)).rows;
   assert.deepEqual(bad, []);
-  assert.equal((await su.query('SELECT count(*)::int AS n FROM app.template_rule_sets')).rows[0].n, 36); // R5-3: + stock_writedown وعكسه · R5-4: + 5 (المخصص وردّه والشطب والاسترداد وعجز التحويل)
+  assert.equal((await su.query('SELECT count(*)::int AS n FROM app.template_rule_sets')).rows[0].n, 41); // R5-5: + 5 فروق العملة · R5-3: + stock_writedown وعكسه · R5-4: + 5 (المخصص وردّه والشطب والاسترداد وعجز التحويل)
   // بيع آجل: إيراد 100، خصم 10، ضريبة 0 ⇒ إجمالي 90؛ تكلفة 60. مجموعة النقد لا تنطبق.
   const amounts = { revenue: 100, discount: 10, tax: 0, total: 90, cost: 60 };
   const lines = SALE.filter((l) => l.group !== 1).map((l) => [l.role, (l.side === 'debit' ? 1 : -1) * amounts[l.amount]]);

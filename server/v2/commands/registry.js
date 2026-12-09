@@ -138,7 +138,7 @@ export const COMMANDS = {
   // الأطراف والخزائن والقبض والصرف (R5-04)
   'parties.create': company({ kind: oneOf('person', 'organization'), name, roles: list(oneOf('customer', 'supplier', 'employee', 'courier'), 4) }),
   'parties.add_role': company({ party: uuid, role: oneOf('customer', 'supplier', 'employee', 'courier') }),
-  'treasuries.create': company({ kind: oneOf('drawer', 'safe', 'bank', 'wallet', 'terminal'), name, branch: uuid, register: optional(uuid), account: uuid }),
+  'treasuries.create': company({ kind: oneOf('drawer', 'safe', 'bank', 'wallet', 'terminal'), name, branch: uuid, register: optional(uuid), account: uuid, currency: optional(match(/^[A-Z]{3}$/)) }),
   'payments.receive': company({ party: uuid, branch: uuid, date: dateText, splits: paymentSplits, allocations: optional(paymentAllocations), recovery: optional(flag) }),
   'payments.disburse': company({ party: uuid, branch: uuid, date: dateText, splits: paymentSplits, allocations: optional(paymentAllocations), reason }),
   'payments.allocate': company({ debit_item: uuid, credit_item: uuid, amount: positive }),
@@ -148,6 +148,11 @@ export const COMMANDS = {
   'credit.set_limit': company({ party: uuid, limit: optional(money) }),
   'receivables.set_allowance': company({ target: money, reason: required }),
   'receivables.write_off': company({ open_item: uuid, amount: positive, reason: required }),
+  // العملات (R5-05)
+  'fx.set_policy': company({ currency: match(/^[A-Z]{3}$/), rate_type: oneOf('official', 'market'), max_age_hours: optional(int(1, 720)), max_deviation_pct: number }),
+  'fx.enter': company({ currency: match(/^[A-Z]{3}$/), rate_type: oneOf('official', 'market'), rate: match(/^[0-9]{1,10}(\.[0-9]{1,10})?$/), effective_at: time }),
+  'fx.approve': company({ rate: uuid, decision: oneOf('approve', 'reject'), reason }),
+  'fx.revalue': company({ as_of: dateText }),
   'customers.create': company({ name, phone, branch: uuid }),
   'customers.update': company({ customer: uuid, name, phone, verified: flag, reason }, { needsVersion: true }),
   'reservations.reserve': company({ branch: uuid, warehouse: uuid, customer: uuid, source: oneOf('phone', 'whatsapp', 'facebook', 'walk_in', 'storefront', 'other'),

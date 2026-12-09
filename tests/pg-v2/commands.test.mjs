@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -233,6 +233,12 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const keeperX = await person(app, 'owner', { mfa: true });
   await run(keeperX, 'treasury.receive_transfer', { transfer: trX.id, counted: 5 }, { action: 'treasury_transfer_received', entity: 'treasury_transfer' });
   await run(boss, 'treasury.count', { treasury: tX.id, counted: 44, reason: 'عد C1' }, { action: 'treasury_counted', entity: 'treasury' });
+  // R5-5: العملات
+  await run(boss, 'fx.set_policy', { currency: 'USD', rate_type: 'market', max_deviation_pct: 10 }, { action: 'fx_policy_set', entity: 'fx_rate_policy' });
+  const fxX = await run(boss, 'fx.enter', { currency: 'USD', rate_type: 'market', rate: '5', effective_at: new Date(Date.now() - 1000).toISOString() }, { action: 'fx_rate_entered', entity: 'fx_rate' });
+  await run(boss, 'fx.approve', { rate: fxX.id, decision: 'approve', reason: 'اعتماد C1' }, { action: 'fx_rate_self_approved', entity: 'fx_rate' });
+  const yX = (await app.su.query("SELECT ((now() AT TIME ZONE 'Africa/Tripoli')::date - 1)::text AS d")).rows[0].d;
+  await run(boss, 'fx.revalue', { as_of: yX }, { action: 'fx_revalued', entity: 'fx_revaluation' });
   await app.su.query(`INSERT INTO app.accounting_templates (key, version, name, review_kind, reviewed_at) VALUES ('general', 2, 'عام 2', 'claude_professional', now());
     INSERT INTO app.template_accounts SELECT template_key, 2, code, name, type, parent_code, is_posting, control_kind FROM app.template_accounts WHERE template_key = 'general' AND version = 1;
     INSERT INTO app.template_role_accounts SELECT template_key, 2, role, code FROM app.template_role_accounts WHERE template_key = 'general' AND version = 1;`);

@@ -188,11 +188,17 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
         SELECT $1, $2, 'receive', $3, $4, (now() AT TIME ZONE 'Africa/Tripoli')::date, 40, base_currency, extract(year FROM now())::smallint, 1, $5, $6 FROM app.companies WHERE id = $1`,
       [c, uid(988430 + n), pa, br, ID.user(1), uid(1)]);
     await su.query("INSERT INTO app.payment_splits (company_id, payment_id, line_no, treasury_id, amount, channel, entry_id) VALUES ($1, $2, 1, $3, 40, 'cash', $4)", [c, uid(988430 + n), t1, rcpt]);
-    await su.query(`INSERT INTO app.allocations (company_id, id, debit_item_id, credit_item_id, amount, kind, actor_id, operation_id)
-        SELECT $1, $2, (SELECT id FROM app.open_items WHERE entry_id = $3), (SELECT id FROM app.open_items WHERE entry_id = $4), 1, 'payment', $5, $6`,
+    await su.query(`INSERT INTO app.allocations (company_id, id, debit_item_id, credit_item_id, amount, amount_tx, kind, actor_id, operation_id)
+        SELECT $1, $2, (SELECT id FROM app.open_items WHERE entry_id = $3), (SELECT id FROM app.open_items WHERE entry_id = $4), 1, 1, 'payment', $5, $6`,
       [c, uid(988440 + n), sale, rcpt, ID.user(1), uid(1)]);
     await su.query('INSERT INTO app.treasury_transfers (company_id, id, from_treasury_id, to_treasury_id, amount, sent_by, sent_entry_id) VALUES ($1, $2, $3, $4, 5, $5, $6)',
       [c, uid(988450 + n), t1, t2, ID.user(1), cash]);
+    // R5-5: سياسة وسعر معتمد بثلاثة مستخدمين وإعادة تقييم
+    await su.query(`INSERT INTO app.fx_rate_policies (company_id, id, currency, rate_type, max_deviation_pct) VALUES ($1, $2, 'USD', 'market', 10);
+      INSERT INTO app.fx_rates (company_id, id, currency, rate_type, rate, effective_at, entered_by, status, approved_by, approved_at, second_required, second_approved_by)
+        VALUES ($1, $3, 'USD', 'market', 5, now(), $5, 'approved', $5, now(), true, $5);
+      INSERT INTO app.fx_revaluations (company_id, id, as_of, actor_id, operation_id) VALUES ($1, $4, '2026-01-31', $5, $5);`
+      .replace(/\$(\d)/g, (m, d) => `'${[c, uid(988460 + n), uid(988470 + n), uid(988480 + n), ID.user(1)][d - 1]}'`));
     await su.query('COMMIT');
   }
   // R5-3: تخفيض مخزون لكل شركة على قيدها
@@ -203,7 +209,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       'writedown', 1, e.id, 'تخفيض', '${ID.user(1)}', '${uid(1)}'
     FROM app.journal_entries e WHERE e.company_id IN ('${ID.company(1)}', '${ID.company(2)}') AND e.source_id IN ('${uid(988201)}', '${uid(988202)}')`);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 308); // R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
+  assert.equal(fks.length, 314); // R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
   const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|treasuries_company_id_(fkey|account_id|register_id)|dimension_set_items_company_id_definition_id_value_id)/;
   // R4-3: claim الحجز بسلة أيضاً يرفضه قيد المصدر الواحد قبل المفتاح
