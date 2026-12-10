@@ -50,12 +50,20 @@ for (const t of ['accounting_templates', 'posting_roles', 'accounting_event_type
   'template_accounts', 'template_role_accounts', 'template_rule_sets', 'template_rule_lines', 'template_rule_conditions',
   'stock_posting_rules', 'template_kind_accounts']) CATALOG[t] = ['catalog_read']; // R5-3
 CATALOG.default_approval_policies = ['catalog_read']; // R5-6
+// R5-7: اللقطة والضريبة جداول شركة؛ والتجميع والعلامة والختم والقائمة يكتبها العامل؛ وقراءة العامل لمصادر قائمة الإقفال
+for (const t of ['period_balances', 'tax_codes', 'tax_rates', 'tax_groups', 'tax_rules', 'document_taxes']) LEDGER[t] = ['tenant'];
+for (const t of ['account_daily_totals', 'ledger_watermarks', 'ledger_seals', 'close_checks']) LEDGER[t] = ['ops_access', 'tenant'];
+for (const t of ['journal_entries', 'journal_lines', 'periods', 'accounts', 'treasuries', 'treasury_balances', 'party_balances', 'open_items',
+  'treasury_transfers', 'fx_revaluations', 'approval_requests']) LEDGER[t] = ['ops_read', 'tenant'];
+STOCK.stock_documents = ['ops_read', 'tenant'];
+CATALOG.stock_posting_rules = ['catalog_read', 'ops_read'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],
   ...Object.fromEntries(TABLES.map((t) => [t, ['tenant']])),
   ...Object.fromEntries(PLATFORM.map((t) => [t, ['auth_only']])),
   ...Object.fromEntries(['activities', 'branches', 'warehouses', 'branch_warehouses', 'pos_registers'].map((t) => [t, ['authz_read', 'tenant']])),
+  warehouses: ['authz_read', 'ops_read', 'tenant'], // R5-7
   companies: ['auth_read', 'auth_update', 'authz_read', 'context_bootstrap', 'ops_read', 'tenant'],
   company_memberships: ['auth_access', 'authz_read', 'context_bootstrap', 'tenant'],
   invitations: ['auth_access', 'tenant'],

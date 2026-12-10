@@ -80,7 +80,9 @@ test('T3 كل دالة: search_path بـ pg_temp أخيراً وبلا PUBLIC، 
     // R5-2: ثابت توازن القيد المؤجل يعمل عند COMMIT بهوية المالك
     'check_journal_balance',
     // R5-4: ثابت مجموع أجزاء السند المؤجل يعمل عند COMMIT بهوية المالك
-    'check_payment_splits'];
+    'check_payment_splits',
+    // R5-7: الضريبة معطّلة: القادح يقرأ الملف المحاسبي أياً كان المُدرِج
+    'check_document_tax'];
   for (const r of definer.rows) assert.equal(r.d, r.x || HELPERS.includes(r.f), r.f);
   // مخالفات متعمدة
   await su.query("CREATE FUNCTION app.bad1() RETURNS int LANGUAGE sql SET search_path = pg_catalog, app AS 'SELECT 1'; REVOKE ALL ON FUNCTION app.bad1() FROM PUBLIC");
@@ -101,8 +103,8 @@ test('T20 qayd_worker دوال worker_ وحدها، وqayd_support بلا وصو
   const own = (await su.query("SELECT p.proname AS f FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname LIKE 'app%' AND has_function_privilege('qayd_worker', p.oid, 'EXECUTE')")).rows;
   assert.ok(own.length >= 8 && own.every((r) => r.f.startsWith('worker_')));
   const ops = (await su.query("SELECT DISTINCT table_name AS t, string_agg(DISTINCT column_name, ',') AS c FROM information_schema.column_privileges WHERE grantee = 'qayd_ops' AND table_schema = 'app' GROUP BY 1 ORDER BY 1")).rows;
-  assert.deepEqual(ops.map((r) => r.t), ['account_operations', 'audit_changes', 'audit_events', 'audit_seals', 'audit_state', 'claim_lots', 'claim_serials', 'companies', 'inbox', 'jobs', 'lot_balances', 'operations', 'outbox', 'outbox_attempts', 'outbox_topics', 'product_variants', 'products', 'reservation_events', 'reservation_policies', 'reservations', 'serial_units', 'stock_balances', 'stock_claims', 'stock_issues', 'stock_movements', 'stock_requests', 'stock_transfer_lines', 'stock_transfers', 'users']);
-  assert.deepEqual(ops.filter((r) => ['companies', 'users'].includes(r.t)).map((r) => r.c), ['id', 'id']);
+  assert.deepEqual(ops.map((r) => r.t), ['account_daily_totals', 'account_operations', 'accounts', 'approval_requests', 'audit_changes', 'audit_events', 'audit_seals', 'audit_state', 'claim_lots', 'claim_serials', 'close_checks', 'companies', 'fx_revaluations', 'inbox', 'jobs', 'journal_entries', 'journal_lines', 'ledger_seals', 'ledger_watermarks', 'lot_balances', 'open_items', 'operations', 'outbox', 'outbox_attempts', 'outbox_topics', 'party_balances', 'periods', 'product_variants', 'products', 'reservation_events', 'reservation_policies', 'reservations', 'serial_units', 'stock_balances', 'stock_claims', 'stock_documents', 'stock_issues', 'stock_movements', 'stock_posting_rules', 'stock_requests', 'stock_transfer_lines', 'stock_transfers', 'treasuries', 'treasury_balances', 'treasury_transfers', 'users', 'warehouses'] /* R5-7: قراءة الأستاذ ومصادر قائمة الإقفال، وكتابة التجميع والعلامة والختم والقائمة */);
+  assert.deepEqual(ops.filter((r) => ['companies', 'users'].includes(r.t)).map((r) => r.c), ['base_currency,id,timezone', 'id']); // R5-7: عملة الشركة ومنطقتها الزمنية لقائمة الإقفال
   await fails(connect(name, 'qayd_support'));
   await su.query('SET ROLE qayd_support');
   for (const t of TABLES) await fails(su.query(`SELECT 1 FROM app.${t}`), '42501');

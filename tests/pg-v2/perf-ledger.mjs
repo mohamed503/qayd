@@ -3,6 +3,7 @@
 // 1) ledger_post لـ GE1 على 500 ترحيل: p95 ≤ 15ms
 // 2) كلفة المحرك فوق قيد يدوي بـ 5 سطور مماثلة: p95(GE1) − p95(manual) ≤ 5ms
 // 3) app.list_account_ledger (الصفحة الأولى لحساب 1101): p95 ≤ 50ms
+// 4) R5-07 §6: ميزان شهر ≤ 300ms، ميزان سنة ≤ 800ms، إقفال شهر ≤ 60 ثانية
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { connect, database, ID, token } from './harness.mjs';
@@ -124,6 +125,49 @@ test('perf: ledger (حجم L: 100,000 قيد × 5 سطور)', { timeout: 900000 
     if (i >= 20) readTimes.push(ms(t));
   }
 
+  // 5) R5-07 §6: الميزان والإقفال بحجم L (إن وُجدت دوالها؛ الأساس بلا 0050/0051 يتخطاها)
+  let closing = null;
+  if ((await su.query("SELECT to_regprocedure('app.report_trial_balance(date,date,uuid,uuid)') IS NOT NULL AS ok")).rows[0].ok) {
+    const per1 = (await su.query('SELECT id, start_date::text AS s, end_date::text AS e FROM app.periods WHERE company_id = $1 AND start_date <= $2::date AND end_date >= $2::date', [C1, `${yr}-01-15`])).rows[0];
+    const curP = (await su.query('SELECT start_date::text AS s FROM app.periods WHERE id = $1', [per])).rows[0].s;
+    const tb = async (from, to, n = 20) => {
+      const t = [];
+      for (let i = 0; i < n + 3; i += 1) {
+        await appConn.query('BEGIN READ ONLY');
+        await appConn.query('SELECT * FROM app.begin_context($1, $2)', [tok, C1]);
+        const t0 = process.hrtime.bigint();
+        await appConn.query('SELECT * FROM app.report_trial_balance($1, $2, NULL, NULL)', [from, to]);
+        await appConn.query('COMMIT');
+        if (i >= 3) t.push(ms(t0));
+      }
+      return { p50: Number(pct(t, 0.5).toFixed(1)), p95: Number(pct(t, 0.95).toFixed(1)) };
+    };
+    // كل السطور ذيل (قبل أي تجميع): أسوأ حالة
+    const tailYear = await tb(`${yr}-01-01`, d, 5);
+    // التجميع اليومي الأول على 500,000 سطر (مهمة العامل)
+    const w = await connect(name, 'qayd_worker');
+    const tBuild = process.hrtime.bigint();
+    await w.query('SELECT app.worker_ledger_daily_totals()');
+    const buildMs = Math.round(ms(tBuild));
+    await su.query('ANALYZE app.account_daily_totals, app.ledger_watermarks');
+    const month = await tb(curP, d);
+    const year = await tb(`${yr}-01-01`, d);
+    // إقفال شهر بحجم L: القائمة + اللقطة + الختم (بالمسار نفسه في معاملة تُلغى؛ قائمة الحجم المزروع غير متسقة مع المخزون عمداً)
+    const tClose = process.hrtime.bigint();
+    await su.query('BEGIN');
+    await su.query('SELECT * FROM app.begin_context($1, $2)', [tok, C1]);
+    await su.query('SELECT count(*) FROM app_private.close_checklist($1, $2)', [C1, per]);
+    const checklistMs = Math.round(ms(tClose));
+    await su.query(`INSERT INTO app.period_balances (company_id, period_id, account_id, branch_id, debit, credit, seal)
+      SELECT $1::uuid, $2::uuid, l.account_id, l.branch_id, sum(greatest(l.amount, 0)), sum(greatest(-l.amount, 0)), md5('x')
+      FROM app.journal_lines l WHERE l.company_id = $1::uuid AND l.book = 'main' AND l.entry_date >= $3::date AND l.entry_date <= $4::date GROUP BY l.account_id, l.branch_id`, [C1, per1.id, per1.s, per1.e]);
+    await su.query('SELECT app_private.ledger_seal($1, $2)', [C1, per1.id]);
+    const closeMs = Math.round(ms(tClose));
+    await su.query('ROLLBACK');
+    await w.end();
+    closing = { tailYear, buildMs, month, year, checklistMs, closeMs };
+  }
+
   const ge1P95 = pct(ge1Times, 0.95);
   const manualP95 = pct(manualTimes, 0.95);
   const overheadP95 = Number((ge1P95 - manualP95).toFixed(2));
@@ -138,6 +182,7 @@ test('perf: ledger (حجم L: 100,000 قيد × 5 سطور)', { timeout: 900000 
     manual5: { n: manualTimes.length, p50: Number(pct(manualTimes, 0.5).toFixed(2)), p95: Number(manualP95.toFixed(2)), p99: Number(pct(manualTimes, 0.99).toFixed(2)) },
     engineOverheadMs: overheadP50,
     engineOverheadP95Ms: overheadP95,
+    closing,
     ledgerPage1: { n: readTimes.length, p50: Number(pct(readTimes, 0.5).toFixed(2)), p95: Number(readP95.toFixed(2)), p99: Number(pct(readTimes, 0.99).toFixed(2)) },
   };
   console.log('PERF_LEDGER', JSON.stringify(report));
@@ -145,4 +190,9 @@ test('perf: ledger (حجم L: 100,000 قيد × 5 سطور)', { timeout: 900000 
   assert.ok(ge1P95 <= 15, `ledger_post GE1 p95 ${ge1P95.toFixed(2)}ms > 15ms`);
   assert.ok(overheadP50 <= 5, `engine overhead (p50) ${overheadP50.toFixed(2)}ms > 5ms`);
   assert.ok(readP95 <= 50, `ledger page 1 p95 ${readP95.toFixed(2)}ms > 50ms`);
+  if (closing) {
+    assert.ok(closing.month.p95 <= 300, `trial balance month p95 ${closing.month.p95}ms > 300ms`);
+    assert.ok(closing.year.p95 <= 800, `trial balance year p95 ${closing.year.p95}ms > 800ms`);
+    assert.ok(closing.closeMs <= 60000, `month close ${closing.closeMs}ms > 60s`);
+  }
 });

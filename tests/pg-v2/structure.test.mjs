@@ -151,7 +151,25 @@ const FILL = `
     ('${ID.company(1)}', '${uid(988001)}', '${uid(987003)}', '${uid(987004)}'), ('${ID.company(2)}', '${uid(988011)}', '${uid(987013)}', '${uid(987014)}');
   INSERT INTO app.account_dimension_rules (company_id, account_id, definition_id) VALUES
     ('${ID.company(1)}', (SELECT id FROM app.accounts WHERE company_id = '${ID.company(1)}' AND code = '5130'), '${uid(987003)}'),
-    ('${ID.company(2)}', (SELECT id FROM app.accounts WHERE company_id = '${ID.company(2)}' AND code = '5130'), '${uid(987013)}');`;
+    ('${ID.company(2)}', (SELECT id FROM app.accounts WHERE company_id = '${ID.company(2)}' AND code = '5130'), '${uid(987013)}');
+  -- R5-7: اللقطة والتجميع والعلامة والختم والقائمة، وجداول الضريبة (لقطة الضريبة بلا قادحها: الشركة none)
+  INSERT INTO app.period_balances (company_id, period_id, account_id, branch_id, debit, credit, seal)
+    SELECT '${ID.company(1)}', (SELECT id FROM app.periods WHERE company_id = '${ID.company(1)}' ORDER BY start_date LIMIT 1),
+      (SELECT id FROM app.accounts WHERE company_id = '${ID.company(1)}' AND code = '5130'), '${ID.branch(1)}', 1, 0, md5('s');
+  INSERT INTO app.account_daily_totals (company_id, account_id, branch_id, day, debit, credit)
+    SELECT '${ID.company(1)}', (SELECT id FROM app.accounts WHERE company_id = '${ID.company(1)}' AND code = '5130'), '${ID.branch(1)}', '2000-01-01', 1, 0;
+  INSERT INTO app.ledger_watermarks (company_id, built_through_txid) VALUES ('${ID.company(1)}', '1');
+  INSERT INTO app.ledger_seals (company_id, id, seq, period_id, from_txid, to_txid, entries, digest, hash)
+    SELECT '${ID.company(1)}', '${uid(989010)}', 1, (SELECT id FROM app.periods WHERE company_id = '${ID.company(1)}' ORDER BY start_date LIMIT 1), '1', '2', 0, md5('d'), md5('h');
+  INSERT INTO app.close_checks (company_id, id, run_id, period_id, item, status)
+    SELECT '${ID.company(1)}', '${uid(989011)}', '${uid(989012)}', (SELECT id FROM app.periods WHERE company_id = '${ID.company(1)}' ORDER BY start_date LIMIT 1), 'trial_balance', 'ok';
+  INSERT INTO app.tax_codes (company_id, id, code, name, kind) VALUES ('${ID.company(1)}', '${uid(989001)}', 'T1', 'ض', 'rate'), ('${ID.company(2)}', '${uid(989002)}', 'T1', 'ض', 'rate');
+  INSERT INTO app.tax_rates (company_id, id, tax_code_id, valid_from, rate) VALUES ('${ID.company(1)}', '${uid(989003)}', '${uid(989001)}', '2000-01-01', 1);
+  INSERT INTO app.tax_groups (company_id, id, code, name) VALUES ('${ID.company(1)}', '${uid(989004)}', 'G1', 'م');
+  INSERT INTO app.tax_rules (company_id, id, tax_code_id, valid_from) VALUES ('${ID.company(1)}', '${uid(989005)}', '${uid(989001)}', '2000-01-01');
+  SET session_replication_role = replica;
+  INSERT INTO app.document_taxes (company_id, id, document_type, document_id, tax_code_id, base, amount) VALUES ('${ID.company(1)}', '${uid(989006)}', 'sale', '${uid(989007)}', '${uid(989001)}', 1, 0);
+  SET session_replication_role = origin;`;
 
 async function insertCopy(su, table, row) {
   const gen = await su.query('SELECT attname FROM pg_attribute WHERE attrelid = $1::regclass AND attgenerated <> $2', [table, '']);
@@ -220,9 +238,9 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       'writedown', 1, e.id, 'تخفيض', '${ID.user(1)}', '${uid(1)}'
     FROM app.journal_entries e WHERE e.company_id IN ('${ID.company(1)}', '${ID.company(2)}') AND e.source_id IN ('${uid(988201)}', '${uid(988202)}')`);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 343); // R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
+  assert.equal(fks.length, 363); // R5-7: ‏20 (اللقطة 4، التجميع 3، العلامة 1، الختم 2، القائمة 2، رموز الضريبة 1، أسعارها 2، مجموعاتها 1، قواعدها 2، لقطتها 2) · R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
-  const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|treasuries_company_id_(fkey|account_id|register_id)|dimension_set_items_company_id_definition_id_value_id)/;
+  const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|treasuries_company_id_(fkey|account_id|register_id)|dimension_set_items_company_id_definition_id_value_id|document_taxes_)/;
   // R4-3: claim الحجز بسلة أيضاً يرفضه قيد المصدر الواحد قبل المفتاح
   // R4-2: الحركة لا تُدرج إلا تالية لرصيدها (الحارس قبل المفتاحين)
   // R4-1: عمق التصنيف يُحسب من أبيه قبل المفتاح، وعمودا المتغير يسبقان الأضيق في جدولي القيم والباركود
@@ -285,6 +303,8 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.journal_lines') row.line_no = 100 + k;
     // R5-4: رقم السند وسطر جزئه جديدان، ودور الطرف آخر حين لا يُعبر الطرف، كي لا يسبق التفردُ المفتاحَ الأجنبي
     if (fk.src === 'app.payments') row.no = 900 + k;
+    // R5-7: رقم الختم جديد كي لا يسبق التفردُ المفتاحَ الأجنبي
+    if (fk.src === 'app.ledger_seals') row.seq = 900 + k;
     // R5-6: رقم المصروف جديد، والطرف يُعبر بمصروف آجل (قيد التسوية يسبق المفتاح)، والسياسة المنسوخة متقاعدة بإصدار جديد
     if (fk.src === 'app.expenses') { row.no = 900 + k; if (fk.cols.includes('party_id')) { row.settlement = 'credit'; row.treasury_id = null; } }
     if (fk.src === 'app.approval_policies') { row.status = 'retired'; row.version = 900 + k; }
@@ -319,7 +339,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (err.code !== '23503') throw new Error(`${fk.name}: ${err.code} ${err.message}`);
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 184); // R5-6: ‏18 مركّبة · R5-4: ‏24 مركّبة · R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
+  assert.equal(crossed, 194); // R5-7: ‏10 مركّبة · R5-6: ‏18 مركّبة · R5-4: ‏24 مركّبة · R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });

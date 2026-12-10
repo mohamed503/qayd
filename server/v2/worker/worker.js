@@ -15,6 +15,10 @@ const JOBS = {
   'outbox.purge': 'SELECT app.worker_purge_outbox() AS more',
   'reservations.expire': 'SELECT app.worker_expire_reservations() AS more',
   'stock_requests.expire': 'SELECT app.worker_expire_requests() AS more',
+  // الأستاذ (R5-07): التجميع اليومي حتى العلامة، والختم بالسلسلة، وفحص قائمة الإقفال
+  'ledger.daily_totals': 'SELECT app.worker_ledger_daily_totals() AS more',
+  'ledger.seal': 'SELECT app.worker_ledger_seal() AS more',
+  'ledger.check': 'SELECT app.worker_ledger_check() AS more',
 };
 
 // مهام بمؤشر: الدالة تعيد المؤشر التالي أو null عند نهاية الدورة؛ والمؤشر يعود فارغاً للدورة القادمة.
@@ -30,7 +34,9 @@ export class Worker {
       ...Object.fromEntries(Object.entries(CURSOR_JOBS).map(([k, sql]) => [k, (j) => this.#cursor(sql, j)])), ...jobs };
     // الإرسال أطول من الإيجار = إرسال مزدوج.
     if (sendTimeoutMs >= leaseSeconds * 1000) throw new Error('WORKER_LEASE');
-    this.topics = { ...Object.fromEntries(Object.keys(MAIL).map((t) => [t, (m) => this.#mail(m)])), ...topics };
+    // تنبيه الأستاذ (ختم مكسور أو بند إقفال مانع): سجل خطأ للمراقبة، والرسالة مرجع فقط
+    this.topics = { ...Object.fromEntries(Object.keys(MAIL).map((t) => [t, (m) => this.#mail(m)])),
+      'ledger.alert': async (m) => { this.log({ level: 'error', event: 'ledger_alert', company_id: m.company_id, entity_id: m.entity_id }); return 'sent'; }, ...topics };
     this.after = null;
     this.running = null;
     this.stopped = false;

@@ -332,7 +332,7 @@ test('G11 (B14، 26) لا كود حساب ولا اسم قطاع في دوال �
       'dimension_set', 'account_candidates', 'parse_amount', 'ledger_post', 'ledger_reverse', 'ledger_manual',
       'check_fiscal_year', 'check_journal_line', 'check_journal_balance', 'forbid_update')
       OR p.proname ~ '^do_(accounts|accounting|rules|cost_centers|dimensions|journal|periods)_')`)).rows;
-  assert.equal(fns.length, 44);
+  assert.equal(fns.length, 49); // R5-7: ‏5 لأوامر الفترات
   const sectors = (await su.query('SELECT key FROM app.sector_templates')).rows.map((r) => r.key);
   const roles = (await su.query('SELECT key FROM app.posting_roles')).rows.map((r) => r.key);
   for (const f of fns) {

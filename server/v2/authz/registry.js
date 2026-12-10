@@ -62,6 +62,13 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/fx-rates': { permissions: ['fx.enter', 'fx.approve', 'reports.finance'], scope: 'any', fn: 'app.list_fx_rates', page: 100, filters: [{ name: 'status', type: 'text' }] },
   // الموافقات (R5-06): «موافقاتي»
   '/api/v2/companies/{id}/approvals': { permissions: ['approvals.manage', 'writeoff.approve', 'payroll.approve', 'reports.finance'], scope: 'any', fn: 'app.list_approval_requests', page: 100, filters: [{ name: 'status', type: 'text' }] },
+  // التقارير المالية والإقفال (R5-07): الفرع بالنطاق داخل الدوال
+  '/api/v2/companies/{id}/reports/trial-balance': { permissions: ['reports.finance'], scope: 'branch', fn: 'app.report_trial_balance', page: 500, filters: [{ name: 'from', type: 'date' }, { name: 'to', type: 'date' }, { name: 'branch', type: 'uuid' }] },
+  '/api/v2/companies/{id}/reports/profit-loss': { permissions: ['reports.finance'], scope: 'branch', fn: 'app.report_profit_loss', page: 500, filters: [{ name: 'from', type: 'date' }, { name: 'to', type: 'date' }, { name: 'branch', type: 'uuid' }] },
+  '/api/v2/companies/{id}/reports/balance-sheet': { permissions: ['reports.finance'], scope: 'branch', fn: 'app.report_balance_sheet', page: 500, filters: [{ name: 'as_of', type: 'date' }] },
+  '/api/v2/companies/{id}/reports/cash': { permissions: ['reports.finance'], scope: 'branch', fn: 'app.report_treasury', page: 100, filters: [{ name: 'treasury', type: 'uuid' }, { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
+  '/api/v2/companies/{id}/approvals/mine': { permissions: ['approvals.manage', 'writeoff.approve', 'payroll.approve', 'reports.finance'], scope: 'any', fn: 'app.list_my_approvals', page: 100 },
+  '/api/v2/companies/{id}/periods/{period}/checklist': { permissions: ['reports.finance'], scope: 'any', fn: 'app.read_close_checklist', page: 100, param: 'period' },
   '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },

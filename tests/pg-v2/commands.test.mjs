@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -263,10 +263,21 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const a3101 = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '3101'", [ID.company(1)])).rows[0].id;
   const jeX = await run(boss, 'journal.post', { branch: ID.branch(1), date: dayX, description: 'قيد C1', reason: 'إثبات C1', lines: [{ account: a5130, debit: '10.000', branch: ID.branch(1) }, { account: a3101, credit: '10.000', branch: ID.branch(1) }] }, { action: 'journal_posted', entity: 'journal_entry' });
   await run(boss, 'journal.reverse', { entry: jeX.id, date: dayX, reason: 'عكس C1' }, { action: 'journal_reversed', entity: 'journal_entry' });
-  await run(boss, 'periods.open_year', {}, { action: 'fiscal_year_opened', entity: 'fiscal_year' });
+  const yrX = await run(boss, 'periods.open_year', {}, { action: 'fiscal_year_opened', entity: 'fiscal_year' });
   const yestX = (await app.su.query("SELECT ((now() AT TIME ZONE 'Africa/Tripoli')::date - 1)::text AS d")).rows[0].d;
   await run(boss, 'periods.lock_branch', { branch: ID.branch(1), through: yestX }, { action: 'branch_locked', entity: 'branch_lock' });
   await run(boss, 'accounts.require_dimension', { account: a5130, dimension: 'truck' }, { action: 'account_dimension_required', entity: 'account' });
+  // R5-7: الفحص والإقفال الناعم والإقفال وإعادة الفتح على الفترة 1 من السنة الجارية، وإقفال السنة التالية الفارغة
+  const perX = (await app.su.query(`SELECT p.id FROM app.periods p JOIN app.fiscal_years y ON y.company_id = p.company_id AND y.id = p.fiscal_year_id
+    WHERE p.company_id = $1 AND p.no = 1 AND y.start_date <= (now() AT TIME ZONE 'Africa/Tripoli')::date AND y.end_date >= (now() AT TIME ZONE 'Africa/Tripoli')::date`, [ID.company(1)])).rows[0].id;
+  await run(boss, 'periods.check', { period: perX }, { action: 'period_checked', entity: 'period' });
+  await run(boss, 'periods.soft_close', { period: perX }, { action: 'period_soft_closed', entity: 'period' });
+  await run(boss, 'periods.close', { period: perX }, { action: 'period_closed', entity: 'period' });
+  await run(boss, 'periods.reopen', { period: perX, reason: 'تصحيح C1' }, { action: 'period_reopened', entity: 'period' });
+  // ما قبل الفترة 12 من السنة التالية مقفل (الإقفال بالترتيب)، والفترة 12 مقفلة ناعماً
+  await app.su.query(`UPDATE app.periods SET status = CASE WHEN fiscal_year_id = $2 AND no = 12 THEN 'soft_closed' ELSE 'closed' END
+    WHERE company_id = $1 AND start_date <= (SELECT start_date FROM app.periods WHERE company_id = $1 AND fiscal_year_id = $2 AND no = 12)`, [ID.company(1), yrX.id]);
+  await run(boss, 'periods.close_year', { year: yrX.id }, { action: 'fiscal_year_closed', entity: 'fiscal_year' });
   // مالك يخرج نفسه: الأمر تم، وإعادته بلا صلاحية رفض بلا أثر
   const og = (await app.su.query('SELECT id, version FROM app.role_grants WHERE membership_id = $1 AND role_id = $2 AND revoked_at IS NULL', [boss.membership, ROLE.owner])).rows[0];
   await run(boss, 'roles.revoke', { grant: og.id }, { action: 'role_revoked', entity: 'role_grant', expected: og.version, replayable: false });
@@ -290,7 +301,8 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     from: id, to: id, counted: 5, treasury: id, limit: 5, target: 5, open_item: id,
     // R5-6: خطوة بصلاحية قراءة كي لا يُحفظ شيء ولو مرّ المخطط
     operation: 'journal.post', min_amount: 5, steps: [{ permission: 'orders.view', approvers: 1 }], request: id, decision: 'approve', expense: id, net: 5, tax: 0, settlement: 'cash',
-    employee: id, month: '2026-01-01', run: id };
+    employee: id, month: '2026-01-01', run: id,
+    period: id, year: id, tax_regime: 'none' }; // R5-7
   const place = { activity: { code: 'A', name: 'x', sector: 'shop' }, branch: { code: 'B', name: 'x' }, warehouse: { code: 'W', name: 'x' } };
   const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}), ...(type === 'journal.post' ? { lines: [{ account: id, debit: '10.000', branch: id }, { account: id, credit: '10.000', branch: id }] } : {}), ...(type === 'accounts.require_dimension' ? { dimension: 'truck' } : {}), ...(type === 'parties.create' ? { kind: 'person' } : {}), ...(type === 'treasuries.create' ? { kind: 'safe' } : {}) });
   const evil = ["'; DROP TABLE app.roles; --", '\u0000', '\ud800', 'A'.repeat(700), 0, -1, 1e308, true, [], {}, [[1]], { $ne: null }, '<script>'];
