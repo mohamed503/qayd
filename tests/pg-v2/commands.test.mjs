@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -254,6 +254,8 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const runX = await run(boss, 'payroll.prepare', { branch: ID.branch(1), month: `${dayX.slice(0, 8)}01`, lines: [{ employee: empX.id, base: 10, advance_deduction: 5 }] }, { action: 'payroll_prepared', entity: 'payroll_run' });
   await run(keeperX, 'payroll.approve', { run: runX.id }, { action: 'payroll_approved', entity: 'payroll_run' });
   await run(keeperX, 'payroll.pay', { run: runX.id, treasury: tX.id, date: dayX }, { action: 'payroll_paid', entity: 'payroll_run' });
+  // R5-8: بند افتتاح (عربون حجز: بلا طرف ولا خزينة)
+  await run(boss, 'opening.post', { event: 'opening_customer_deposit', branch: ID.branch(1), date: dayX, amount: 5, description: 'عربون افتتاحي C1' }, { action: 'journal_opening_posted', entity: 'journal_entry' });
   await app.su.query(`INSERT INTO app.accounting_templates (key, version, name, review_kind, reviewed_at) VALUES ('general', 2, 'عام 2', 'claude_professional', now());
     INSERT INTO app.template_accounts SELECT template_key, 2, code, name, type, parent_code, is_posting, control_kind FROM app.template_accounts WHERE template_key = 'general' AND version = 1;
     INSERT INTO app.template_role_accounts SELECT template_key, 2, role, code FROM app.template_role_accounts WHERE template_key = 'general' AND version = 1;`);
@@ -302,7 +304,8 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     // R5-6: خطوة بصلاحية قراءة كي لا يُحفظ شيء ولو مرّ المخطط
     operation: 'journal.post', min_amount: 5, steps: [{ permission: 'orders.view', approvers: 1 }], request: id, decision: 'approve', expense: id, net: 5, tax: 0, settlement: 'cash',
     employee: id, month: '2026-01-01', run: id,
-    period: id, year: id, tax_regime: 'none' }; // R5-7
+    period: id, year: id, tax_regime: 'none', // R5-7
+    due_date: '2026-02-15', direction: 'debit', advance: false, treasury_id: id }; // R5-8
   const place = { activity: { code: 'A', name: 'x', sector: 'shop' }, branch: { code: 'B', name: 'x' }, warehouse: { code: 'W', name: 'x' } };
   const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}), ...(type === 'journal.post' ? { lines: [{ account: id, debit: '10.000', branch: id }, { account: id, credit: '10.000', branch: id }] } : {}), ...(type === 'accounts.require_dimension' ? { dimension: 'truck' } : {}), ...(type === 'parties.create' ? { kind: 'person' } : {}), ...(type === 'treasuries.create' ? { kind: 'safe' } : {}) });
   const evil = ["'; DROP TABLE app.roles; --", '\u0000', '\ud800', 'A'.repeat(700), 0, -1, 1e308, true, [], {}, [[1]], { $ne: null }, '<script>'];

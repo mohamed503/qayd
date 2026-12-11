@@ -73,7 +73,7 @@ test('G2 قواعد القالب كلها متوازنة رمزياً، وحال
   const bad = (await su.query(`SELECT s.event_key FROM app.template_rule_sets s
     WHERE app_private.rule_unbalanced(s.event_key, app_private.template_lines(s.template_key, s.version, s.event_key))`)).rows;
   assert.deepEqual(bad, []);
-  assert.equal((await su.query('SELECT count(*)::int AS n FROM app.template_rule_sets')).rows[0].n, 41); // R5-5: + 5 فروق العملة · R5-3: + stock_writedown وعكسه · R5-4: + 5 (المخصص وردّه والشطب والاسترداد وعجز التحويل)
+  assert.equal((await su.query('SELECT count(*)::int AS n FROM app.template_rule_sets')).rows[0].n, 49); // R5-8: + 8 أحداث الافتتاح · R5-5: + 5 فروق العملة · R5-3: + stock_writedown وعكسه · R5-4: + 5 (المخصص وردّه والشطب والاسترداد وعجز التحويل)
   // بيع آجل: إيراد 100، خصم 10، ضريبة 0 ⇒ إجمالي 90؛ تكلفة 60. مجموعة النقد لا تنطبق.
   const amounts = { revenue: 100, discount: 10, tax: 0, total: 90, cost: 60 };
   const lines = SALE.filter((l) => l.group !== 1).map((l) => [l.role, (l.side === 'debit' ? 1 : -1) * amounts[l.amount]]);
@@ -331,8 +331,8 @@ test('G11 (B14، 26) لا كود حساب ولا اسم قطاع في دوال �
       'open_fiscal_year', 'period_lock_key', 'lock_period_shared', 'lock_period_exclusive', 'check_posting_date',
       'dimension_set', 'account_candidates', 'parse_amount', 'ledger_post', 'ledger_reverse', 'ledger_manual',
       'check_fiscal_year', 'check_journal_line', 'check_journal_balance', 'forbid_update')
-      OR p.proname ~ '^do_(accounts|accounting|rules|cost_centers|dimensions|journal|periods)_')`)).rows;
-  assert.equal(fns.length, 49); // R5-7: ‏5 لأوامر الفترات
+      OR p.proname ~ '^do_(accounts|accounting|rules|cost_centers|dimensions|journal|periods|opening)_')`)).rows;
+  assert.equal(fns.length, 50); // R5-7: ‏5 لأوامر الفترات؛ R5-8: do_opening_post
   const sectors = (await su.query('SELECT key FROM app.sector_templates')).rows.map((r) => r.key);
   const roles = (await su.query('SELECT key FROM app.posting_roles')).rows.map((r) => r.key);
   for (const f of fns) {

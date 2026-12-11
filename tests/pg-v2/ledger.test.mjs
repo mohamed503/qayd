@@ -901,8 +901,8 @@ test('L18 (G11 موسّع) لا كود حساب ولا اسم قطاع ولا ا
     AND (p.proname IN ('open_fiscal_year', 'period_lock_key', 'lock_period_shared', 'lock_period_exclusive', 'check_posting_date',
       'dimension_set', 'account_candidates', 'parse_amount', 'ledger_post', 'ledger_reverse', 'ledger_manual',
       'check_fiscal_year', 'check_journal_line', 'check_journal_balance', 'forbid_update')
-      OR p.proname ~ '^do_(journal|periods)_' OR p.proname = 'do_accounts_require_dimension')`)).rows;
-  assert.equal(fns.length, 25); // R5-7: ‏5 لأوامر الفترات
+      OR p.proname ~ '^do_(journal|periods|opening)_' OR p.proname = 'do_accounts_require_dimension')`)).rows;
+  assert.equal(fns.length, 26); // R5-7: ‏5 لأوامر الفترات؛ R5-8: do_opening_post
   const sectors = (await su.query('SELECT key FROM app.sector_templates')).rows.map((r) => r.key);
   const templates = (await su.query('SELECT DISTINCT key FROM app.accounting_templates')).rows.map((r) => r.key);
   const roles = (await su.query('SELECT key FROM app.posting_roles')).rows.map((r) => r.key);

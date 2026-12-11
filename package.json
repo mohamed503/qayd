@@ -26,7 +26,8 @@
     "perf:stock": "node tests/pg-v2/run.mjs --perf-stock",
     "perf:ledger": "node tests/pg-v2/run.mjs --perf-ledger",
     "dryrun:v2": "node tests/pg-v2/run.mjs transfer",
-    "dryrun:stock": "node tests/pg-v2/run.mjs stock-migration"
+    "dryrun:stock": "node tests/pg-v2/run.mjs stock-migration",
+    "dryrun:ledger": "node tests/pg-v2/run.mjs opening-migration"
   },
   "engines": {
     "node": ">=24.7.0"

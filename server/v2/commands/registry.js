@@ -43,6 +43,8 @@ const codeOf = (x) => enrollmentCode(x.config.hmacKey, x.companyId, x.operationI
 // مال بعملة الشركة: ≤ 3 منازل، وحد numeric(14,3).
 const money = (v, f) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 99999999999.999 && Math.abs(Math.round(v * 1000) - v * 1000) < 1e-6 ? v : bad(f));
 const positive = (v, f) => (money(v, f) > 0 ? v : bad(f));
+// مبلغ بعملة المعاملة: ≤ 6 منازل، موجب، وحد numeric(18,6).
+const amountTx = (v, f) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 999999999999.999999 && Math.abs(Math.round(v * 1e6) - v * 1e6) < 1e-3 ? v : bad(f));
 // باركود وSKU: القاعدة تطبّع (أرقام عربية ← لاتينية) وترفض غير المقبول؛ هنا الشكل العام والطول.
 const code = (v, f) => (typeof v === 'string' && /^[\sA-Za-z0-9٠-٩۰-۹./_-]{1,64}$/.test(v) && v.trim() ? v : bad(f));
 const key = match(/^[a-z][a-z0-9_]{1,39}$/);
@@ -173,6 +175,9 @@ export const COMMANDS = {
   'periods.close': company({ period: uuid }),
   'periods.reopen': company({ period: uuid, reason: required }),
   'periods.close_year': company({ year: uuid }),
+  // الأرصدة الافتتاحية (R5-08): بند واحد من ورقة معتمدة؛ المبلغ بعملته حتى 6 منازل
+  'opening.post': company({ event: key, branch: uuid, date: dateText, amount: amountTx, currency: optional(match(/^[A-Z]{3}$/)), treasury_id: optional(uuid), party: optional(uuid),
+    employee: optional(uuid), due_date: optional(dateText), direction: optional(oneOf('debit', 'credit')), advance: optional(flag), description: optional(text(1, 300)) }),
   'customers.create': company({ name, phone, branch: uuid }),
   'customers.update': company({ customer: uuid, name, phone, verified: flag, reason }, { needsVersion: true }),
   'reservations.reserve': company({ branch: uuid, warehouse: uuid, customer: uuid, source: oneOf('phone', 'whatsapp', 'facebook', 'walk_in', 'storefront', 'other'),
