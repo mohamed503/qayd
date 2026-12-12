@@ -1,4 +1,4 @@
-// R6-1 T7: ما تحتاجه شاشة دليل الحسابات من الخادم: القائمة تُرجع المدة (شارة متداول/غير متداول)،
+// R6-1 T7: ما تحتاجه شاشتا دليل الحسابات وشجرة الفئات من الخادم. الحسابات: القائمة تُرجع المدة (شارة متداول/غير متداول)،
 // والإضافة بلا رقم تأخذ التالي تحت الأب، وابن جذر الأصول يحتاج المدة، ولا مستوى خامس (لذا الواجهة تفرض «ترحيلي» في الرابع).
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -43,4 +43,21 @@ test('S1 القائمة تُرجع المدة، والإضافة تأخذ الر
   const l4 = rid(await run('accounts.create', { name: 'تجميعي رابع', parent: byCode.get('1101').id, posting: false }));
   assert.equal(must(await run('accounts.create', { name: 'خامس', parent: l4, posting: true }), 422).body.field, 'parent');
   assert.equal(must(await run('accounts.create', { name: 'تحت ترحيلي', parent: id, posting: true }), 422).body.field, 'parent');
+});
+
+test('S2 الفئات بثلاثة أرقام لكل مستوى: 001 ثم 001001 ثم 001001001، ولا مستوى رابع', async () => {
+  const app = await startApp();
+  const founder = await person(app, null, { n: 0, mfa: true });
+  const spec = { name: 'شاشة الفئات', currency: 'LYD', timezone: 'Africa/Tripoli', activity: { name: 'عام', sector: 'general' }, branch: { name: 'الرئيسي' }, warehouse: { name: 'المحل' } };
+  const company = rid(await founder.run('org.create_company', spec));
+  const run = (payload) => founder.run('catalog.create_category', payload, { company });
+  const l1 = rid(await run({ name: 'ملابس رجالية' }));
+  rid(await run({ name: 'ملابس نسائية' }));
+  const l2 = rid(await run({ name: 'قمصان', parent: l1 }));
+  const l3 = rid(await run({ name: 'قمصان رسمية', parent: l2 }));
+  const r4 = await run({ name: 'رابع', parent: l3 });
+  assert.equal(r4.status, 422, JSON.stringify(r4.body));
+  const items = must(await founder.get(`/companies/${company}/categories`), 200).body.items;
+  assert.deepEqual(items.map((c) => c.code).sort(), ['001', '001001', '001001001', '002']);
+  assert.deepEqual(items.find((c) => c.id === l3).depth, 3);
 });

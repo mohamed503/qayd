@@ -45,3 +45,23 @@ test('C2 الجوال: التفاصيل مخفية، والزر العائم ي�
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
 });
+
+test('C3 شجرة الفئات: فئة رئيسية ثم فرعية، والأرقام بثلاثة أرقام لكل مستوى', async ({ page }) => {
+  await open(page, '#/inventory/categories');
+  await expect(page.getByRole('heading', { name: 'شجرة الفئات' })).toBeVisible();
+  const name = `فئة تجربة ${Date.now()}`;
+  await page.getByRole('button', { name: '+ فئة رئيسية' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('اسم الفئة').fill(name);
+  await dialog.getByRole('button', { name: 'حفظ' }).click();
+  const toast = page.getByRole('status').filter({ hasText: 'أُضيفت برقم' });
+  await expect(toast).toBeVisible();
+  const code = (await toast.textContent()).match(/\d+/)[0];
+  expect(code).toMatch(/^\d{3}$/);
+  await expect(page.locator('[role="treeitem"][aria-selected="true"]')).toContainText(name);
+
+  await page.locator('.qd-coa-detail').getByRole('button', { name: /إضافة فئة فرعية تحت/ }).click();
+  await dialog.getByLabel('اسم الفئة').fill(`${name} فرعية`);
+  await dialog.getByRole('button', { name: 'حفظ' }).click();
+  await expect(page.getByRole('status').filter({ hasText: `أُضيفت برقم ${code}001` })).toBeVisible();
+});

@@ -32,7 +32,7 @@ export const TABS = [
     key: 'inventory', label: 'المخزون', icon: 'boxes', permissions: ['inventory.view', 'catalog.view'],
     sections: [
       { key: 'inventory-products', label: 'الأصناف', path: '#/inventory/products', page: 'products', batch: 'R6-0 T7' },
-      { key: 'inventory-categories', label: 'شجرة الفئات', path: '#/inventory/categories', page: 'placeholder', batch: 'R6-2' },
+      { key: 'inventory-categories', label: 'شجرة الفئات', path: '#/inventory/categories', page: 'categories', batch: 'R6-1 T7', permissions: ['catalog.view'] },
       { key: 'inventory-opening', label: 'بضاعة أول المدة', path: '#/inventory/opening', page: 'placeholder', batch: 'R6-2' },
       { key: 'inventory-transfers', label: 'المناقلة بين المخازن', path: '#/inventory/transfers', page: 'placeholder', batch: 'R6-2' },
       { key: 'inventory-counts', label: 'الجرد', path: '#/inventory/counts', page: 'placeholder', batch: 'R6-2' },

@@ -44,7 +44,7 @@ test('N2 معاملة تأخذ رقماً ثم تفشل أو تتراجع ⇒ ا
   await su.query(`INSERT INTO app.categories (company_id, id, name, depth) VALUES ('${ID.company(1)}', gen_random_uuid(), 'ملابس', 1)`);
   await fails(su.query(`INSERT INTO app.categories (company_id, id, name, depth) VALUES ('${ID.company(1)}', gen_random_uuid(), 'ملابس', 1)`), '23505');
   await su.query(`INSERT INTO app.categories (company_id, id, name, depth) VALUES ('${ID.company(1)}', gen_random_uuid(), 'أحذية', 1)`);
-  assert.deepEqual((await su.query(`SELECT code FROM app.categories WHERE company_id = '${ID.company(1)}' ORDER BY code`)).rows.map((r) => r.code), ['01', '02']);
+  assert.deepEqual((await su.query(`SELECT code FROM app.categories WHERE company_id = '${ID.company(1)}' ORDER BY code`)).rows.map((r) => r.code), ['001', '002']);
 });
 
 test('N3 امتلاء المستوى (العرض 2 بعد 99) ⇒ QDFUL، والعدّاد لم يتحرك', async () => {
@@ -80,9 +80,9 @@ test('N5 الإدراج بلا رقم يأخذ رقمه من العدّاد: ش�
   const { su } = await database();
   const c1 = ID.company(1);
   const ids = (await su.query(`INSERT INTO app.categories (company_id, id, name, depth) VALUES ('${c1}', gen_random_uuid(), 'رجالي', 1), ('${c1}', gen_random_uuid(), 'نسائي', 1) RETURNING id, code`)).rows;
-  assert.deepEqual(ids.map((r) => r.code), ['01', '02']);
+  assert.deepEqual(ids.map((r) => r.code), ['001', '002']);
   const sub = (await su.query(`INSERT INTO app.categories (company_id, id, parent_id, name, depth) VALUES ('${c1}', gen_random_uuid(), $1, 'قمصان', 2), ('${c1}', gen_random_uuid(), $1, 'سراويل', 2) RETURNING code`, [ids[1].id])).rows;
-  assert.deepEqual(sub.map((r) => r.code), ['0201', '0202']);
+  assert.deepEqual(sub.map((r) => r.code), ['002001', '002002']);
   const party = (await su.query(`INSERT INTO app.parties (company_id, id, kind, name) VALUES ('${c1}', gen_random_uuid(), 'person', 'علي') RETURNING code`)).rows[0];
   assert.equal(party.code, '000001');
   assert.equal((await fails(su.query(`UPDATE app.categories SET code = '09' WHERE company_id = '${c1}' AND id = $1`, [ids[0].id]), 'QDVAL')).detail, 'code');

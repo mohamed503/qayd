@@ -6,3 +6,4 @@ import './branches.js';
 import './warehouses.js';
 import './products.js';
 import './accounts.js';
+import './categories.js';

@@ -18,7 +18,7 @@ const MAX_LEVEL = 4; // عروض الأرقام 1،1،2،3: المستوى ال�
 const TERM = { current: 'متداول', non_current: 'غير متداول' };
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'TND', 'EGP', 'TRY', 'AED', 'SAR'];
 
-async function loadAll(path) {
+export async function loadAll(path) {
   const items = [];
   let after = null;
   for (let i = 0; i < MAX_PAGES; i += 1) {
