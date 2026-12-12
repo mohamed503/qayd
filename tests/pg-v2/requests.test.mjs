@@ -293,10 +293,10 @@ test('Q12 الخصوصية: الاسم الأول وآخر رقمين فقط ل�
   const req = rid(await cash1.run('stock_requests.create', { register: R1, supplier_branch: B2, kind: 'pickup_there', lines: [{ variant: v, qty: 1 }], customer: cu.id }));
   // قبل القبول: المورّد يرى الاسم الأول وآخر رقمين فقط
   const pre = must(await keep2.get(`${P()}/stock-requests/${req}`), 200).body;
-  assert.deepEqual([pre.customer_name, pre.customer_phone], ['أمل', '********78']);
+  assert.deepEqual([pre.customer_name, pre.customer_phone], ['أمل', '***********78']);
   // بعد القبول: المورّد يرى الاسم والهاتف كاملين
   must(await keep2.run('stock_requests.accept', { request: req }), 200);
   const post = must(await keep2.get(`${P()}/stock-requests/${req}`), 200).body;
-  assert.deepEqual([post.customer_name, post.customer_phone], ['أمل بن علي', '0912345678']);
+  assert.deepEqual([post.customer_name, post.customer_phone], ['أمل بن علي', '+218912345678']);
   no500(app);
 });

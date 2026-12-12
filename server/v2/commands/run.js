@@ -62,7 +62,9 @@ export async function runCommand({ pool, log }, { type, command, token, companyI
         dbMs += Number(process.hrtime.bigint() - t) / 1e6;
       }
     }
-    return { operationId: body.operationId, status: 'committed', replayed: row.replayed, result: row.result, warnings: [] };
+    // R6-1: تحذير لا يمنع (كتكرار الهاتف) يأتي في النتيجة ويُرفع إلى warnings؛ الإعادة تعيد المرجع وحده
+    const { warnings = [], ...result } = row.result ?? {};
+    return { operationId: body.operationId, status: 'committed', replayed: row.replayed, result: row.result === null ? null : result, warnings };
   } catch (err) {
     code = classify(err, { command: true }).code;
     throw err;

@@ -64,7 +64,7 @@ const FILL = `
   SET session_replication_role = origin;
   INSERT INTO app.stock_issues (company_id, id, warehouse_id, variant_id, on_hand, value, seq, ledger_on_hand, ledger_value, ledger_seq) VALUES ('${ID.company(1)}', '${uid(981019)}', '${ID.warehouse(1)}', '${uid(981010)}', 0, 0, 0, 1, 1, 1);
   INSERT INTO app.parties (company_id, id, kind, name) VALUES ('${ID.company(1)}', '${uid(982001)}', 'person', 'ز'), ('${ID.company(2)}', '${uid(982011)}', 'person', 'ز');
-  INSERT INTO app.customers (company_id, party_id, phone) VALUES ('${ID.company(1)}', '${uid(982001)}', '0910000001'), ('${ID.company(2)}', '${uid(982011)}', '0910000002');
+  INSERT INTO app.customers (company_id, party_id, phone) VALUES ('${ID.company(1)}', '${uid(982001)}', '+218910000001'), ('${ID.company(2)}', '${uid(982011)}', '+218910000002'); -- R6-1: E.164
   INSERT INTO app.customer_branches (company_id, customer_id, branch_id) VALUES ('${ID.company(1)}', '${uid(982001)}', '${ID.branch(1)}'), ('${ID.company(2)}', '${uid(982011)}', '${ID.branch(2)}');
   INSERT INTO app.reservation_policies (company_id, id, version, hold_hours, auto_release, unverified_open_max, cart_minutes, created_by) VALUES ('${ID.company(1)}', '${uid(982002)}', 1, 24, false, 2, 15, '${ID.user(1)}'), ('${ID.company(2)}', '${uid(982012)}', 1, 24, false, 2, 15, '${ID.user(1)}');
   INSERT INTO app.reservations (company_id, id, branch_id, year, no, warehouse_id, customer_id, source, policy_id, hold_status, confirm_by, created_by) VALUES
@@ -279,7 +279,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.stock_documents') row.no = 900 + k;
     if (fk.src === 'app.stock_movements') row.seq = 900 + k;
     if (fk.src === 'app.reservations') row.no = 900 + k;
-    if (fk.src === 'app.customers') row.phone = `09${String(10000000 + k)}`;
+    if (fk.src === 'app.customers') row.phone = `+21891${String(1000000 + k)}`; // R6-1: بصيغة E.164
     if (fk.src === 'app.reservation_lines') row.line_no = 100 + k;
     if (fk.src === 'app.stock_transfers') row.no = 900 + k;
     if (fk.src === 'app.stock_transfer_lines') { row.line_no = 100 + k; row.variant_id = uid(981011); }

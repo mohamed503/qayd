@@ -78,7 +78,7 @@ test('perf: stock', { timeout: 900000 }, async () => {
   const rate = 800 / (ms(t8) / 1000);
   // 4) الحجز (R4-3): سطر واحد لزبون موثق، p95 ≤ 100ms (SPEC §8)
   await su.query(`INSERT INTO app.parties (company_id, id, kind, name) VALUES ('${C1}', md5('cu')::uuid, 'person', 'قياس');
-    INSERT INTO app.customers (company_id, party_id, phone, phone_verified_at) VALUES ('${C1}', md5('cu')::uuid, '0919999999', now());`);
+    INSERT INTO app.customers (company_id, party_id, phone, phone_verified_at) VALUES ('${C1}', md5('cu')::uuid, '+218919999999', now());`);
   const rsql = "SELECT * FROM app.run_command($1, $2, $3, 'reservations.reserve', 1, $4, NULL, NULL, NULL)";
   const reserve = [];
   for (let i = 0; i < 400; i += 1) {

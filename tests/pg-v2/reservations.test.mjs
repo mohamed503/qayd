@@ -26,8 +26,8 @@ async function shop() {
   let k = 0;
   const customer = async ({ verified = false, branch = B1, who = boss } = {}) => {
     k += 1;
-    const id = must(await who.run('customers.create', { name: `زبون ${k}`, phone: `09${String(k).padStart(8, '0')}`, branch }), 200).body.result.id;
-    if (verified) must(await who.run('customers.update', { customer: id, name: `زبون ${k}`, phone: `09${String(k).padStart(8, '0')}`, verified: true }, { expected: 1 }), 200);
+    const id = must(await who.run('customers.create', { name: `زبون ${k}`, phone: `091${String(k).padStart(7, '0')}`, branch }), 200).body.result.id;
+    if (verified) must(await who.run('customers.update', { customer: id, name: `زبون ${k}`, phone: `091${String(k).padStart(7, '0')}`, verified: true }, { expected: 1 }), 200);
     return id;
   };
   const reserve = (body, { who = boss, ...opts } = {}) => who.run('reservations.reserve', { branch: B1, warehouse: W1, source: 'whatsapp', ...body }, opts);
@@ -65,7 +65,7 @@ test('V1 حجز ثم تأكيد ثم تحرير: المحجوز والمتاح،
   const a = await make('قميص', { stock: 5 });
   const cu = id(await boss.run('customers.create', { name: 'سالم', phone: '٠٩١-٢٣٤ ٥٦٧٨', branch: B1 }));
   const found = must(await boss.get(`${P()}/customer-lookup?phone=0912345678`), 200).body;
-  assert.deepEqual([found.id, found.phone, found.verified, found.open_reservations], [cu, '0912345678', false, 0]);
+  assert.deepEqual([found.id, found.phone, found.verified, found.open_reservations], [cu, '+218912345678', false, 0]);
   const op = v7();
   const body = { customer: cu, lines: [{ variant: a, qty: 2 }] };
   const r = id(await reserve(body, { op }));
@@ -191,7 +191,7 @@ test('V6 الهاتف: تطبيع وتفرد، وغير الموثق فوق سق
   const a = await make('أ', { stock: 10 });
   const cu = id(await boss.run('customers.create', { name: 'ليلى', phone: '00218 91 555 0001', branch: B1 }));
   assert.equal(must(await boss.get(`${P()}/customer-lookup?phone=${encodeURIComponent('+218915550001')}`), 200).body.id, cu);
-  assert.equal(must(await boss.run('customers.create', { name: 'أخرى', phone: '+218-915-550-001', branch: B1 }), 409).body.error, 'CONFLICT');
+  assert.deepEqual(must(await boss.run('customers.create', { name: 'أخرى', phone: '+218-915-550-001', branch: B1 }), 200).body.warnings, ['phone_duplicate']); // R6-1: التكرار تحذير
   must(await boss.run('customers.create', { name: 'قصير', phone: '12-34-5', branch: B1 }), 422);
   must(await boss.run('customers.create', { name: 'حروف', phone: 'abc', branch: B1 }), 422);
   // سقف غير الموثق (2 افتراضياً): الثالث ينتظر بلا claim
@@ -319,7 +319,7 @@ test('V9 النطاق: الفرع ونشاط المنتج، حد التمديد�
   must(await other.get(`${P(2)}/reservations/${r}`), 404);
   must(await other.get(`${P()}/reservations/${r}`), 403);
   must(await other.run('reservations.release', { reservation: r, reason: 'غريب' }, { company: ID.company(2) }), 404);
-  must(await other.get(`${P(2)}/customer-lookup?phone=0900000001`), 404);
+  must(await other.get(`${P(2)}/customer-lookup?phone=0910000001`), 404);
   no500(app);
 });
 

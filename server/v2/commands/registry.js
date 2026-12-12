@@ -136,7 +136,7 @@ export const COMMANDS = {
   'stock.writedown': company({ warehouse: uuid, variant: uuid, amount: positive, reason: required }),
   'stock.writedown_reverse': company({ warehouse: uuid, variant: uuid, amount: positive, reason: required }),
   // الأطراف والخزائن والقبض والصرف (R5-04)
-  'parties.create': company({ kind: oneOf('person', 'organization'), name, roles: list(oneOf('customer', 'supplier', 'employee', 'courier'), 4) }),
+  'parties.create': company({ kind: oneOf('person', 'organization'), name, roles: list(oneOf('customer', 'supplier', 'employee', 'courier'), 4), phone: optional(phone) }),
   'parties.add_role': company({ party: uuid, role: oneOf('customer', 'supplier', 'employee', 'courier') }),
   'treasuries.create': company({ kind: oneOf('drawer', 'safe', 'bank', 'wallet', 'terminal'), name, branch: uuid, register: optional(uuid), account: uuid, currency: optional(match(/^[A-Z]{3}$/)) }),
   'payments.receive': company({ party: uuid, branch: uuid, date: dateText, splits: paymentSplits, allocations: optional(paymentAllocations), recovery: optional(flag) }),
