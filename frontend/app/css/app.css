@@ -1,1 +1,106 @@
-/* يُستكمل في T4/T6 */
+/* هيكل الواجهة الجديدة (R6-0 T4): شريط علوي، شريط جانبي (حاسوب) / شريط سفلي (موبايل)، ومحتوى.
+   تصميم ألوان/خطوط/حركة بتوكنات frontend/design-system/tokens.css فقط، بلا Tailwind (قرار R6-00-PLAN §9). */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+html { overflow-x: hidden; }
+body {
+  background: var(--ds-bg);
+  color: var(--ds-text-primary);
+  font-family: var(--ds-font-sans);
+  font-size: var(--ds-text-base);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+h1, h2, h3 { font-family: var(--ds-font-display); margin: 0 0 var(--ds-space-2); }
+p { margin: 0 0 var(--ds-space-2); }
+button, select, input, textarea { font-family: inherit; font-size: inherit; }
+:focus-visible { outline: none; box-shadow: var(--ds-focus-ring); border-radius: var(--ds-radius-xs); }
+
+.qd-loading, .qd-auth-stub {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 100vh; text-align: center; gap: var(--ds-space-2); padding: var(--ds-space-6);
+}
+.qd-muted { color: var(--ds-text-muted); }
+
+/* الهيكل */
+.qd-shell {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "topbar topbar" "sidebar content";
+  min-height: 100vh;
+}
+.qd-topbar {
+  grid-area: topbar;
+  display: flex; align-items: center; gap: var(--ds-space-3);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  background: var(--ds-surface); border-bottom: 1px solid var(--ds-border);
+}
+.qd-brand { display: flex; align-items: center; gap: var(--ds-space-2); font-family: var(--ds-font-display); font-weight: 700; color: var(--ds-accent); }
+.qd-topbar-spacer { flex: 1; }
+.qd-company-select, .qd-branch-select {
+  background: var(--ds-surface-subtle); color: var(--ds-text-primary); border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm); padding: var(--ds-space-2) var(--ds-space-3);
+}
+.qd-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: var(--ds-radius-pill);
+  background: transparent; border: 1px solid transparent; color: var(--ds-text-secondary); cursor: pointer;
+  transition: background-color var(--ds-duration-fast) var(--ds-ease-standard);
+}
+.qd-icon-btn:hover { background: var(--ds-surface-subtle); }
+.qd-user-menu { display: flex; align-items: center; gap: var(--ds-space-2); color: var(--ds-text-secondary); }
+
+.qd-sidebar {
+  grid-area: sidebar;
+  display: flex; flex-direction: column; gap: var(--ds-space-1);
+  background: var(--ds-sb-bg); color: var(--ds-sb-fg); padding: var(--ds-space-3);
+}
+.qd-nav-item {
+  display: flex; align-items: center; gap: var(--ds-space-3);
+  padding: var(--ds-space-3); border-radius: var(--ds-radius-sm);
+  background: transparent; border: none; color: var(--ds-nav-fg); text-align: start; cursor: pointer;
+  transition: background-color var(--ds-duration-fast) var(--ds-ease-standard), color var(--ds-duration-fast) var(--ds-ease-standard);
+}
+.qd-nav-item:hover { background: var(--ds-nav-active-bg); }
+.qd-nav-item.active { background: var(--ds-nav-active-bg); color: var(--ds-nav-active-fg); }
+
+.qd-content { grid-area: content; padding: var(--ds-space-6); min-width: 0; }
+
+.qd-bottom-nav {
+  display: none;
+  position: fixed; inset-inline: 0; bottom: 0;
+  background: var(--ds-sb-bg); border-top: 1px solid var(--ds-divider);
+  justify-content: space-around; padding: var(--ds-space-1) var(--ds-space-2);
+  padding-bottom: calc(var(--ds-space-1) + env(safe-area-inset-bottom));
+  z-index: 20;
+}
+.qd-bottom-nav .qd-nav-item { flex-direction: column; gap: 2px; font-size: var(--ds-text-xs); padding: var(--ds-space-2); flex: 1; }
+.qd-bottom-nav .qd-nav-item span { white-space: nowrap; }
+
+/* فارغ/قيد الإنشاء/ممنوع */
+.qd-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: var(--ds-space-2); padding: var(--ds-space-12);
+  color: var(--ds-text-muted);
+}
+
+.qd-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--ds-space-4); margin-top: var(--ds-space-4); }
+.qd-card {
+  background: var(--ds-surface); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-card); padding: var(--ds-space-5);
+  display: flex; flex-direction: column; gap: var(--ds-space-2); color: var(--ds-accent);
+}
+.qd-card h3 { color: var(--ds-text-primary); font-size: var(--ds-text-lg); }
+
+@media (max-width: 768px) {
+  .qd-shell { grid-template-columns: 1fr; grid-template-areas: "topbar" "content"; }
+  .qd-sidebar { display: none; }
+  .qd-bottom-nav { display: flex; }
+  .qd-content { padding: var(--ds-space-4); padding-bottom: calc(72px + var(--ds-space-4)); }
+  .qd-topbar { flex-wrap: wrap; row-gap: var(--ds-space-2); padding: var(--ds-space-2) var(--ds-space-3); }
+  .qd-topbar-spacer { flex-basis: 100%; height: 0; }
+  .qd-company-select, .qd-branch-select { min-width: 0; flex: 1 1 auto; max-width: 48%; }
+  .qd-user-menu span { display: none; }
+  .qd-cards { grid-template-columns: 1fr; }
+}

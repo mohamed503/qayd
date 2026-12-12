@@ -1,0 +1,78 @@
+// جدول التبويبات السبعة (R6-PLAN §2) وأقسامها. permissions: [] = عضوية فقط (بلا قيد).
+// صلاحية واحدة من القائمة تكفي لإظهار التبويب أو القسم. المفاتيح حقيقية من app_private.catalog_keys().
+export const TABS = [
+  {
+    key: 'home', label: 'الرئيسية', icon: 'home', permissions: [],
+    sections: [{ key: 'home', label: 'الرئيسية', path: '#/home', page: 'home' }],
+  },
+  {
+    key: 'pos', label: 'نقطة البيع', icon: 'store', permissions: ['pos.sell', 'pos.view'],
+    sections: [{ key: 'pos', label: 'الكاشير', path: '#/pos', page: 'placeholder', batch: 'R6-5 وR6-6' }],
+  },
+  {
+    key: 'sales', label: 'المبيعات', icon: 'shopping-bag',
+    permissions: ['orders.view', 'orders.create', 'customers.view', 'reservations.view'],
+    sections: [
+      { key: 'sales-invoices', label: 'فواتير البيع', path: '#/sales/invoices', page: 'placeholder', batch: 'R6-6' },
+      { key: 'sales-returns', label: 'مرتجع المبيعات', path: '#/sales/returns', page: 'placeholder', batch: 'R6-7' },
+      { key: 'sales-customers', label: 'العملاء', path: '#/sales/customers', page: 'placeholder', batch: 'R6-8' },
+      { key: 'sales-reservations', label: 'الطلبات والحجوزات والتوصيل', path: '#/sales/reservations', page: 'placeholder', batch: 'R6-8 وR6-9' },
+      { key: 'sales-reports', label: 'تقارير المبيعات', path: '#/sales/reports', page: 'placeholder', batch: 'R6-10' },
+    ],
+  },
+  {
+    key: 'purchases', label: 'المشتريات', icon: 'truck', permissions: ['procurement.view', 'procurement.return'],
+    sections: [
+      { key: 'purchases-suppliers', label: 'الموردون', path: '#/purchases/suppliers', page: 'placeholder', batch: 'R6-4' },
+      { key: 'purchases-orders', label: 'أوامر الشراء والاستلام', path: '#/purchases/orders', page: 'placeholder', batch: 'R6-4' },
+      { key: 'purchases-invoices', label: 'فواتير الشراء وسندات المصاريف', path: '#/purchases/invoices', page: 'placeholder', batch: 'R6-4' },
+    ],
+  },
+  {
+    key: 'inventory', label: 'المخزون', icon: 'boxes', permissions: ['inventory.view', 'catalog.view'],
+    sections: [
+      { key: 'inventory-products', label: 'الأصناف', path: '#/inventory/products', page: 'products', batch: 'R6-0 T7' },
+      { key: 'inventory-categories', label: 'شجرة الفئات', path: '#/inventory/categories', page: 'placeholder', batch: 'R6-2' },
+      { key: 'inventory-opening', label: 'بضاعة أول المدة', path: '#/inventory/opening', page: 'placeholder', batch: 'R6-2' },
+      { key: 'inventory-transfers', label: 'المناقلة بين المخازن', path: '#/inventory/transfers', page: 'placeholder', batch: 'R6-2' },
+      { key: 'inventory-counts', label: 'الجرد', path: '#/inventory/counts', page: 'placeholder', batch: 'R6-2' },
+      { key: 'inventory-warehouses', label: 'المخازن', path: '#/inventory/warehouses', page: 'warehouses', batch: 'R6-0 T7' },
+    ],
+  },
+  {
+    key: 'accounting', label: 'المحاسبة', icon: 'landmark', permissions: ['accounting.rules.manage', 'reports.finance'],
+    sections: [
+      { key: 'accounting-accounts', label: 'دليل الحسابات', path: '#/accounting/accounts', page: 'accounts', batch: 'R6-0 T7' },
+      { key: 'accounting-journal', label: 'القيود', path: '#/accounting/journal', page: 'placeholder', batch: 'R6-3' },
+      { key: 'accounting-payments', label: 'سندات القبض والصرف', path: '#/accounting/payments', page: 'placeholder', batch: 'R6-3' },
+      { key: 'accounting-treasuries', label: 'الخزائن', path: '#/accounting/treasuries', page: 'placeholder', batch: 'R6-3' },
+      { key: 'accounting-reports', label: 'التقارير المالية', path: '#/accounting/reports', page: 'placeholder', batch: 'R6-3' },
+    ],
+  },
+  {
+    // بلا branches.view هنا عمداً: هذه صلاحية «عرض» يملكها الكاشير لأسباب أخرى (قرار مسجَّل أدناه)،
+    // فتبويب الإدارة بكامله يبقى مقصوراً على صلاحيات إدارة حقيقية. القسم «الفروع» وحده يتحقق من branches.view.
+    key: 'admin', label: 'الإدارة', icon: 'wrench',
+    permissions: ['company.manage', 'members.invite', 'members.suspend', 'roles.manage', 'devices.approve'],
+    sections: [
+      { key: 'admin-company', label: 'الشركة', path: '#/admin/company', page: 'placeholder', batch: 'R6-1' },
+      { key: 'admin-branches', label: 'الفروع', path: '#/admin/branches', page: 'branches', batch: 'R6-0 T7', permissions: ['branches.view'] },
+      { key: 'admin-warehouses', label: 'المخازن', path: '#/admin/warehouses', page: 'warehouses', batch: 'R6-0 T7', permissions: ['inventory.view'] },
+      { key: 'admin-users', label: 'المستخدمون والأدوار', path: '#/admin/users', page: 'placeholder', batch: 'R6-1' },
+      { key: 'admin-devices', label: 'الأجهزة', path: '#/admin/devices', page: 'placeholder', batch: 'R6-5' },
+      { key: 'admin-policies', label: 'السياسات', path: '#/admin/policies', page: 'placeholder', batch: 'R6-1' },
+    ],
+  },
+];
+
+export function flatSections() {
+  return TABS.flatMap((tab) => tab.sections.map((s) => ({ ...s, tab })));
+}
+
+export function sectionForPath(path) {
+  return flatSections().find((s) => s.path === path);
+}
+
+export function tabForPath(path) {
+  return sectionForPath(path)?.tab || null;
+}

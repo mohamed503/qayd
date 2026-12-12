@@ -1,0 +1,3 @@
+// يسجّل كل الصفحات الحقيقية في router.js. يُستورَد مرة واحدة من main.js.
+import './placeholder.js';
+import './home.js';
