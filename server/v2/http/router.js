@@ -10,6 +10,7 @@ import { DeviceService } from '../devices/service.js';
 import { classify, ERRORS } from '../errors.js';
 import { bad, UUID } from './fields.js';
 import { checkCsrf, clientIp, deviceCookie, HttpError, operatorCookie, posCookie, readCookies, readJson, sessionCookie } from './security.js';
+import { handleStatic } from './static.js';
 
 
 const F = {
@@ -161,6 +162,12 @@ export function createHandler({ pool, config, log = () => {} }) {
   }
 
   async function listener(req, res) {
+    const url = new URL(req.url, 'http://x');
+    // الواجهة الجديدة: GET/HEAD خارج /api/ يخرج هنا قبل أي بحث في ROUTES، ولا يلمس رؤوس /api ولا منطقها.
+    if ((req.method === 'GET' || req.method === 'HEAD') && !url.pathname.startsWith('/api/')) {
+      handleStatic(req, res, url.pathname, crypto.randomUUID());
+      return;
+    }
     const started = { id: crypto.randomUUID(), at: process.hrtime.bigint(), route: null };
     const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer', 'X-Request-Id': started.id };
@@ -168,7 +175,7 @@ export function createHandler({ pool, config, log = () => {} }) {
     let body = { ok: true };
     let code = null;
     try {
-      const out = await handle(req, new URL(req.url, 'http://x'), started);
+      const out = await handle(req, url, started);
       status = out.status ?? 200;
       body = out.body ?? body;
       const cookies = [];

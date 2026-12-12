@@ -216,7 +216,8 @@ test('S33 أجسام كبيرة وعميقة ومجهولة ⇒ 4xx، وخطأ �
   });
   assert.ok([413, 0].includes(sent.status), `${sent.status}`);
   assert.ok((process.memoryUsage().rss - rss) / 1e6 < 60);
-  for (const [m, p] of [['GET', '/api/v2/nope'], ['DELETE', '/api/v2/auth/me'], ['GET', '/'], ['GET', '/api/v2/auth/login'], ['PUT', '/api/v2/auth/login']]) must(await app.client().raw(m, p), 404);
+  // GET / صار يقدّم الواجهة الجديدة (200) منذ R6-0 T1؛ تفصيله في ui-static.test.mjs. الباقي ما زال 404 بلا مسار.
+  for (const [m, p] of [['GET', '/api/v2/nope'], ['DELETE', '/api/v2/auth/me'], ['GET', '/api/v2/auth/login'], ['PUT', '/api/v2/auth/login']]) must(await app.client().raw(m, p), 404);
   // خطأ داخلي متعمد
   await app.su.query('ALTER FUNCTION app.auth_me(bytea) RENAME TO auth_me_x');
   const r = must(await c.get('/auth/me'), 500);
