@@ -2,13 +2,14 @@
 import { get, post, setSignInHandler } from './api.js';
 import { h, mount } from './dom.js';
 import { icon } from './icons.js';
-import { TABS } from './nav.js';
+import { TABS, sectionForPath } from './nav.js';
 import {
   getState, setMe, setCompany, setBranches, setBranch, setPermissions, setTheme, hasAny,
 } from './state.js';
 import { mountRouter, navigate, currentPath } from './router.js';
 import { renderAuthFlow, setOnSignedIn } from './pages/auth.js';
 import { renderOnboarding } from './pages/onboarding.js';
+import { openDialog } from './components/dialog.js';
 import './pages/index.js';
 import './pages/account.js';
 
@@ -74,26 +75,69 @@ function renderBootError(err) {
   mount(app, h('div.qd-auth-stub', {}, h('h1', {}, 'قيد'), h('p', {}, err?.message || 'تعذّر الاتصال بالخادم.')));
 }
 
+// أقسام التبويب التي يملك المستخدم صلاحيتها (صلاحية القسم إن وُجدت، وإلا صلاحية التبويب) — نفس قاعدة router.js.
+function visibleSections(tab) {
+  return tab.sections.filter((s) => hasAny(s.permissions || tab.permissions));
+}
+
 function tabButton(tab, activeTabKey) {
   return h(`button.qd-nav-item${tab.key === activeTabKey ? '.active' : ''}`, {
-    on: { click: () => navigate(tab.sections[0].path) },
+    on: { click: () => navigate(visibleSections(tab)[0].path) },
     'aria-current': tab.key === activeTabKey ? 'page' : null,
   }, icon(tab.icon), h('span', {}, tab.label));
 }
 
 function renderShell() {
   const state = getState();
-  const visibleTabs = TABS.filter((t) => hasAny(t.permissions));
-  const activeSection = TABS.flatMap((t) => t.sections).find((s) => s.path === currentPath());
-  let activeTabKey = activeSection?.tab?.key;
+  const visibleTabs = TABS.filter((t) => hasAny(t.permissions) && visibleSections(t).length > 0);
+  let activeTabKey = sectionForPath(currentPath())?.tab?.key;
+  let activePath = currentPath();
 
   const sidebarEl = h('nav.qd-sidebar', { 'aria-label': 'التبويبات' });
   const bottomNavEl = h('nav.qd-bottom-nav', { 'aria-label': 'التبويبات' });
-  const contentEl = h('main.qd-content', { id: 'qd-main' });
+  // أقسام التبويب الحالي (وُجد في R6-0 T9: لم يكن في الواجهة طريق لغير القسم الأول من كل تبويب،
+  // فـ«الفروع» و«المخازن» و«دليل الحسابات» لا تُفتح إلا بكتابة الرابط).
+  const sectionNavEl = h('nav.qd-section-tabs', { 'aria-label': 'الأقسام' });
+  const pageEl = h('div.qd-page-host');
+  const contentEl = h('main.qd-content', { id: 'qd-main' }, sectionNavEl, pageEl);
+
+  function paintSections() {
+    const tab = TABS.find((t) => t.key === activeTabKey);
+    const sections = tab ? visibleSections(tab) : [];
+    sectionNavEl.hidden = sections.length < 2;
+    sectionNavEl.replaceChildren(...(sections.length < 2 ? [] : sections.map((s) => h(`a.qd-section-tab${s.path === activePath ? '.active' : ''}`, {
+      href: s.path,
+      'aria-current': s.path === activePath ? 'page' : null,
+    }, s.label))));
+    sectionNavEl.querySelector('.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+
+  // الشريط السفلي يتسع لخمسة: إن زادت التبويبات يُعرض أول أربعة و«المزيد» يفتح الباقي في نافذة.
+  // (وُجد في R6-0 T9: المالك على الجوال لم يكن يصل للمحاسبة ولا للإدارة إطلاقاً.)
+  function moreButton() {
+    const rest = visibleTabs.slice(4);
+    const active = rest.some((t) => t.key === activeTabKey);
+    return h(`button.qd-nav-item${active ? '.active' : ''}`, {
+      'aria-haspopup': 'dialog',
+      on: {
+        click: () => openDialog((panel, close) => {
+          mount(panel, [
+            h('h2', {}, 'المزيد'),
+            h('div.qd-more-list', {}, ...rest.map((t) => h(`button.qd-nav-item${t.key === activeTabKey ? '.active' : ''}`, {
+              'aria-current': t.key === activeTabKey ? 'page' : null,
+              on: { click: () => { close(); navigate(visibleSections(t)[0].path); } },
+            }, icon(t.icon), h('span', {}, t.label)))),
+          ]);
+        }),
+      },
+    }, icon('menu'), h('span', {}, 'المزيد'));
+  }
 
   function paintNav() {
     sidebarEl.replaceChildren(...visibleTabs.map((t) => tabButton(t, activeTabKey)));
-    bottomNavEl.replaceChildren(...visibleTabs.slice(0, 5).map((t) => tabButton(t, activeTabKey)));
+    bottomNavEl.replaceChildren(...(visibleTabs.length > 5
+      ? [...visibleTabs.slice(0, 4).map((t) => tabButton(t, activeTabKey)), moreButton()]
+      : visibleTabs.map((t) => tabButton(t, activeTabKey))));
   }
   paintNav();
 
@@ -144,13 +188,16 @@ function renderShell() {
 
   mount(app, h('div.qd-shell', {}, topbar, sidebarEl, contentEl, bottomNavEl));
 
-  mountRouter(contentEl, {
+  paintSections();
+  mountRouter(pageEl, {
     onRouteChange: (section) => {
       const tabKey = section.tab?.key ?? null;
+      activePath = section.path;
       if (tabKey !== activeTabKey) {
         activeTabKey = tabKey;
         paintNav();
       }
+      paintSections();
     },
   });
 }

@@ -14,3 +14,5 @@ tests/perf/results/
 tests/e2e/results/
 test-results/
 playwright-report/
+tests/e2e-v2/.state/
+tests/e2e-v2/results/

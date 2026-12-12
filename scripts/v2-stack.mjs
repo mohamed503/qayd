@@ -19,7 +19,7 @@ const b64 = () => crypto.randomBytes(32).toString('base64');
 
 // operationId يجب أن يكون UUIDv7 (نسخة الفحص: app_private.check_operation_time): النسخة '7'
 // وبِتَا التنوع '8-b'، وإلا VALIDATION/operationId من القاعدة. crypto.randomUUID() ينتج v4 فيُرفض.
-function newOperationId(at = Date.now()) {
+export function newOperationId(at = Date.now()) {
   const b = crypto.randomBytes(16);
   b.writeUIntBE(at, 0, 6);
   b[6] = (b[6] & 0x0f) | 0x70;
@@ -88,11 +88,22 @@ export async function startStack({ port = 0, dbPrefix = 'dev' } = {}) {
     return m ? new RegExp(`/${name}#([\\w-]{43})`).exec(m.text)?.[1] : null;
   }
 
+  // الخادم يضع البريد في الطابور من مهمة خلفية (#later في auth/service.js) بعد أن يردّ، فقد لا يكون
+  // في الطابور لحظة drainMail الأولى: يُعاد التفريغ والبحث حتى ~10 ثوانٍ. (وُجد في R6-0 T5/T7: فشل متقطع.)
+  async function waitForLink(to, name) {
+    for (let i = 0; i < 40; i += 1) {
+      await drainMail();
+      const token = linkFor(to, name);
+      if (token) return token;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return null;
+  }
+
   /** تسجيل مستخدم جديد كاملاً (بريد + تأكيد)، ويعيد كوكي جلسته. */
   async function registerUser(email, name, password) {
     await req('POST', '/api/v2/auth/register', { body: { email } });
-    await drainMail();
-    const token = linkFor(email, 'verify');
+    const token = await waitForLink(email, 'verify');
     if (!token) throw new Error(`لم يصل بريد التأكيد لـ${email}`);
     const r = await req('POST', '/api/v2/auth/verify-email', { body: { token, displayName: name, password } });
     if (r.status !== 200) throw new Error(`فشل تأكيد ${email}: ${JSON.stringify(r.body)}`);
@@ -107,8 +118,7 @@ export async function startStack({ port = 0, dbPrefix = 'dev' } = {}) {
       body: { operationId: op, version: 1, payload: { email, grants } }, cookie: ownerCookie,
     });
     if (inv.status !== 200) throw new Error(`فشلت دعوة ${email}: ${JSON.stringify(inv.body)}`);
-    await drainMail();
-    const token = linkFor(email, 'invitation');
+    const token = await waitForLink(email, 'invitation');
     if (!token) throw new Error(`لم تصل دعوة ${email}`);
     const r = await req('POST', '/api/v2/auth/invitations/register', { body: { token, displayName: name, password } });
     if (r.status !== 200) throw new Error(`فشل قبول دعوة ${email}: ${JSON.stringify(r.body)}`);
@@ -123,7 +133,7 @@ export async function startStack({ port = 0, dbPrefix = 'dev' } = {}) {
     cluster.stop();
   }
 
-  return { port: actualPort, origin, config, cluster, pool, workerPool, worker, logs, applied, req, drainMail, linkFor, registerUser, inviteAndRegister, stop };
+  return { port: actualPort, origin, config, cluster, pool, workerPool, worker, logs, applied, req, drainMail, linkFor, waitForLink, registerUser, inviteAndRegister, stop };
 }
 
 // الأدوار العامة المزروعة بالترحيل (0010_rbac_catalog.sql): قوالب تُمنح مباشرة بلا نسخ.

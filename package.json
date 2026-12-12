@@ -19,6 +19,7 @@
     "perf:pgsize": "node tests/perf/pg-size.mjs",
     "test:browser": "playwright test",
     "test:pg2": "node tests/pg-v2/run.mjs",
+    "test:ui2": "node scripts/check-ui-safety.mjs && playwright test -c playwright.v2.config.mjs",
     "perf:pg2": "node tests/pg-v2/run.mjs --perf",
     "perf:auth2": "node tests/pg-v2/run.mjs --perf-auth",
     "perf:authz": "node tests/pg-v2/run.mjs --perf-authz",

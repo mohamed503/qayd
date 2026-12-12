@@ -67,6 +67,22 @@ button, select, input, textarea { font-family: inherit; font-size: inherit; }
 
 .qd-content { grid-area: content; padding: var(--ds-space-6); min-width: 0; }
 
+/* أقسام التبويب الحالي: شريط أفقي فوق الصفحة، يمرّر أفقياً داخله على الجوال */
+.qd-section-tabs {
+  display: flex; gap: var(--ds-space-1); overflow-x: auto; scrollbar-width: thin;
+  margin-bottom: var(--ds-space-5); padding-bottom: var(--ds-space-1);
+  border-bottom: 1px solid var(--ds-border);
+}
+.qd-section-tabs[hidden] { display: none; }
+.qd-section-tab {
+  flex: 0 0 auto; white-space: nowrap; text-decoration: none;
+  padding: var(--ds-space-2) var(--ds-space-3); border-radius: var(--ds-radius-sm);
+  color: var(--ds-text-secondary); font-size: var(--ds-text-sm);
+  transition: background-color var(--ds-duration-fast) var(--ds-ease-standard), color var(--ds-duration-fast) var(--ds-ease-standard);
+}
+.qd-section-tab:hover { background: var(--ds-surface-subtle); color: var(--ds-text-primary); }
+.qd-section-tab.active { background: var(--ds-surface-subtle); color: var(--ds-text-primary); font-weight: 600; box-shadow: inset 0 -2px 0 currentColor; }
+
 .qd-bottom-nav {
   display: none;
   position: fixed; inset-inline: 0; bottom: 0;
@@ -77,6 +93,10 @@ button, select, input, textarea { font-family: inherit; font-size: inherit; }
 }
 .qd-bottom-nav .qd-nav-item { flex-direction: column; gap: 2px; font-size: var(--ds-text-xs); padding: var(--ds-space-2); flex: 1; }
 .qd-bottom-nav .qd-nav-item span { white-space: nowrap; }
+/* «المزيد» على الجوال: باقي التبويبات داخل نافذة بلون السطح (لا لون الشريط الداكن) */
+.qd-more-list { display: grid; gap: var(--ds-space-1); margin-top: var(--ds-space-3); }
+.qd-more-list .qd-nav-item { color: var(--ds-text-primary); width: 100%; }
+.qd-more-list .qd-nav-item:hover, .qd-more-list .qd-nav-item.active { background: var(--ds-surface-subtle); color: var(--ds-text-primary); }
 
 /* فارغ/قيد الإنشاء/ممنوع */
 .qd-empty {
