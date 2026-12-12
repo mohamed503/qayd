@@ -93,6 +93,50 @@ button, select, input, textarea { font-family: inherit; font-size: inherit; }
 }
 .qd-card h3 { color: var(--ds-text-primary); font-size: var(--ds-text-lg); }
 
+/* نماذج (دخول، حساب، كل النماذج المشتركة) */
+label { display: flex; flex-direction: column; gap: var(--ds-space-1); margin-bottom: var(--ds-space-3); font-size: var(--ds-text-sm); color: var(--ds-text-secondary); }
+input, select, textarea {
+  background: var(--ds-surface); color: var(--ds-text-primary); border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm); padding: var(--ds-space-2) var(--ds-space-3);
+}
+.qd-btn-primary, .qd-btn-secondary, .qd-btn-danger, .qd-link-btn {
+  border-radius: var(--ds-radius-sm); padding: var(--ds-space-2) var(--ds-space-4); cursor: pointer; border: 1px solid transparent;
+  transition: background-color var(--ds-duration-fast) var(--ds-ease-standard), opacity var(--ds-duration-fast) var(--ds-ease-standard);
+}
+.qd-btn-primary { background: var(--ds-accent); color: var(--ds-accent-fg); }
+.qd-btn-primary:hover { background: var(--ds-accent-strong); }
+.qd-btn-primary:disabled { opacity: 0.6; cursor: default; }
+.qd-btn-secondary { background: var(--ds-surface-subtle); color: var(--ds-text-primary); border-color: var(--ds-border); }
+.qd-btn-danger { background: transparent; color: var(--ds-danger, #B3261E); border-color: var(--ds-danger, #B3261E); }
+.qd-link-btn { background: none; border: none; color: var(--ds-accent); text-decoration: underline; cursor: pointer; padding: var(--ds-space-1) 0; }
+.qd-form-error { color: var(--ds-danger, #B3261E); font-size: var(--ds-text-sm); }
+.qd-form-notice { color: var(--ds-text-secondary); font-size: var(--ds-text-sm); background: var(--ds-surface-subtle); padding: var(--ds-space-3); border-radius: var(--ds-radius-sm); }
+
+/* شاشات الدخول (T5) */
+.qd-auth { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: var(--ds-space-4); }
+.qd-auth-card { width: 100%; max-width: 380px; background: var(--ds-surface); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg); box-shadow: var(--ds-shadow-card); padding: var(--ds-space-6); }
+.qd-auth-brand { color: var(--ds-accent); font-weight: 700; font-size: var(--ds-text-2xl); margin-bottom: var(--ds-space-4); }
+.qd-auth-links { display: flex; flex-direction: column; gap: var(--ds-space-1); margin-top: var(--ds-space-4); text-align: center; }
+
+/* حسابي (T5) */
+.qd-account { display: flex; flex-direction: column; gap: var(--ds-space-4); max-width: 560px; }
+.qd-secret-row { display: flex; align-items: center; gap: var(--ds-space-2); background: var(--ds-surface-subtle); padding: var(--ds-space-2) var(--ds-space-3); border-radius: var(--ds-radius-sm); overflow-wrap: anywhere; margin-bottom: var(--ds-space-2); }
+.qd-recovery-codes { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--ds-space-2); margin: var(--ds-space-3) 0; }
+.qd-recovery-codes code { background: var(--ds-surface-subtle); padding: var(--ds-space-2); border-radius: var(--ds-radius-xs); text-align: center; }
+.qd-row-actions { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; }
+.qd-sessions-list { display: flex; flex-direction: column; gap: var(--ds-space-3); margin-bottom: var(--ds-space-3); }
+.qd-session-row { display: flex; flex-direction: column; gap: 2px; padding-bottom: var(--ds-space-2); border-bottom: 1px solid var(--ds-divider); }
+.qd-badge { background: var(--ds-accent-subtle); color: var(--ds-accent-strong); font-size: var(--ds-text-xs); padding: 2px 8px; border-radius: var(--ds-radius-pill); margin-inline-start: var(--ds-space-2); }
+
+/* نافذة تأكيد (reauth) — أول استعمال حقيقي لـopenPanel/closePanel من motion.js */
+.qd-modal-backdrop {
+  position: fixed; inset: 0; background: var(--ds-overlay, rgba(15, 23, 42, 0.45));
+  display: flex; align-items: center; justify-content: center; z-index: 50;
+  transition: opacity var(--ds-duration-fast) var(--ds-ease-standard);
+}
+.qd-modal { width: 100%; max-width: 340px; background: var(--ds-surface); border-radius: var(--ds-radius-lg); box-shadow: var(--ds-shadow-elevated); padding: var(--ds-space-5); margin: var(--ds-space-4); }
+.qd-modal-actions { display: flex; justify-content: flex-end; gap: var(--ds-space-2); margin-top: var(--ds-space-2); }
+
 @media (max-width: 768px) {
   .qd-shell { grid-template-columns: 1fr; grid-template-areas: "topbar" "content"; }
   .qd-sidebar { display: none; }

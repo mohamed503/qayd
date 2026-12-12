@@ -4,27 +4,39 @@ import { h, mount } from './dom.js';
 import { icon } from './icons.js';
 import { TABS } from './nav.js';
 import {
-  getState, setMe, setCompany, setBranches, setBranch, setPermissions, setTheme, hasAny, subscribe,
+  getState, setMe, setCompany, setBranches, setBranch, setPermissions, setTheme, hasAny,
 } from './state.js';
 import { mountRouter, navigate, currentPath } from './router.js';
+import { renderAuthFlow, setOnSignedIn } from './pages/auth.js';
 import './pages/index.js';
+import './pages/account.js';
 
 const app = document.getElementById('app');
 
 setTheme(getState().theme);
 
-// تُستدعى عند أي SIGN_IN_REQUIRED (ليس فقط فحص الدخول الأول)؛ تعرض الشاشة ولا تُعيد boot() (لمنع حلقة 401 لا تنتهي).
+// مسارات روابط البريد (verify/reset/mfa-reset/mfa-cancel/invitation) تُقدَّم من static.js كـindex.html
+// نفسه على مسار خادم حقيقي (لا هاش SPA)؛ تُميَّز هنا بـlocation.pathname، والرمز نفسه في location.hash.
+const LINK_PATHS = { '/verify': 'verify', '/reset': 'reset', '/mfa-reset': 'mfa-reset', '/mfa-cancel': 'mfa-cancel', '/invitation': 'invitation' };
+
+setOnSignedIn(() => { boot(); });
+
+// تُستدعى عند أي SIGN_IN_REQUIRED (ليس فقط فحص الدخول الأول)؛ تعرض شاشة الدخول ولا تُعيد boot()
+// مباشرة (لو أعادت boot() لعاد /auth/me فيُعيد السبب نفسه: حلقة 401 لا تنتهي — وُجدت واختُبرت).
 setSignInHandler(() => {
-  renderSignInStub();
+  renderAuthFlow(app, 'login');
 });
 
 async function boot() {
+  const linkKind = LINK_PATHS[location.pathname];
+  if (linkKind) { renderAuthFlow(app, linkKind); return; }
+
   mount(app, h('div.qd-loading', {}, 'تحميل...'));
   let me;
   try {
     me = (await get('/api/v2/auth/me')).body;
   } catch (err) {
-    if (err.code === 'SIGN_IN_REQUIRED') { renderSignInStub(); return; }
+    if (err.code === 'SIGN_IN_REQUIRED') { renderAuthFlow(app, 'login'); return; }
     renderBootError(err);
     return;
   }
@@ -56,14 +68,6 @@ async function selectCompany(companyId) {
   setPermissions(permsRes.body.permissions || {});
 }
 
-function renderSignInStub() {
-  mount(app, h('div.qd-auth-stub', {},
-    h('h1', {}, 'قيد'),
-    h('p', {}, 'سجّل دخولك للمتابعة.'),
-    h('p.qd-muted', {}, 'شاشة الدخول الكاملة تُستكمل في R6-0 T5.'),
-  ));
-}
-
 function renderBootError(err) {
   mount(app, h('div.qd-auth-stub', {}, h('h1', {}, 'قيد'), h('p', {}, err?.message || 'تعذّر الاتصال بالخادم.')));
 }
@@ -73,6 +77,7 @@ function renderOnboardingStub() {
     h('h1', {}, 'قيد'),
     h('p', {}, 'لا شركة لحسابك بعد.'),
     h('p.qd-muted', {}, 'إنشاء الشركة الأولى يُستكمل في R6-0 T7.'),
+    h('button.qd-link-btn', { type: 'button', on: { click: async () => { await post('/api/v2/auth/logout', {}).catch(() => {}); location.reload(); } } }, 'تسجيل الخروج'),
   ));
 }
 
@@ -122,7 +127,7 @@ function renderShell() {
   }, icon(getState().theme === 'dark' ? 'sun' : 'moon'));
 
   const userMenu = h('div.qd-user-menu', {},
-    icon('user-circle'),
+    h('button.qd-icon-btn', { title: 'حسابي', on: { click: () => navigate('#/account') } }, icon('user-circle')),
     h('span', {}, state.me.displayName),
     h('button.qd-icon-btn', {
       title: 'تسجيل الخروج',
@@ -148,8 +153,9 @@ function renderShell() {
 
   mountRouter(contentEl, {
     onRouteChange: (section) => {
-      if (section.tab.key !== activeTabKey) {
-        activeTabKey = section.tab.key;
+      const tabKey = section.tab?.key ?? null;
+      if (tabKey !== activeTabKey) {
+        activeTabKey = tabKey;
         paintNav();
       }
     },

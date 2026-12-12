@@ -5,6 +5,8 @@ import { renderForbidden } from './pages/forbidden.js';
 import { pageEnter } from './motion.js';
 
 const registry = new Map();
+// مسارات مستقلة عن تبويبات nav.js (تُفتح من قائمة المستخدم لا من الشريط الجانبي). عضوية فقط، بلا صلاحية خاصة.
+const STANDALONE = { '#/account': 'account' };
 
 /** page: اسم الصفحة كما في nav.js (home, placeholder, branches...). render(container, section). */
 export function registerPage(page, render) {
@@ -35,6 +37,10 @@ export function mountRouter(el, { onRouteChange } = {}) {
 export function render() {
   if (!container) return;
   const path = currentPath();
+  if (STANDALONE[path]) {
+    const renderPage = registry.get(STANDALONE[path]);
+    if (renderPage) { renderPage(container, { path }); pageEnter(container); onChange?.({ path, tab: null }); return; }
+  }
   const section = sectionForPath(path);
   if (!section) {
     location.hash = '#/home';
