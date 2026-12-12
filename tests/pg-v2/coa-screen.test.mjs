@@ -61,3 +61,19 @@ test('S2 الفئات بثلاثة أرقام لكل مستوى: 001 ثم 001001
   assert.deepEqual(items.map((c) => c.code).sort(), ['001', '001001', '001001001', '002']);
   assert.deepEqual(items.find((c) => c.id === l3).depth, 3);
 });
+
+test('S3 إعدادات الترقيم: العروض لكل كيان وأنواع المستندات، والفروع تُرجع اختصارها', async () => {
+  const app = await startApp();
+  const founder = await person(app, null, { n: 0, mfa: true });
+  const spec = { name: 'شاشة الترقيم', currency: 'LYD', timezone: 'Africa/Tripoli', activity: { name: 'عام', sector: 'general' }, branch: { name: 'الرئيسي' }, warehouse: { name: 'المحل' } };
+  const company = rid(await founder.run('org.create_company', spec));
+  const { items, next } = must(await founder.get(`/companies/${company}/numbering`), 200).body;
+  assert.equal(next, null);
+  const widths = (e) => items.filter((r) => r.kind === 'scheme' && r.key === e).map((r) => r.width);
+  assert.deepEqual(widths('account'), [1, 1, 2, 3]);
+  assert.deepEqual(widths('category'), [3, 3, 3]);
+  const si = items.find((r) => r.kind === 'document' && r.key === 'invoice');
+  assert.deepEqual([si.prefix, si.name], ['SI', 'فاتورة مبيعات']);
+  const branches = must(await founder.get(`/companies/${company}/branches`), 200).body.items;
+  assert.deepEqual(branches.map((b) => b.doc_prefix), ['B01']);
+});

@@ -285,3 +285,18 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
   dialog.qd-dialog .qd-dialog-panel { border-radius: var(--ds-radius-lg) var(--ds-radius-lg) 0 0; padding-bottom: calc(var(--ds-space-6) + env(safe-area-inset-bottom)); }
   .qd-modal-actions > button { flex: 1; }
 }
+
+/* R6-1 T7: إعدادات الترقيم (عرض فقط) */
+.qd-num-note { background: var(--ds-surface-subtle); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md, 8px); padding: var(--ds-space-3); margin-block: var(--ds-space-3); }
+.qd-num-section { margin-block-end: var(--ds-space-4); }
+.qd-num-levels { display: inline-flex; flex-wrap: wrap; gap: var(--ds-space-1); }
+.qd-num-example { font-family: var(--ds-font-mono, ui-monospace, monospace); }
+.qd-num-anatomy { display: flex; gap: var(--ds-space-1); align-items: center; font-family: var(--ds-font-mono, ui-monospace, monospace); font-size: var(--ds-text-lg, 1.125rem); justify-content: flex-end; }
+.qd-num-part { background: var(--ds-surface-subtle); border: 1px solid var(--ds-border); border-radius: 6px; padding: 2px 8px; }
+.qd-num-branch { display: inline-flex; gap: var(--ds-space-2); align-items: center; }
+@media (max-width: 768px) {
+  .qd-num-table thead { display: none; }
+  .qd-num-table tr { display: block; border-bottom: 1px solid var(--ds-divider); padding-block: var(--ds-space-2); }
+  .qd-num-table td { display: flex; justify-content: space-between; gap: var(--ds-space-3); border: 0; padding: var(--ds-space-1) 0; }
+  .qd-num-table td::before { content: attr(data-label); color: var(--ds-text-muted); font-size: var(--ds-text-sm); }
+}

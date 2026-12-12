@@ -6,6 +6,8 @@ export const MEMBERSHIP = 'membership';
 export const COMPANY_READS = {
   '/api/v2/companies/{id}': { permissions: [MEMBERSHIP], scope: 'company', fn: 'app.read_company', page: 1 },
   '/api/v2/companies/{id}/my-permissions': { permissions: [MEMBERSHIP], scope: 'company', fn: 'app.read_my_permissions', page: 1 },
+  // إعدادات الترقيم (R6-1 T7): عروض المستويات وأنواع المستندات، عرض فقط لكل عضو.
+  '/api/v2/companies/{id}/numbering': { permissions: [MEMBERSHIP], scope: 'company', fn: 'app.list_numbering', page: 100 },
   '/api/v2/companies/{id}/branches': { permissions: ['branches.view'], scope: 'branch', fn: 'app.list_branches', page: 100 },
   '/api/v2/companies/{id}/warehouses': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_warehouses', page: 100 },
   // الكتالوج بيانات شركة: أي نطاق من catalog.view يفتحه (كالأنشطة K10). param/query: معامل واحد للدالة.

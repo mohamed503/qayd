@@ -65,3 +65,12 @@ test('C3 شجرة الفئات: فئة رئيسية ثم فرعية، والأر
   await dialog.getByRole('button', { name: 'حفظ' }).click();
   await expect(page.getByRole('status').filter({ hasText: `أُضيفت برقم ${code}001` })).toBeVisible();
 });
+
+test('C4 إعدادات الترقيم: عرض فقط، الحسابات 1←11←1101←1101001 والفئات بثلاثة أرقام وفاتورة المبيعات ببادئة الفرع', async ({ page }) => {
+  await open(page, '#/admin/numbering');
+  await expect(page.getByRole('heading', { name: 'إعدادات الترقيم' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /الحسابات/ })).toContainText('1 ← 11 ← 1101 ← 1101001');
+  await expect(page.getByRole('row', { name: /فئات الأصناف/ })).toContainText('001 ← 001001 ← 001001001');
+  await expect(page.getByRole('row', { name: /فاتورة مبيعات/ })).toContainText(/-SI-\d{4}-000001/);
+  await expect(page.getByRole('button', { name: /حفظ|تعديل/ })).toHaveCount(0);
+});

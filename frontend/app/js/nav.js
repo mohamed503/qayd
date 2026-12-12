@@ -58,6 +58,7 @@ export const TABS = [
       { key: 'admin-company', label: 'الشركة', path: '#/admin/company', page: 'placeholder', batch: 'R6-1' },
       { key: 'admin-branches', label: 'الفروع', path: '#/admin/branches', page: 'branches', batch: 'R6-0 T7', permissions: ['branches.view'] },
       { key: 'admin-warehouses', label: 'المخازن', path: '#/admin/warehouses', page: 'warehouses', batch: 'R6-0 T7', permissions: ['inventory.view'] },
+      { key: 'admin-numbering', label: 'إعدادات الترقيم', path: '#/admin/numbering', page: 'numbering', batch: 'R6-1 T7' },
       { key: 'admin-users', label: 'المستخدمون والأدوار', path: '#/admin/users', page: 'placeholder', batch: 'R6-1' },
       { key: 'admin-devices', label: 'الأجهزة', path: '#/admin/devices', page: 'placeholder', batch: 'R6-5' },
       { key: 'admin-policies', label: 'السياسات', path: '#/admin/policies', page: 'placeholder', batch: 'R6-1' },

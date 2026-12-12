@@ -7,3 +7,4 @@ import './warehouses.js';
 import './products.js';
 import './accounts.js';
 import './categories.js';
+import './numbering.js';
