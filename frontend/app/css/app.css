@@ -128,14 +128,60 @@ input, select, textarea {
 .qd-session-row { display: flex; flex-direction: column; gap: 2px; padding-bottom: var(--ds-space-2); border-bottom: 1px solid var(--ds-divider); }
 .qd-badge { background: var(--ds-accent-subtle); color: var(--ds-accent-strong); font-size: var(--ds-text-xs); padding: 2px 8px; border-radius: var(--ds-radius-pill); margin-inline-start: var(--ds-space-2); }
 
-/* نافذة تأكيد (reauth) — أول استعمال حقيقي لـopenPanel/closePanel من motion.js */
-.qd-modal-backdrop {
-  position: fixed; inset: 0; background: var(--ds-overlay, rgba(15, 23, 42, 0.45));
-  display: flex; align-items: center; justify-content: center; z-index: 50;
-  transition: opacity var(--ds-duration-fast) var(--ds-ease-standard);
-}
-.qd-modal { width: 100%; max-width: 340px; background: var(--ds-surface); border-radius: var(--ds-radius-lg); box-shadow: var(--ds-shadow-elevated); padding: var(--ds-space-5); margin: var(--ds-space-4); }
+/* نافذة <dialog> أصلية (T6: components/dialog.js) — أول استعمال حقيقي لـopenPanel/closePanel من motion.js */
+dialog.qd-dialog { border: none; padding: 0; background: transparent; max-width: 420px; width: calc(100% - var(--ds-space-8)); }
+dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45)); }
+.qd-dialog-panel { background: var(--ds-surface); color: var(--ds-text-primary); border-radius: var(--ds-radius-lg); box-shadow: var(--ds-shadow-elevated); padding: var(--ds-space-5); }
 .qd-modal-actions { display: flex; justify-content: flex-end; gap: var(--ds-space-2); margin-top: var(--ds-space-2); }
+
+/* إشعارات عابرة (T6: components/toast.js) */
+.qd-toast-host { position: fixed; inset-inline-end: var(--ds-space-4); bottom: var(--ds-space-4); display: flex; flex-direction: column; gap: var(--ds-space-2); z-index: 60; }
+.qd-toast {
+  background: var(--ds-surface-elevated); color: var(--ds-text-primary); border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm); box-shadow: var(--ds-shadow-elevated); padding: var(--ds-space-3) var(--ds-space-4);
+  opacity: 0; transform: translateY(8px); transition: opacity var(--ds-duration-base) var(--ds-ease-standard), transform var(--ds-duration-base) var(--ds-ease-standard);
+}
+.qd-toast-in { opacity: 1; transform: translateY(0); }
+.qd-toast-error { border-color: var(--ds-danger, #B3261E); color: var(--ds-danger, #B3261E); }
+.qd-toast-success { border-color: var(--ds-accent); }
+
+/* بحث (T6: components/search.js) */
+.qd-search { display: flex; align-items: center; gap: var(--ds-space-2); background: var(--ds-surface); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-sm); padding: 0 var(--ds-space-3); color: var(--ds-text-muted); }
+.qd-search-input { border: none; background: transparent; padding: var(--ds-space-2) 0; flex: 1; color: var(--ds-text-primary); }
+.qd-search-input:focus-visible { outline: none; box-shadow: none; }
+
+/* جدول (T6: components/table.js) */
+.qd-table-wrap { overflow-x: auto; }
+.qd-table { width: 100%; border-collapse: collapse; }
+.qd-table th { text-align: start; font-size: var(--ds-text-sm); color: var(--ds-text-muted); font-weight: 600; padding: var(--ds-space-2) var(--ds-space-3); border-bottom: 1px solid var(--ds-border); }
+.qd-table td { padding: var(--ds-space-3); border-bottom: 1px solid var(--ds-divider); }
+.qd-table tbody tr:hover { background: var(--ds-surface-subtle); }
+.qd-load-more { margin-top: var(--ds-space-3); }
+.qd-table-skeleton { display: flex; flex-direction: column; gap: var(--ds-space-2); }
+.qd-skeleton-row { height: 2.25rem; border-radius: var(--ds-radius-sm); background: var(--ds-surface-subtle); animation: qd-skeleton-pulse 1.2s ease-in-out infinite; }
+@keyframes qd-skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+/* شجرة (T6: components/tree.js) */
+.qd-tree { display: flex; flex-direction: column; }
+.qd-tree-row { display: flex; align-items: center; gap: var(--ds-space-2); padding: var(--ds-space-2) var(--ds-space-3); border-radius: var(--ds-radius-xs); cursor: pointer; color: var(--ds-text-primary); }
+.qd-tree-row:hover { background: var(--ds-surface-subtle); }
+.qd-tree-indent { display: inline-block; width: var(--ds-space-6); flex: none; }
+.qd-tree-spacer { display: inline-block; width: 14px; flex: none; }
+
+/* طباعة (T6: print.js) — .qd-print-sheet مخفية على الشاشة عدا داخل صفحة المعاينة؛ عند @media print
+   يُخفى كل شيء إلا الورقة التي عليها qd-print-active (لدعم أكثر من ورقة في نفس الصفحة، مثل A4 والإيصال معاً). */
+.qd-print-sheet { display: none; background: #fff; color: #000; }
+.qd-print-preview .qd-print-sheet.qd-print-active { display: block; margin: var(--ds-space-4) auto; border: 1px dashed var(--ds-border); }
+.qd-print-preview .qd-print-a4 { width: 210mm; max-width: 100%; padding: 15mm; }
+.qd-print-preview .qd-print-receipt { width: 80mm; padding: 4mm; font-size: 11px; }
+@media print {
+  body * { visibility: hidden; }
+  .qd-print-sheet.qd-print-active, .qd-print-sheet.qd-print-active * { visibility: visible; }
+  .qd-print-sheet.qd-print-active { display: block; position: absolute; inset-inline-start: 0; top: 0; border: none; margin: 0; }
+  .qd-print-a4 { width: 210mm; min-height: 297mm; padding: 15mm; }
+  .qd-print-receipt { width: 80mm; padding: 4mm; font-size: 11px; }
+  @page { margin: 0; }
+}
 
 @media (max-width: 768px) {
   .qd-shell { grid-template-columns: 1fr; grid-template-areas: "topbar" "content"; }

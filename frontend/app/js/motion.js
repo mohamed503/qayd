@@ -54,7 +54,8 @@ export function revealRows(rows) {
   const list = Array.from(rows || []);
   if (!list.length) return;
   if (reducedMotion()) { gsap.set(list, { autoAlpha: 1, x: 0 }); return; }
-  gsap.fromTo(list, { autoAlpha: 0, x: 6 }, { autoAlpha: 1, x: 0, duration: duration.fast(), ease: 'power1.out', stagger: 0.02 });
+  // التدرّج مسقوف بـ0.3 ثانية إجمالاً: 20ms لكل صف كانت تُبقي الصف 130 مخفياً ~2.7 ثانية (وُجد حياً في T6).
+  gsap.fromTo(list, { autoAlpha: 0, x: 6 }, { autoAlpha: 1, x: 0, duration: duration.fast(), ease: 'power1.out', stagger: Math.min(0.02, 0.3 / list.length) });
 }
 
 /** عدّاد رقمي من 0 إلى value بأرقام لاتينية؛ format اختياري (افتراضياً عدد صحيح). */

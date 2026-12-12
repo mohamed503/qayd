@@ -44,7 +44,7 @@ export function setSignInHandler(fn) {
 
 const etagCache = new Map();
 
-async function rawRequest(method, path, body) {
+async function rawRequest(method, path, body, signal) {
   const headers = {};
   if (body !== undefined) {
     headers['content-type'] = 'application/json';
@@ -52,8 +52,9 @@ async function rawRequest(method, path, body) {
   }
   let res;
   try {
-    res = await fetch(path, { method, credentials: 'same-origin', headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+    res = await fetch(path, { method, credentials: 'same-origin', headers, body: body !== undefined ? JSON.stringify(body) : undefined, signal });
   } catch (err) {
+    if (err.name === 'AbortError') throw err;
     throw Object.assign(new Error('تعذّر الاتصال بالخادم. تحقق من الشبكة.'), { code: 'NETWORK', cause: err });
   }
   return res;
@@ -82,9 +83,9 @@ function throwOnError(res, parsed, path) {
   throw err;
 }
 
-/** GET بسيط، بلا كاش ETag (استعمل list للقراءات المرقّمة أو المفردة ذات ETag). */
-export async function get(path) {
-  const res = await rawRequest('GET', path);
+/** GET بسيط، بلا كاش ETag (استعمل list للقراءات المرقّمة أو المفردة ذات ETag). signal اختياري للإلغاء (بحث مؤجَّل). */
+export async function get(path, { signal } = {}) {
+  const res = await rawRequest('GET', path, undefined, signal);
   const body = await parseBody(res);
   throwOnError(res, body, path);
   return { status: res.status, body };
@@ -101,14 +102,15 @@ export async function post(path, body = {}) {
 /**
  * قراءة مرقّمة أو مفردة بـETag: 304 يعيد النسخة المخزَّنة لنفس path. after اختياري لصفحة لاحقة.
  */
-export async function list(path, { after } = {}) {
+export async function list(path, { after, signal } = {}) {
   const url = after ? `${path}${path.includes('?') ? '&' : '?'}after=${encodeURIComponent(after)}` : path;
   const cached = etagCache.get(url);
   const headers = cached ? { 'if-none-match': cached.etag } : {};
   let res;
   try {
-    res = await fetch(url, { method: 'GET', credentials: 'same-origin', headers });
+    res = await fetch(url, { method: 'GET', credentials: 'same-origin', headers, signal });
   } catch (err) {
+    if (err.name === 'AbortError') throw err;
     throw Object.assign(new Error('تعذّر الاتصال بالخادم. تحقق من الشبكة.'), { code: 'NETWORK', cause: err });
   }
   if (res.status === 304 && cached) return cached.body;

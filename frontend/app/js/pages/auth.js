@@ -4,17 +4,10 @@
 // history.replaceState فوراً (لا يبقى الرمز الحساس في شريط العنوان أو في history).
 import { h, mount } from '../dom.js';
 import { get, post } from '../api.js';
-
-function fieldError(err, field) {
-  return err && err.field === field ? err.message : null;
-}
+import { errorBox } from '../components/form.js';
 
 function layout(...children) {
   return h('div.qd-auth', {}, h('div.qd-auth-card', {}, h('div.qd-brand.qd-auth-brand', {}, 'قيد'), ...children));
-}
-
-function errorBox(message) {
-  return message ? h('p.qd-form-error', { role: 'alert' }, message) : null;
 }
 
 function clearLinkFromAddressBar() {

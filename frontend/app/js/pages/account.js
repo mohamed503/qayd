@@ -1,36 +1,26 @@
 // صفحة «حسابي» (R6-0 T5): الملف، تفعيل/إلغاء المصادقة الثنائية، تغيير كلمة المرور، الجلسات.
 // إجراءات حسّاسة (mfaEnroll/mfaConfirm/mfaCodes/mfaDisable/changePassword) تحتاج جلسة «طازجة»؛
 // REAUTH_REQUIRED يُعرَض كنافذة تأكيد صغيرة (كلمة المرور، ورمز إن كان MFA مفعَّلاً) ثم تُعاد المحاولة.
-import { h, mount, clear } from '../dom.js';
+import { h, mount } from '../dom.js';
 import { get, post } from '../api.js';
 import { icon } from '../icons.js';
 import { dateTime } from '../format.js';
-import { openPanel, closePanel } from '../motion.js';
+import { openDialog, confirmDialog } from '../components/dialog.js';
+import { errorBox } from '../components/form.js';
+import { toast } from '../components/toast.js';
 import { registerPage } from '../router.js';
-import { getState } from '../state.js';
 
-function showReauthPrompt(root, needsCode) {
-  return new Promise((resolve, reject) => {
+/** نافذة «تأكيد هويتك» (كلمة المرور، ورمز إن كان MFA مفعَّلاً)، مبنية على <dialog> المشترك (T6). */
+function showReauthPrompt(needsCode) {
+  return openDialog((panel, close) => {
     const passwordInput = h('input', { type: 'password', autocomplete: 'current-password', required: true });
     const codeInput = needsCode ? h('input', { type: 'text', inputmode: 'numeric', maxlength: 6, autocomplete: 'one-time-code' }) : null;
     let busy = false;
     let error = null;
-    const backdrop = h('div.qd-modal-backdrop');
-    const panel = h('div.qd-modal', { role: 'dialog', 'aria-modal': 'true' });
-
-    function close(result) {
-      closePanel(panel, () => {
-        backdrop.remove();
-        result.ok ? resolve(result.value) : reject(new Error('cancelled'));
-      });
-      backdrop.style.opacity = '0';
-    }
-
     function paint() {
-      clear(panel);
-      panel.append(
+      panel.replaceChildren(
         h('h2', {}, 'تأكيد هويتك'),
-        error ? h('p.qd-form-error', { role: 'alert' }, error) : null,
+        errorBox(error),
         h('form', {
           on: {
             submit: async (e) => {
@@ -39,7 +29,7 @@ function showReauthPrompt(root, needsCode) {
               busy = true; error = null; paint();
               try {
                 await post('/api/v2/auth/reauth', { password: passwordInput.value, ...(codeInput ? { code: codeInput.value.trim() } : {}) });
-                close({ ok: true, value: true });
+                close(true);
               } catch (err) {
                 error = err.message; busy = false; paint();
               }
@@ -49,26 +39,24 @@ function showReauthPrompt(root, needsCode) {
           h('label', {}, 'كلمة المرور', passwordInput),
           needsCode ? h('label', {}, 'رمز التحقق', codeInput) : null,
           h('div.qd-modal-actions', {},
-            h('button.qd-btn-secondary', { type: 'button', on: { click: () => close({ ok: false }) } }, 'إلغاء'),
+            h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إلغاء'),
             h('button.qd-btn-primary', { type: 'submit', disabled: busy }, busy ? 'جارٍ التأكيد...' : 'تأكيد'),
           ),
         ),
       );
     }
     paint();
-    backdrop.append(panel);
-    root.append(backdrop);
-    openPanel(panel);
   });
 }
 
 /** ينفّذ action()؛ عند REAUTH_REQUIRED يعرض نافذة تأكيد ثم يعيد المحاولة مرة واحدة. */
-async function withReauth(root, me, action) {
+async function withReauth(me, action) {
   try {
     return await action();
   } catch (err) {
     if (err.code !== 'REAUTH_REQUIRED') throw err;
-    await showReauthPrompt(root, Boolean(me.mfa));
+    const confirmed = await showReauthPrompt(Boolean(me.mfa));
+    if (!confirmed) throw new Error('cancelled');
     return action();
   }
 }
@@ -88,7 +76,7 @@ function copyButton(getText) {
   }, icon('copy', { size: 16 }));
 }
 
-function renderMfaSection(root, me, onChanged) {
+function renderMfaSection(me, onChanged) {
   const box = h('div.qd-card');
   function paintOff() {
     mount(box, [
@@ -99,9 +87,9 @@ function renderMfaSection(root, me, onChanged) {
         on: {
           click: async () => {
             try {
-              const r = await withReauth(root, me, () => post('/api/v2/auth/mfa/enroll', {}));
+              const r = await withReauth(me, () => post('/api/v2/auth/mfa/enroll', {}));
               paintEnroll(r.body.secret, r.body.uri);
-            } catch (err) { if (err.message !== 'cancelled') alert(err.message || err); }
+            } catch (err) { if (err.message !== 'cancelled') toast(err.message || String(err), { kind: 'error' }); }
           },
         },
       }, 'تفعيل المصادقة الثنائية'),
@@ -161,9 +149,9 @@ function renderMfaSection(root, me, onChanged) {
           on: {
             click: async () => {
               try {
-                const r = await withReauth(root, me, () => post('/api/v2/auth/mfa/codes', {}));
+                const r = await withReauth(me, () => post('/api/v2/auth/mfa/codes', {}));
                 paintRecoveryCodes(r.body.recoveryCodes);
-              } catch (err) { if (err.message !== 'cancelled') alert(err.message || err); }
+              } catch (err) { if (err.message !== 'cancelled') toast(err.message || String(err), { kind: 'error' }); }
             },
           },
         }, 'رموز استرجاع جديدة'),
@@ -171,11 +159,12 @@ function renderMfaSection(root, me, onChanged) {
           type: 'button',
           on: {
             click: async () => {
-              if (!confirm('إلغاء المصادقة الثنائية يقلّل حماية حسابك. متابعة؟')) return;
+              const ok = await confirmDialog({ title: 'إلغاء المصادقة الثنائية', message: 'هذا يقلّل حماية حسابك. متابعة؟', confirmLabel: 'إلغاء المصادقة', danger: true });
+              if (!ok) return;
               try {
-                await withReauth(root, me, () => post('/api/v2/auth/mfa/disable', {}));
+                await withReauth(me, () => post('/api/v2/auth/mfa/disable', {}));
                 onChanged();
-              } catch (err) { if (err.message !== 'cancelled') alert(err.message || err); }
+              } catch (err) { if (err.message !== 'cancelled') toast(err.message || String(err), { kind: 'error' }); }
             },
           },
         }, 'إلغاء المصادقة الثنائية'),
@@ -187,7 +176,7 @@ function renderMfaSection(root, me, onChanged) {
   return box;
 }
 
-function renderPasswordSection(root, me) {
+function renderPasswordSection(me) {
   const box = h('div.qd-card');
   let busy = false;
   let error = null;
@@ -197,7 +186,7 @@ function renderPasswordSection(root, me) {
     mount(box, [
       h('h3', {}, icon('lock'), ' كلمة المرور'),
       done ? h('p.qd-form-notice', {}, 'تم تغيير كلمة المرور.') : null,
-      error ? h('p.qd-form-error', { role: 'alert' }, error) : null,
+      errorBox(error),
       h('form', {
         on: {
           submit: async (e) => {
@@ -205,7 +194,7 @@ function renderPasswordSection(root, me) {
             if (busy) return;
             busy = true; error = null; done = false; paint();
             try {
-              await withReauth(root, me, () => post('/api/v2/auth/password/change', { password: passwordInput.value }));
+              await withReauth(me, () => post('/api/v2/auth/password/change', { password: passwordInput.value }));
               done = true; busy = false; paint();
             } catch (err) {
               if (err.message === 'cancelled') { busy = false; paint(); return; }
@@ -223,7 +212,7 @@ function renderPasswordSection(root, me) {
   return box;
 }
 
-function renderSessionsSection(root) {
+function renderSessionsSection() {
   const box = h('div.qd-card');
   async function load() {
     const { items } = (await get('/api/v2/auth/sessions')).body;
@@ -246,7 +235,8 @@ function renderSessionsSection(root) {
         type: 'button',
         on: {
           click: async () => {
-            if (!confirm('تسجيل الخروج من كل الأجهزة، بما فيها هذا الجهاز؟')) return;
+            const ok = await confirmDialog({ title: 'تسجيل الخروج من كل الأجهزة', message: 'بما فيها هذا الجهاز. متابعة؟', confirmLabel: 'تسجيل الخروج', danger: true });
+            if (!ok) return;
             await post('/api/v2/auth/logout-all', {});
             location.reload();
           },
@@ -265,15 +255,15 @@ registerPage('account', (container) => {
       h('h1', {}, 'حسابي'),
       h('div.qd-card', {}, h('h3', {}, me.displayName), h('p.qd-muted', {}, me.email)),
     );
-    let mfaBox = renderMfaSection(root, me, refreshMfa);
+    let mfaBox = renderMfaSection(me, refreshMfa);
     function refreshMfa() {
       get('/api/v2/auth/me').then(({ body: freshMe }) => {
-        const next = renderMfaSection(root, freshMe, refreshMfa);
+        const next = renderMfaSection(freshMe, refreshMfa);
         mfaBox.replaceWith(next);
         mfaBox = next;
       });
     }
-    root.append(mfaBox, renderPasswordSection(root, me), renderSessionsSection(root));
+    root.append(mfaBox, renderPasswordSection(me), renderSessionsSection());
     mount(container, root);
   });
 });

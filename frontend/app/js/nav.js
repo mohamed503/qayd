@@ -61,6 +61,7 @@ export const TABS = [
       { key: 'admin-users', label: 'المستخدمون والأدوار', path: '#/admin/users', page: 'placeholder', batch: 'R6-1' },
       { key: 'admin-devices', label: 'الأجهزة', path: '#/admin/devices', page: 'placeholder', batch: 'R6-5' },
       { key: 'admin-policies', label: 'السياسات', path: '#/admin/policies', page: 'placeholder', batch: 'R6-1' },
+      { key: 'admin-print-test', label: 'تجربة الطباعة', path: '#/admin/print-test', page: 'print-test' },
     ],
   },
 ];
