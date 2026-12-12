@@ -1,6 +1,8 @@
 // تنسيق الأرقام والمبالغ والتواريخ (R6-0 §9): أرقام لاتينية دائماً، وتاريخ YYYY-MM-DD.
-const MONEY = new Intl.NumberFormat('ar-LY-u-nu-latn', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-const INT = new Intl.NumberFormat('ar-LY-u-nu-latn');
+// en-US لا ar-LY: مع الأرقام اللاتينية يجعل ar-LY الفاصلة العشرية «,» والآلاف «.» فيظهر 11 ديناراً «11,000»
+// كأنها أحد عشر ألفاً (وُجد حياً في T7). المطلوب كالواجهة القديمة: نقطة عشرية، وفاصلة للآلاف: 1,234.500.
+const MONEY = new Intl.NumberFormat('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const INT = new Intl.NumberFormat('en-US');
 
 /** مبلغ بثلاث منازل بأرقام لاتينية، مع رمز العملة إن أُعطي (لا يفرض موضعه، النص العربي عادة بعده). */
 export function money(value, currency) {

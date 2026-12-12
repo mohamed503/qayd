@@ -2,3 +2,7 @@
 import './placeholder.js';
 import './home.js';
 import './print-test.js';
+import './branches.js';
+import './warehouses.js';
+import './products.js';
+import './accounts.js';

@@ -145,6 +145,12 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
 .qd-toast-error { border-color: var(--ds-danger, #B3261E); color: var(--ds-danger, #B3261E); }
 .qd-toast-success { border-color: var(--ds-accent); }
 
+/* صفحات القراءة (T7) */
+.qd-page { display: flex; flex-direction: column; gap: var(--ds-space-4); }
+.qd-page > h1 { margin: 0; }
+.qd-toolbar { display: flex; gap: var(--ds-space-2); max-width: 460px; }
+.qd-toolbar .qd-search { flex: 1; }
+
 /* بحث (T6: components/search.js) */
 .qd-search { display: flex; align-items: center; gap: var(--ds-space-2); background: var(--ds-surface); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-sm); padding: 0 var(--ds-space-3); color: var(--ds-text-muted); }
 .qd-search-input { border: none; background: transparent; padding: var(--ds-space-2) 0; flex: 1; color: var(--ds-text-primary); }

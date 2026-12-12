@@ -7,7 +7,7 @@ import { revealRows } from '../motion.js';
  * renderTable(container, { columns, fetchPage, emptyTitle, emptyMessage })
  * columns: [{key, label, render?(row) → عقدة أو نص}]
  * fetchPage(after): async(cursor|null) => {items, next} — عادة list(path, {after}).
- * يعيد {reload()} لإعادة التحميل من الصفر (بعد إنشاء/حذف صف مثلاً).
+ * يعيد {reload()} لإعادة التحميل من الصفر (بعد إنشاء/حذف صف مثلاً)، و{getRows()} للصفوف المحمّلة حتى الآن.
  */
 export function renderTable(container, { columns, fetchPage, emptyTitle = 'لا توجد بيانات', emptyMessage }) {
   let rows = [];
@@ -61,5 +61,8 @@ export function renderTable(container, { columns, fetchPage, emptyTitle = 'لا 
   }
 
   load();
-  return { reload: () => { rows = []; next = null; error = null; revealed = 0; load(); } };
+  return {
+    reload: () => { rows = []; next = null; error = null; revealed = 0; load(); },
+    getRows: () => rows.slice(),
+  };
 }

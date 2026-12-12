@@ -8,6 +8,7 @@ import {
 } from './state.js';
 import { mountRouter, navigate, currentPath } from './router.js';
 import { renderAuthFlow, setOnSignedIn } from './pages/auth.js';
+import { renderOnboarding } from './pages/onboarding.js';
 import './pages/index.js';
 import './pages/account.js';
 
@@ -43,7 +44,8 @@ async function boot() {
   setMe(me);
   const companies = me.companies || [];
   if (companies.length === 0) {
-    renderOnboardingStub();
+    // بعد الإنشاء: تُحفظ الشركة الجديدة كمختارة، وboot() يعيد قراءة me.companies فتظهر في المبدّل.
+    renderOnboarding(app, { me, onCreated: (companyId) => { localStorage.setItem('qayd.company', companyId); boot(); } });
     return;
   }
   const saved = localStorage.getItem('qayd.company');
@@ -70,15 +72,6 @@ async function selectCompany(companyId) {
 
 function renderBootError(err) {
   mount(app, h('div.qd-auth-stub', {}, h('h1', {}, 'قيد'), h('p', {}, err?.message || 'تعذّر الاتصال بالخادم.')));
-}
-
-function renderOnboardingStub() {
-  mount(app, h('div.qd-auth-stub', {},
-    h('h1', {}, 'قيد'),
-    h('p', {}, 'لا شركة لحسابك بعد.'),
-    h('p.qd-muted', {}, 'إنشاء الشركة الأولى يُستكمل في R6-0 T7.'),
-    h('button.qd-link-btn', { type: 'button', on: { click: async () => { await post('/api/v2/auth/logout', {}).catch(() => {}); location.reload(); } } }, 'تسجيل الخروج'),
-  ));
 }
 
 function tabButton(tab, activeTabKey) {
