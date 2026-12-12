@@ -70,7 +70,7 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/approvals/mine': { permissions: ['approvals.manage', 'writeoff.approve', 'payroll.approve', 'reports.finance'], scope: 'any', fn: 'app.list_my_approvals', page: 100 },
   '/api/v2/companies/{id}/periods/{period}/checklist': { permissions: ['reports.finance'], scope: 'any', fn: 'app.read_close_checklist', page: 100, param: 'period' },
   '/api/v2/companies/{id}/devices': { permissions: ['devices.approve'], scope: 'register', fn: 'app.list_devices', page: 100 },
-  '/api/v2/companies/{id}/registers': { permissions: ['pos.view'], scope: 'register', fn: 'app.list_registers', page: 100 },
+  '/api/v2/companies/{id}/registers': { permissions: ['pos.view', 'registers.manage'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },
   '/api/v2/companies/{id}/members': { permissions: ['members.invite', 'members.suspend'], scope: 'grant', fn: 'app.list_members', page: 100 },
   '/api/v2/companies/{id}/members/{member}/grants': { permissions: ['members.invite', 'members.suspend'], scope: 'grant', fn: 'app.list_member_grants', page: 50, param: 'member' },

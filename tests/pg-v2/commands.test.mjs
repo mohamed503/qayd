@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -140,6 +140,10 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'stock.writedown_reverse', { warehouse: W, variant: v2, amount: 1, reason: 'تعافى السعر' }, { action: 'stock_writedown_reversed', entity: 'stock_writedown' });
   // R4-3: الزبائن والحجوزات
   const cus = await run(boss, 'customers.create', { name: 'زبون', phone: '0911111111', branch: ID.branch(1) }, { action: 'customer_created', entity: 'customer' });
+  // R6-1: فرع ومخزن ونقطة بيع بأرقام تلقائية
+  const brX = await run(boss, 'org.create_branch', { name: 'فرع C1', prefix: 'CMX' }, { action: 'branch_created', entity: 'branch' });
+  const whX = await run(boss, 'org.create_warehouse', { branch: brX.id, name: 'مخزن C1', kind: 'sales' }, { action: 'warehouse_created', entity: 'warehouse' });
+  await run(boss, 'org.create_register', { branch: brX.id, warehouse: whX.id, name: 'كاشير C1' }, { action: 'register_created', entity: 'register' });
   await run(boss, 'customers.update', { customer: cus.id, name: 'زبون', phone: '0911111111', verified: true }, { action: 'customer_updated', entity: 'customer', expected: 1 });
   await run(boss, 'reservations.set_policy', { holdHours: 24, autoRelease: false, unverifiedOpenMax: 2, cartMinutes: 15 }, { action: 'reservation_policy_set', entity: 'reservation_policy' });
   const rv = await run(boss, 'reservations.reserve', { branch: ID.branch(1), warehouse: W, customer: cus.id, source: 'phone', lines: [{ variant: v2, qty: 1 }] }, { action: 'reservation_created', entity: 'reservation' });
