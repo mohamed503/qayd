@@ -1,5 +1,6 @@
 // تجهيزات مشتركة (R6-0 T9): كل صفحة تجمع pageerror، وتمنع وتسجّل أي طلب لأصل غير أصل الخادم، وأي نافذة
-// alert/confirm (حمولة XSS ناجحة تظهر هنا)؛ ويفشل الاختبار إن وُجد أي منها. role يختار جلسة محفوظة من globalSetup.
+// alert/confirm (حمولة XSS ناجحة تظهر هنا)، وأي مخالفة CSP؛ ويفشل الاختبار إن وُجد أي منها. role يختار جلسة محفوظة.
+// مخالفات CSP تُراقَب لأن CSP يمنع الطلب الخارجي في المتصفح قبل أن يراه page.route (وُجد بالطفرة M13).
 import fs from 'node:fs';
 import { test as base, expect } from '@playwright/test';
 import pg from 'pg';
@@ -18,9 +19,11 @@ export const test = base.extend({
   storageState: async ({ role }, use, testInfo) => {
     await use(role ? authFile(role, testInfo.project.name) : { cookies: [], origins: [] });
   },
-  watch: [async ({ page }, use) => {
-    const w = { errors: [], external: [], dialogs: [] };
+  cspAllowed: [false, { option: true }], // اختبار CSP نفسه (S1) يتوقع مخالفة
+  watch: [async ({ page, cspAllowed }, use) => {
+    const w = { errors: [], external: [], dialogs: [], csp: [] };
     page.on('pageerror', (e) => w.errors.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error' && /Content Security Policy/i.test(m.text())) w.csp.push(m.text()); });
     page.on('dialog', (d) => { w.dialogs.push(`${d.type()}: ${d.message()}`); d.dismiss().catch(() => {}); });
     await page.route((url) => url.origin !== ORIGIN && /^https?:$/.test(url.protocol), (route) => {
       w.external.push(route.request().url());
@@ -30,6 +33,7 @@ export const test = base.extend({
     expect(w.errors, 'أخطاء JavaScript في الصفحة').toEqual([]);
     expect(w.external, 'طلبات لأصل خارجي').toEqual([]);
     expect(w.dialogs, 'نوافذ alert/confirm غير متوقعة').toEqual([]);
+    if (!cspAllowed) expect(w.csp, 'مخالفات CSP').toEqual([]);
   }, { auto: true }],
   project: async ({}, use, testInfo) => { await use(S().perProject[testInfo.project.name]); },
 });

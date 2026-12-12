@@ -78,7 +78,7 @@ export function renderOnboarding(container, { me, onCreated }) {
           h('button.qd-btn-primary', { type: 'submit', disabled: busy || Boolean(unknown) }, busy ? 'جارٍ الإنشاء...' : 'إنشاء الشركة'),
         ),
         h('div.qd-auth-links', {},
-          h('button.qd-link-btn', { type: 'button', on: { click: async () => { await post('/api/v2/auth/logout', {}).catch(() => {}); location.reload(); } } }, 'تسجيل الخروج'),
+          h('button.qd-link-btn', { type: 'button', on: { click: async () => { await post('/api/v2/auth/logout', {}).catch(() => {}); location.replace('/'); } } }, 'تسجيل الخروج'),
         ),
       ),
     ));

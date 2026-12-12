@@ -14,8 +14,12 @@ test('A1 المالك يدخل بكلمة المرور ثم يخرج فتعود 
   const { email, password } = S().users.owner;
   await signIn(page, email, password);
   await expect(page.getByRole('heading', { name: 'أهلاً سالم' })).toBeVisible();
+  await page.evaluate(() => { location.hash = '#/admin/branches'; });
+  await expect(page.getByRole('heading', { name: 'الفروع' })).toBeVisible();
   await page.getByRole('button', { name: 'تسجيل الخروج' }).click();
   await expect(page.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
+  // الخروج لا يترك صفحة المستخدم السابق في العنوان، فلا يبدأ من يدخل بعده بـ«ليست لديك صلاحية» (وُجد في جولة T10)
+  expect(new URL(page.url()).hash).toBe('');
   // الجلسة انتهت فعلاً في الخادم، لا في الشاشة فقط
   expect((await page.request.get('/api/v2/auth/me')).status()).toBe(401);
 });

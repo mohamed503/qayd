@@ -35,7 +35,10 @@ test('R3 الأصناف: 100 ثم «تحميل المزيد» ⇒ 131، وبحث
 
   const search = page.getByPlaceholder('ابحث بالاسم أو امسح الباركود...');
   await search.fill(S().barcode);
-  await expect(page.locator('tbody tr:visible').first()).toContainText('صنف تجريبي 001');
+  // صف واحد بالضبط: الجدول الكامل (أوله 001 أيضاً) يختفي بعد مهلة البحث، فلا يمرّ الفحص قبل أن يعمل البحث
+  // (وُجد بالطفرة M9). والباركود لا يطابق أي اسم، فالنتيجة من الخادم وحده.
+  await expect(page.locator('tbody tr:visible')).toHaveCount(1);
+  await expect(page.locator('tbody tr:visible')).toContainText('صنف تجريبي 001');
   await search.fill('تجريبي 12');
   await expect(page.locator('tbody tr:visible')).toHaveCount(10);
 });

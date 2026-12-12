@@ -79,5 +79,19 @@ export default async function globalSetup() {
     await stack.stop();
     throw err;
   }
-  return async () => { await stack.stop(); };
+  return async () => {
+    try {
+      await stack.stop();
+    } catch (err) {
+      // Windows قد يُبقي مجلد العنقود مقفلاً لحظات بعد إيقاف postgres (EPERM/EBUSY، خاصة مع تشغيل آخر متزامن).
+      // postgres نفسه أُوقف قبل محاولة الحذف؛ نعيد الحذف حتى ~15 ثانية، ثم تحذير صريح بالمسار بدل إفشال تشغيل نجحت اختباراته.
+      if (!['EPERM', 'EBUSY', 'ENOTEMPTY'].includes(err.code)) throw err;
+      const dir = stack.cluster.workDir;
+      for (let i = 0; i < 30 && fs.existsSync(dir); i += 1) {
+        await new Promise((r) => setTimeout(r, 500));
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* يُعاد */ }
+      }
+      if (fs.existsSync(dir)) console.warn(`تحذير: تعذّر حذف مجلد العنقود المؤقت (مقفل من Windows): ${dir}`);
+    }
+  };
 }

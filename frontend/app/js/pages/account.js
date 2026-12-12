@@ -238,7 +238,7 @@ function renderSessionsSection() {
             const ok = await confirmDialog({ title: 'تسجيل الخروج من كل الأجهزة', message: 'بما فيها هذا الجهاز. متابعة؟', confirmLabel: 'تسجيل الخروج', danger: true });
             if (!ok) return;
             await post('/api/v2/auth/logout-all', {});
-            location.reload();
+            location.replace('/');
           },
         },
       }, 'تسجيل الخروج من كل الأجهزة'),

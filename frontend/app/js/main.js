@@ -171,7 +171,7 @@ function renderShell() {
       on: {
         click: async () => {
           try { await post('/api/v2/auth/logout', {}); } catch { /* يخرج محلياً مهما كان */ }
-          location.reload();
+          location.replace('/'); // لا تبقى صفحة المستخدم السابق في العنوان
         },
       },
     }, icon('log-out')),

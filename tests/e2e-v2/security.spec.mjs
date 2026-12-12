@@ -4,15 +4,18 @@ import { test, expect, S, open } from './fixtures.mjs';
 
 test.use({ role: 'owner' });
 
-test('S1 CSP: سكربت مضمّن يُحقن في الصفحة لا ينفَّذ ويُبلَّغ عنه', async ({ page }) => {
-  await open(page);
-  const result = await page.evaluate(() => new Promise((resolve) => {
-    document.addEventListener('securitypolicyviolation', (e) => resolve({ ran: Boolean(window.__inlineRan), directive: e.effectiveDirective }), { once: true });
-    const s = document.createElement('script');
-    s.textContent = 'window.__inlineRan = true;';
-    document.body.append(s);
-  }));
-  expect(result).toEqual({ ran: false, directive: 'script-src-elem' });
+test.describe('CSP', () => {
+  test.use({ cspAllowed: true });
+  test('S1 CSP: سكربت مضمّن يُحقن في الصفحة لا ينفَّذ ويُبلَّغ عنه', async ({ page }) => {
+    await open(page);
+    const result = await page.evaluate(() => new Promise((resolve) => {
+      document.addEventListener('securitypolicyviolation', (e) => resolve({ ran: Boolean(window.__inlineRan), directive: e.effectiveDirective }), { once: true });
+      const s = document.createElement('script');
+      s.textContent = 'window.__inlineRan = true;';
+      document.body.append(s);
+    }));
+    expect(result).toEqual({ ran: false, directive: 'script-src-elem' });
+  });
 });
 
 test('S2 اسم صنف = حمولة XSS يظهر نصاً حرفياً ولا يصنع عنصراً', async ({ page }) => {
