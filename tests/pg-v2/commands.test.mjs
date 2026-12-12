@@ -201,7 +201,7 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const dimX = await run(boss, 'dimensions.define', { key: 'truck', name: 'الشاحنة', values: [{ code: 'T1', name: 'شاحنة 1' }] }, { action: 'dimension_defined', entity: 'dimension_definition' });
   await run(boss, 'dimensions.add_value', { dimension: dimX.id, code: 'T2', name: 'شاحنة 2' }, { action: 'dimension_value_added', entity: 'dimension_definition' });
   await run(boss, 'accounting.set_profile', { rounding_cap: 0.005 }, { action: 'accounting_profile_set', entity: 'accounting_profile', expected: 1 });
-  const cogsX = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '5101'", [ID.company(1)])).rows[0].id;
+  const cogsX = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '5101001'", [ID.company(1)])).rows[0].id;
   await run(boss, 'accounting.map_role', { role: 'cogs', account: cogsX, branch: ID.branch(1), valid_from: '2026-01-01' }, { action: 'determination_set', entity: 'account_determination' });
   const dayX = (await app.su.query("SELECT (now() AT TIME ZONE 'Africa/Tripoli')::date::text AS d")).rows[0].d;
   const expX = [['debit', 'net', 'expense_general'], ['debit', 'tax', 'tax_recoverable'], ['credit', 'total', 'treasury']].flatMap(([side, amount, role], i) =>
@@ -210,7 +210,7 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'rules.validate', { rule_set: rsX.id }, { action: 'rule_set_validated', entity: 'posting_rule_set' });
   await run(boss, 'rules.activate', { rule_set: rsX.id, reason: 'تفعيل اختبار' }, { action: 'rule_set_activated', entity: 'posting_rule_set' });
   // R5-4: الأطراف والخزائن والقبض والصرف والتخصيص والمخصص
-  const a1101 = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '1101'", [ID.company(1)])).rows[0].id;
+  const a1101 = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '1101001'", [ID.company(1)])).rows[0].id;
   const pX = await run(boss, 'parties.create', { kind: 'organization', name: 'طرف C1', roles: ['customer', 'supplier'] }, { action: 'party_created', entity: 'party' });
   await run(boss, 'parties.add_role', { party: pX.id, role: 'courier' }, { action: 'party_role_added', entity: 'party' });
   await run(boss, 'credit.set_limit', { party: pX.id, limit: 1000 }, { action: 'party_credit_limit_set', entity: 'party' });
@@ -256,13 +256,13 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(keeperX, 'payroll.pay', { run: runX.id, treasury: tX.id, date: dayX }, { action: 'payroll_paid', entity: 'payroll_run' });
   // R5-8: بند افتتاح (عربون حجز: بلا طرف ولا خزينة)
   await run(boss, 'opening.post', { event: 'opening_customer_deposit', branch: ID.branch(1), date: dayX, amount: 5, description: 'عربون افتتاحي C1' }, { action: 'journal_opening_posted', entity: 'journal_entry' });
-  await app.su.query(`INSERT INTO app.accounting_templates (key, version, name, review_kind, reviewed_at) VALUES ('general', 2, 'عام 2', 'claude_professional', now());
-    INSERT INTO app.template_accounts SELECT template_key, 2, code, name, type, parent_code, is_posting, control_kind FROM app.template_accounts WHERE template_key = 'general' AND version = 1;
-    INSERT INTO app.template_role_accounts SELECT template_key, 2, role, code FROM app.template_role_accounts WHERE template_key = 'general' AND version = 1;`);
+  await app.su.query(`INSERT INTO app.accounting_templates (key, version, name, review_kind, reviewed_at) VALUES ('general', 3, 'عام 3', 'claude_professional', now());
+    INSERT INTO app.template_accounts SELECT template_key, 3, code, name, type, parent_code, is_posting, control_kind, term FROM app.template_accounts WHERE template_key = 'general' AND version = 2;
+    INSERT INTO app.template_role_accounts SELECT template_key, 3, role, code FROM app.template_role_accounts WHERE template_key = 'general' AND version = 2;`); // R6-1: v2 هو الافتراضي
   await run(boss, 'accounting.apply_template', { template: 'general' }, { action: 'accounting_template_applied', entity: 'accounting_profile' });
   // R5-2: الأستاذ العام والفترات
-  const a5130 = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '5130'", [ID.company(1)])).rows[0].id;
-  const a3101 = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '3101'", [ID.company(1)])).rows[0].id;
+  const a5130 = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '5202001'", [ID.company(1)])).rows[0].id;
+  const a3101 = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '3101001'", [ID.company(1)])).rows[0].id;
   const jeX = await run(boss, 'journal.post', { branch: ID.branch(1), date: dayX, description: 'قيد C1', reason: 'إثبات C1', lines: [{ account: a5130, debit: '10.000', branch: ID.branch(1) }, { account: a3101, credit: '10.000', branch: ID.branch(1) }] }, { action: 'journal_posted', entity: 'journal_entry' });
   await run(boss, 'journal.reverse', { entry: jeX.id, date: dayX, reason: 'عكس C1' }, { action: 'journal_reversed', entity: 'journal_entry' });
   const yrX = await run(boss, 'periods.open_year', {}, { action: 'fiscal_year_opened', entity: 'fiscal_year' });

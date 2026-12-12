@@ -51,10 +51,10 @@ async function setup({ keepReopen = true } = {}) {
   const status = async (id) => (await su.query('SELECT status FROM app.periods WHERE id = $1', [id])).rows[0].status;
   const close = (id, who = boss) => who.run('periods.close', { period: id });
   const closeUpTo = async (n) => { for (const p of periods.slice(0, n)) if (await status(p.id) !== 'closed') must(await close(p.id), 200); };
-  const a5130 = await acc(su, '5130');
-  const a3101 = await acc(su, '3101');
+  const a5130 = await acc(su, '5202001');
+  const a3101 = await acc(su, '3101001');
   const manual = (date, amount = 10) => ({ branch: B1, date, reason: 'تسوية اختبار', lines: [{ account: a5130, debit: amount.toFixed(3), branch: B1 }, { account: a3101, credit: amount.toFixed(3), branch: B1 }] });
-  const safe = rid(await boss.run('treasuries.create', { kind: 'safe', name: `خزنة ${v7().slice(-6)}`, branch: B1, account: await acc(su, '1101') }));
+  const safe = rid(await boss.run('treasuries.create', { kind: 'safe', name: `خزنة ${v7().slice(-6)}`, branch: B1, account: await acc(su, '1101001') }));
   return { app, su, boss, periods, status, close, closeUpTo, a5130, a3101, manual, safe };
 }
 
@@ -143,16 +143,16 @@ test('إعادة الفتح تحذف اللقطة: قيد جديد في الفت
   const tb = async () => Object.fromEntries(must(await boss.get(`${P()}/reports/trial-balance?from=${p1.s}&to=${p1.e}`), 200).body.items.map((x) => [x.code, n3(x.closing)]));
   await post(su, { amounts: { revenue: 100, discount: 0, tax: 0, total: 100, cost: 0 }, attrs: { settlement: 'credit' }, context: {}, date: p1.s }).catch(async () => {
     // بيع آجل يحتاج طرفاً: قيد يدوي بديل
-    must(await boss.run('journal.post', { branch: B1, date: p1.s, reason: 'بديل', lines: [{ account: await acc(su, '5130'), debit: '100.000', branch: B1 }, { account: await acc(su, '3101'), credit: '100.000', branch: B1 }] }), 200);
+    must(await boss.run('journal.post', { branch: B1, date: p1.s, reason: 'بديل', lines: [{ account: await acc(su, '5202001'), debit: '100.000', branch: B1 }, { account: await acc(su, '3101001'), credit: '100.000', branch: B1 }] }), 200);
   });
   must(await close(p1.id), 200);
   const snap = (await su.query('SELECT count(*)::int AS n, sum(debit)::numeric AS d FROM app.period_balances WHERE period_id = $1', [p1.id])).rows[0];
   assert.ok(snap.n >= 2);
   const t1 = await tb();
   must(await boss.run('periods.reopen', { period: p1.id, reason: 'تصحيح' }), 200);
-  must(await boss.run('journal.post', { branch: B1, date: p1.e, reason: 'تصحيح بعد إعادة الفتح', lines: [{ account: await acc(su, '5130'), debit: '7.000', branch: B1 }, { account: await acc(su, '3101'), credit: '7.000', branch: B1 }] }), 200);
+  must(await boss.run('journal.post', { branch: B1, date: p1.e, reason: 'تصحيح بعد إعادة الفتح', lines: [{ account: await acc(su, '5202001'), debit: '7.000', branch: B1 }, { account: await acc(su, '3101001'), credit: '7.000', branch: B1 }] }), 200);
   const t2 = await tb();
-  assert.equal(t2['5130'], (t1['5130'] ?? 0) + 7);
+  assert.equal(t2['5202001'], (t1['5202001'] ?? 0) + 7);
   must(await close(p1.id), 200);
   const t3 = await tb();
   assert.deepEqual(t3, t2, 'الميزان من اللقطة الجديدة = من السطور');
@@ -187,7 +187,7 @@ test('K10 قيد في فترة مقفلة عبر أي مسار (حدث، يدو�
   const { app, su, boss, periods, closeUpTo, manual } = await setup();
   const d = await today(su);
   const cur = periods.find((p) => p.s <= d && p.e >= d);
-  const safe = rid(await boss.run('treasuries.create', { kind: 'safe', name: 'خزنة K10', branch: B1, account: await acc(su, '1101') }));
+  const safe = rid(await boss.run('treasuries.create', { kind: 'safe', name: 'خزنة K10', branch: B1, account: await acc(su, '1101001') }));
   const cust = rid(await boss.run('parties.create', { kind: 'person', name: 'عميل K10', roles: ['customer'] }));
   const product = rid(await boss.run('catalog.create_product', { kind: 'goods', name: 'صنف K10', unit: 'قطعة', activity: ID.activity(1), price: 25, options: [], variants: [{ values: [] }] }));
   const variant = (await su.query('SELECT id FROM app.product_variants WHERE product_id = $1', [product])).rows[0].id;
@@ -279,7 +279,7 @@ test('K1 (5) ثوابت §6 بعد 10,000 عملية عشوائية متزامن
   const other = await person(app, 'owner', { mfa: true });
   const d = await today(su);
   const cur = periods.find((p) => p.s <= d && p.e >= d);
-  const a1101 = await acc(su, '1101');
+  const a1101 = await acc(su, '1101001');
   const safe = rid(await boss.run('treasuries.create', { kind: 'safe', name: 'خزنة K1', branch: B1, account: a1101 }));
   const safe2 = rid(await boss.run('treasuries.create', { kind: 'safe', name: 'خزنة K1 ب', branch: B1, account: a1101 }));
   const drawer = rid(await boss.run('treasuries.create', { kind: 'drawer', name: 'درج K1', branch: B1, account: a1101, register: R1 }));

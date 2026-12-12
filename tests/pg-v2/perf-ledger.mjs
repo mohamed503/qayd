@@ -22,14 +22,14 @@ test('perf: ledger (حجم L: 100,000 قيد × 5 سطور)', { timeout: 900000 
   const yr = Number(d.slice(0, 4));
   const per = (await su.query('SELECT id FROM app.periods WHERE company_id = $1 AND start_date <= $2::date AND end_date >= $2::date', [C1, d])).rows[0].id;
   const accs = Object.fromEntries(
-    (await su.query("SELECT code, id FROM app.accounts WHERE company_id = $1 AND code IN ('1101','4101','4103','5101','1120')", [C1])).rows
+    (await su.query("SELECT code, id FROM app.accounts WHERE company_id = $1 AND code IN ('1101001','4101001','4101003','5101001','1103001')", [C1])).rows
       .map((r) => [r.code, r.id]),
   );
   const manualAccs = (await su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND is_posting AND status = 'active' AND control_kind IS NULL ORDER BY code LIMIT 5", [C1])).rows.map((r) => r.id);
 
   // R5-4: سطر 1101 يحمل خزينته. خزنة نقدية برصيد متزامن (يُقاس قفل رصيدها وفحص النقد في كل ترحيل)
   const T1 = '00000000-0000-4000-8000-00000000a101';
-  await su.query(`INSERT INTO app.treasuries (company_id, id, kind, name, branch_id, account_id, currency) VALUES ('${C1}', '${T1}', 'safe', 'خزنة القياس', '${B1}', '${accs['1101']}', 'LYD');
+  await su.query(`INSERT INTO app.treasuries (company_id, id, kind, name, branch_id, account_id, currency) VALUES ('${C1}', '${T1}', 'safe', 'خزنة القياس', '${B1}', '${accs['1101001']}', 'LYD');
     INSERT INTO app.treasury_balances (company_id, treasury_id, balance) VALUES ('${C1}', '${T1}', 95000000);`);
 
   // 1) زرع 100,000 قيد × 5 سطور (500,000 سطر) بحجم L
@@ -55,11 +55,11 @@ test('perf: ledger (حجم L: 100,000 قيد × 5 سطور)', { timeout: 900000 
       v.acc::uuid, v.amt, 'LYD', v.amt, 1, '${B1}', v.wh::uuid, CASE v.ln WHEN 1 THEN '${T1}'::uuid END, 1, v.rl
     FROM generate_series(1, 100000) i
     CROSS JOIN (VALUES
-      (1, '${accs['1101']}',  950.000, NULL,    1),
-      (2, '${accs['4101']}', -1000.000, NULL,   2),
-      (3, '${accs['4103']}',   50.000, NULL,    3),
-      (4, '${accs['5101']}',  600.000, NULL,    9),
-      (5, '${accs['1120']}', -600.000, '${W1}', 10)
+      (1, '${accs['1101001']}',  950.000, NULL,    1),
+      (2, '${accs['4101001']}', -1000.000, NULL,   2),
+      (3, '${accs['4101003']}',   50.000, NULL,    3),
+      (4, '${accs['5101001']}',  600.000, NULL,    9),
+      (5, '${accs['1103001']}', -600.000, '${W1}', 10)
     ) AS v(ln, acc, amt, wh, rl);
 
     INSERT INTO app.document_counters (company_id, branch_id, doc_type, year, last_no)
@@ -119,7 +119,7 @@ test('perf: ledger (حجم L: 100,000 قيد × 5 سطور)', { timeout: 900000 
     await appConn.query('BEGIN READ ONLY');
     await appConn.query('SELECT * FROM app.begin_context($1, $2)', [tok, C1]);
     const t = process.hrtime.bigint();
-    const r = await appConn.query('SELECT * FROM app.list_account_ledger($1, NULL, NULL, NULL)', [accs['1101']]);
+    const r = await appConn.query('SELECT * FROM app.list_account_ledger($1, NULL, NULL, NULL)', [accs['1101001']]);
     await appConn.query('COMMIT');
     assert.equal(r.rows.length, 101);
     if (i >= 20) readTimes.push(ms(t));

@@ -42,14 +42,14 @@ async function setup() {
   const app = await startApp();
   const su = app.su;
   const boss = await person(app, 'owner', { mfa: true });
-  const a5130 = await acc(su, '5130');
-  const a3101 = await acc(su, '3101');
+  const a5130 = await acc(su, '5202001');
+  const a3101 = await acc(su, '3101001');
   const manual = (amount = 10, date) => ({
     branch: B1, date, reason: 'تسوية اختبار', description: 'قيد موافقة',
     lines: [{ account: a5130, debit: amount.toFixed(3), branch: B1 }, { account: a3101, credit: amount.toFixed(3), branch: B1 }],
   });
   const post = async (who, amount = 10, date) => must(await who.run('journal.post', manual(amount, date ?? await today(su))), 200).body.result;
-  const bank = async () => rid(await boss.run('treasuries.create', { kind: 'bank', name: `بنك ${Math.random().toString(36).slice(2, 7)}`, branch: B1, account: await acc(su, '1101') }));
+  const bank = async () => rid(await boss.run('treasuries.create', { kind: 'bank', name: `بنك ${Math.random().toString(36).slice(2, 7)}`, branch: B1, account: await acc(su, '1101001') }));
   return { app, su, boss, a5130, a3101, manual, post, bank };
 }
 
@@ -76,7 +76,7 @@ test('A1 (Q15) قيد يدوي في شركة بسياستها الافتراضي
   assert.equal(r1.status, 'approved');
   assert.equal(r1.result.type, 'journal_entry');
   assert.equal(await entries(su), before + 1);
-  assert.deepEqual(await lines(su, r1.result.id), [['5130', 12.5], ['3101', -12.5]]);
+  assert.deepEqual(await lines(su, r1.result.id), [['5202001', 12.5], ['3101001', -12.5]]);
   const e = (await su.query('SELECT kind, description, reason, branch_id FROM app.journal_entries WHERE company_id = $1 AND id = $2', [C1, r1.result.id])).rows[0];
   assert.deepEqual([e.kind, e.description, e.reason, e.branch_id], ['manual', 'قيد موافقة', 'تسوية اختبار', B1]);
   // العكس: طلب ثم تنفيذ
@@ -85,7 +85,7 @@ test('A1 (Q15) قيد يدوي في شركة بسياستها الافتراضي
   assert.equal(await entries(su), before + 1);
   must(await other.run('approvals.decide', { request: rev.id, decision: 'approve' }), 200);
   const rr = await request(su, rev.id);
-  assert.deepEqual(await lines(su, rr.result.id), [['5130', -12.5], ['3101', 12.5]]);
+  assert.deepEqual(await lines(su, rr.result.id), [['5202001', -12.5], ['3101001', 12.5]]);
   assert.equal((await su.query("SELECT count(*)::int AS n FROM app.audit_events WHERE company_id = $1 AND entity_id = $2 AND action = 'approval_executed'", [C1, res.id])).rows[0].n, 1);
   no500(app);
 });
@@ -123,7 +123,7 @@ test('A2 (19) تعديل بعد موافقة أولى ⇒ إبطال وطلب ج
   assert.equal(done.status, 'approved');
   const e = (await su.query('SELECT status, net, entry_id FROM app.expenses WHERE id = $1', [exp])).rows[0];
   assert.deepEqual([e.status, n3(e.net)], ['posted', 45]);
-  assert.deepEqual(await lines(su, e.entry_id), [['5130', 45], ['1101', -45]]);
+  assert.deepEqual(await lines(su, e.entry_id), [['5202001', 45], ['1101001', -45]]);
   must(await boss.run('expenses.update', { expense: exp, net: 50 }), 409);
   // المستند يتغير خارج الأمر بعد الطلب ⇒ البصمة لا تطابق ⇒ القرار الأخير يفشل والطلب يبقى pending
   const res3 = must(await boss.run('expenses.create', { branch: B1, date: d, net: 30, settlement: 'cash', treasury: t, description: 'ضيافة' }), 200).body.result;
@@ -168,7 +168,7 @@ test('A4 (21، Q2) المقدم يعتمد: enforced ⇒ رفض؛ self_approval_
     const op = v7();
     await su.query("SELECT set_config('app.op', $1, true)", [op]);
     const r = await su.query('SELECT app_private.do_journal_post($1, $2::jsonb, NULL) AS r', [op, JSON.stringify({ branch: B1, date: await today(su), reason: 'قيد u1',
-      lines: [{ account: await acc(su, '5130'), debit: '3.000', branch: B1 }, { account: await acc(su, '3101'), credit: '3.000', branch: B1 }] })]);
+      lines: [{ account: await acc(su, '5202001'), debit: '3.000', branch: B1 }, { account: await acc(su, '3101001'), credit: '3.000', branch: B1 }] })]);
     await su.query('COMMIT');
     return r.rows[0].r.id;
   })();

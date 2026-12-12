@@ -67,14 +67,14 @@ async function setup({ policy = true } = {}) {
     return id;
   };
   const party = async () => rid(await boss.run('parties.create', { kind: 'person', name: 'زبون دولار', roles: ['customer'] }));
-  const usdSafe = async () => rid(await boss.run('treasuries.create', { kind: 'safe', name: `خزينة دولار ${Math.random().toString(36).slice(2, 6)}`, branch: B1, account: await acc(su, '1101'), currency: 'USD' }));
+  const usdSafe = async () => rid(await boss.run('treasuries.create', { kind: 'safe', name: `خزينة دولار ${Math.random().toString(36).slice(2, 6)}`, branch: B1, account: await acc(su, '1101001'), currency: 'USD' }));
   const credit = async (p, total, opts = {}) => {
     const e = await post(su, { amounts: SALE(total), context: { currency: 'USD', parties: { receivables: p } }, ...opts });
     return { entry: e, item: (await su.query("SELECT id FROM app.open_items WHERE company_id = $1 AND entry_id = $2 AND side = 'debit'", [C1, e])).rows[0].id };
   };
   const item = async (id) => (await su.query('SELECT * FROM app.open_items WHERE company_id = $1 AND id = $2', [C1, id])).rows[0];
   const pbal = async (p) => n3((await su.query(`SELECT coalesce(sum(b.balance), 0) AS s FROM app.party_balances b JOIN app.accounts a ON a.company_id = b.company_id AND a.id = b.account_id
-    WHERE b.company_id = $1 AND b.party_id = $2 AND a.code = '1110'`, [C1, p])).rows[0].s);
+    WHERE b.company_id = $1 AND b.party_id = $2 AND a.code = '1102001'`, [C1, p])).rows[0].s);
   const tbal = async (t) => n3((await su.query('SELECT balance FROM app.treasury_balances WHERE company_id = $1 AND treasury_id = $2', [C1, t])).rows[0]?.balance);
   return { app, su, boss, enter, rate, party, usdSafe, credit, item, pbal, tbal };
 }
@@ -102,17 +102,17 @@ test('X1–X3 + F6 بيع آجل بالدولار ثم قبضان بسعرين: 
   const safe = await usdSafe();
   // X1
   const { entry, item: inv } = await credit(p, 100);
-  assert.deepEqual(await lines(su, entry), [['1110', 500, 100, 'USD', 5], ['4101', -500, -100, 'USD', 5]]);
+  assert.deepEqual(await lines(su, entry), [['1102001', 500, 100, 'USD', 5], ['4101001', -500, -100, 'USD', 5]]);
   const i1 = await item(inv);
   assert.deepEqual([n3(i1.original_tx), n3(i1.original), n3(i1.rate), i1.currency, i1.monetary], [100, 500, 5, 'USD', true]);
   // X2: سعر 5.2، قبض 60 وتخصيص 60
   await rate(5.2);
   const pay = rid(await boss.run('payments.receive', { party: p, branch: B1, date: await day(su), splits: [{ treasury: safe, amount: 60, channel: 'cash' }], allocations: [{ item: inv }] }));
   const e2 = (await su.query('SELECT entry_id FROM app.payment_splits WHERE payment_id = $1', [pay])).rows[0].entry_id;
-  assert.deepEqual(await lines(su, e2), [['1101', 312, 60, 'USD', 5.2], ['1110', -312, -60, 'USD', 5.2]]);
+  assert.deepEqual(await lines(su, e2), [['1101001', 312, 60, 'USD', 5.2], ['1102001', -312, -60, 'USD', 5.2]]);
   const al2 = (await su.query('SELECT * FROM app.allocations WHERE company_id = $1 AND debit_item_id = $2', [C1, inv])).rows[0];
   assert.deepEqual([n3(al2.amount_tx), n3(al2.fx_diff)], [60, 12]);
-  assert.deepEqual(await lines(su, al2.entry_id), [['1110', 12, 12, 'LYD', 1], ['5190', -12, -12, 'LYD', 1]], 'ربح محقق');
+  assert.deepEqual(await lines(su, al2.entry_id), [['1102001', 12, 12, 'LYD', 1], ['5302003', -12, -12, 'LYD', 1]], 'ربح محقق');
   assert.deepEqual([n3((await item(inv)).open_tx), n3((await item(inv)).open)], [40, 200]);
   assert.equal(await tbal(safe), 60, 'رصيد الخزينة بالدولار');
   await invariants(su);
@@ -121,13 +121,13 @@ test('X1–X3 + F6 بيع آجل بالدولار ثم قبضان بسعرين: 
   must(await boss.run('payments.receive', { party: p, branch: B1, date: await day(su), splits: [{ treasury: safe, amount: 40, channel: 'cash' }], allocations: [{ item: inv }] }), 200);
   const al3 = (await su.query('SELECT * FROM app.allocations WHERE company_id = $1 AND debit_item_id = $2 ORDER BY created_at DESC, id DESC', [C1, inv])).rows[0];
   assert.equal(n3(al3.fx_diff), -4);
-  assert.deepEqual(await lines(su, al3.entry_id), [['5190', 4, 4, 'LYD', 1], ['1110', -4, -4, 'LYD', 1]], 'خسارة محققة');
+  assert.deepEqual(await lines(su, al3.entry_id), [['5302003', 4, 4, 'LYD', 1], ['1102001', -4, -4, 'LYD', 1]], 'خسارة محققة');
   assert.deepEqual([n3((await item(inv)).open_tx), n3((await item(inv)).open)], [0, 0], 'البند صفر');
   assert.equal(await pbal(p), 0, 'رصيد الزبون بالأساس صفر');
   assert.equal(await tbal(safe), 100);
   // F6
   await invariants(su);
-  const r5190 = (await su.query("SELECT sum(l.amount) AS s FROM app.journal_lines l JOIN app.accounts a ON a.company_id = l.company_id AND a.id = l.account_id WHERE l.company_id = $1 AND a.code = '5190'", [C1])).rows[0].s;
+  const r5190 = (await su.query("SELECT sum(l.amount) AS s FROM app.journal_lines l JOIN app.accounts a ON a.company_id = l.company_id AND a.id = l.account_id WHERE l.company_id = $1 AND a.code = '5302003'", [C1])).rows[0].s;
   assert.equal(n3(r5190), -8, 'صافي فرق العملة المحقق ربح 8');
 });
 
@@ -152,13 +152,13 @@ test('X4–X5 + F7 إعادة التقييم: بند نقدي يُقيَّم و�
   // X4: الزبون 500 ⇒ 530؛ X5: الخزينة 250 ⇒ 265؛ ولا قيد للدفعة المقدمة (p2)
   const asof = got.filter((g) => g[0] === 'asof');
   assert.deepEqual(asof.map((g) => g.slice(1)).sort(), [
-    [false, 'p', '1110', 30], [false, null, '5191', -30], [false, 'safe', '1101', 15], [false, null, '5191', -15],
+    [false, 'p', '1102001', 30], [false, null, '5302004', -30], [false, 'safe', '1101001', 15], [false, null, '5302004', -15],
   ].sort());
   const next = got.filter((g) => g[0] === 'next');
   assert.equal(next.length, 4);
   assert.ok(next.every((g) => g[1]), 'العكس بتاريخ اليوم التالي');
   assert.ok(!got.some((g) => g[2] === 'p2'), 'الدفعة المقدمة غير نقدية');
-  const s5191 = (await su.query("SELECT sum(l.amount) AS s FROM app.journal_lines l JOIN app.accounts a ON a.company_id = l.company_id AND a.id = l.account_id WHERE l.company_id = $1 AND a.code = '5191'", [C1])).rows[0].s;
+  const s5191 = (await su.query("SELECT sum(l.amount) AS s FROM app.journal_lines l JOIN app.accounts a ON a.company_id = l.company_id AND a.id = l.account_id WHERE l.company_id = $1 AND a.code = '5302004'", [C1])).rows[0].s;
   assert.equal(n3(s5191), 0, 'مجموع أثر 5191 صفر');
   assert.equal(await tbal(safe), 50, 'رصيد الخزينة بالدولار لا يتغير');
   await invariants(su);
@@ -182,7 +182,7 @@ test('X6 التقريب: فرق 0.001 على دور rounding بعكس الفرق
   const p = await party();
   // 0.1 إيراد + 0.1 ضريبة = 0.2: 0.667 مدين مقابل 0.333 + 0.333 دائن ⇒ فرق 0.001
   const e = await post(su, { amounts: SALE(0.2, { revenue: 0.1, tax: 0.1 }), context: { currency: 'USD', parties: { receivables: p } } });
-  assert.deepEqual((await lines(su, e)).map((l) => [l[0], l[1]]), [['1110', 0.667], ['4101', -0.333], ['2120', -0.333], ['5180', -0.001]]);
+  assert.deepEqual((await lines(su, e)).map((l) => [l[0], l[1]]), [['1102001', 0.667], ['4101001', -0.333], ['2103001', -0.333], ['5302002', -0.001]]);
   assert.deepEqual((await lines(su, e))[3].slice(2), [-0.001, 'LYD', 1]);
   // فرق 0.002 حقيقي: أربعة أسطر للبيع لا تتجاوز 0.0015 (كل سطر خطؤه في [−0.0005، 0.0005))، فقاعدة شركة تضيف للمجموعة 2 نسخة مرنة
   // من أسطر البيع الأربعة فيتضاعف الفرق. (فحص بالحساب: لا مبالغ لبيع بأربعة أسطر تعطي 0.002.)
@@ -208,7 +208,7 @@ test('X6 التقريب: فرق 0.001 على دور rounding بعكس الفرق
   await su.query('UPDATE app.accounting_profiles SET rounding_cap = 0.010 WHERE company_id = $1', [C1]);
   const e2 = await post(su, { amounts: SALE(0.2, { revenue: 0.1, tax: 0.1 }), context: { currency: 'USD', parties: { receivables: p } }, date: d1 });
   const l2 = await lines(su, e2);
-  assert.deepEqual(l2.at(-1).slice(0, 2), ['5180', -0.002]);
+  assert.deepEqual(l2.at(-1).slice(0, 2), ['5302002', -0.002]);
   assert.equal(l2.reduce((s, l) => s + Math.round(l[1] * 1000), 0), 0, 'القيد متوازن بالأساس');
 });
 
@@ -294,14 +294,14 @@ test('F8 خزينة الدولار لا تقبل قيداً بالدينار، �
   const { su, boss, rate, usdSafe } = await setup();
   await rate(5);
   const usd = await usdSafe();
-  const lyd = rid(await boss.run('treasuries.create', { kind: 'safe', name: 'خزينة دينار', branch: B1, account: await acc(su, '1101') }));
+  const lyd = rid(await boss.run('treasuries.create', { kind: 'safe', name: 'خزينة دينار', branch: B1, account: await acc(su, '1101001') }));
   const cash = (t, currency) => post(su, { amounts: SALE(10), attrs: { settlement: 'cash' }, context: { ...(currency ? { currency } : {}), treasuries: { treasury: t } } });
   await assert.rejects(cash(usd), (e) => e.code === 'QDVAL' && e.detail === 'currency');
   await assert.rejects(cash(lyd, 'USD'), (e) => e.code === 'QDVAL' && e.detail === 'currency');
   const ok = await cash(usd, 'USD');
-  assert.deepEqual((await lines(su, ok))[0], ['1101', 50, 10, 'USD', 5]);
+  assert.deepEqual((await lines(su, ok))[0], ['1101001', 50, 10, 'USD', 5]);
   // حساب بعملة USD: خزينة دينار عليه ⇒ 422، وقيد بالدينار عليه ⇒ 422
-  const parent = (await su.query("SELECT parent_id FROM app.accounts WHERE company_id = $1 AND code = '1102'", [C1])).rows[0].parent_id;
+  const parent = (await su.query("SELECT parent_id FROM app.accounts WHERE company_id = $1 AND code = '1101002'", [C1])).rows[0].parent_id;
   const a1109 = rid(await boss.run('accounts.create', { code: '1109', name: 'بنك بالدولار', type: 'asset', parent, posting: true, control: 'treasury', currency: 'USD' }));
   assert.equal(must(await boss.run('treasuries.create', { kind: 'bank', name: 'بنك دينار', branch: B1, account: a1109 }), 422).body.field, 'currency');
   const bank = rid(await boss.run('treasuries.create', { kind: 'safe', name: 'بنك دولار', branch: B1, account: a1109, currency: 'USD' }));
@@ -328,7 +328,7 @@ test('X3b إغلاق البند ينقل باقي أساسه: بقايا الت�
   const als = (await su.query('SELECT fx_diff, entry_id FROM app.allocations WHERE company_id = $1 AND debit_item_id = $2 ORDER BY created_at, id', [C1, inv])).rows;
   assert.deepEqual(als.map((a) => n3(a.fx_diff)), [0, -0.001]);
   assert.equal(als[0].entry_id, null, 'بلا فرق ⇒ بلا قيد');
-  assert.deepEqual(await lines(su, als[1].entry_id), [['5190', 0.001, 0.001, 'LYD', 1], ['1110', -0.001, -0.001, 'LYD', 1]]);
+  assert.deepEqual(await lines(su, als[1].entry_id), [['5302003', 0.001, 0.001, 'LYD', 1], ['1102001', -0.001, -0.001, 'LYD', 1]]);
   assert.deepEqual([n3((await item(inv)).open_tx), n3((await item(inv)).open)], [0, 0]);
   assert.equal(await pbal(p), 0);
   await invariants(su);

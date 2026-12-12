@@ -39,7 +39,7 @@ async function setup() {
  * خزينة اختبار على 1101 من نوع غير نقدي (بلا رصيد متزامن ولا فحص نقد)، وطرف اختبار، لكل شركة لها 1101.
  */
 async function subledgerContext(su, company, context) {
-  const a1101 = await acc(su, '1101', company);
+  const a1101 = await acc(su, '1101001', company);
   if (!a1101) return context;
   let t = (await su.query("SELECT id FROM app.treasuries WHERE company_id = $1 AND name = 'خزينة الاختبار'", [company])).rows[0]?.id;
   let p = (await su.query("SELECT id FROM app.parties WHERE company_id = $1 AND name = 'طرف الاختبار'", [company])).rows[0]?.id;
@@ -83,7 +83,7 @@ async function entryLines(su, entryId, company = C1) {
   )).rows;
 }
 
-async function assertGolden(su, entryId, expected, { event, sourceType, sourceId, ruleSource = 'template', ruleVersion = 1, warehouses = {}, company = C1 } = {}) {
+async function assertGolden(su, entryId, expected, { event, sourceType, sourceId, ruleSource = 'template', ruleVersion = ruleSource === 'template' ? 2 : 1, warehouses = {}, company = C1 } = {}) { // R6-1: قواعد القالب من v2
   const hdr = (await su.query('SELECT * FROM app.journal_entries WHERE company_id = $1 AND id = $2', [company, entryId])).rows[0];
   assert.ok(hdr, 'header exists');
   assert.equal(hdr.event_key, event);
@@ -134,8 +134,8 @@ test('L2 التوازن عند COMMIT، وسطر بلا فرع، وسطر خار
   const { app, su } = await setup();
   const d = await today(su);
   const per = (await su.query('SELECT id FROM app.periods WHERE company_id = $1 AND start_date <= $2::date AND end_date >= $2::date', [C1, d])).rows[0].id;
-  const a5130 = await acc(su, '5130');
-  const a3101 = await acc(su, '3101');
+  const a5130 = await acc(su, '5202001');
+  const a3101 = await acc(su, '3101001');
   const yr = Number(d.slice(0, 4));
 
   // ضابط: قيد متوازن مباشر داخل السياق ينجح عند COMMIT
@@ -231,8 +231,8 @@ test('L3 القيود الذهبية GE1–GE10 بأرقامها كما هي', a
     attrs: { settlement: 'cash' }, context: { warehouses: { inventory: W1 } },
   });
   await assertGolden(su, ge1, [
-    ['1101', 950, 1], ['4101', -1000, 2], ['4103', 50, 3], ['5101', 600, 9], ['1120', -600, 10],
-  ], { event: 'sale', sourceType: 'sale', sourceId: s1, warehouses: { 1120: W1 } });
+    ['1101001', 950, 1], ['4101001', -1000, 2], ['4101003', 50, 3], ['5101001', 600, 9], ['1103001', -600, 10],
+  ], { event: 'sale', sourceType: 'sale', sourceId: s1, warehouses: { '1103001': W1 } });
 
   // GE1 بلا مخزن ⇒ 422 warehouses
   const noWh = await fails(postEvent(su, {
@@ -250,7 +250,7 @@ test('L3 القيود الذهبية GE1–GE10 بأرقامها كما هي', a
     attrs: { settlement: 'credit' },
   });
   await assertGolden(su, ge2, [
-    ['1110', 220, 5], ['4101', -200, 6], ['2120', -20, 8],
+    ['1102001', 220, 5], ['4101001', -200, 6], ['2103001', -20, 8],
   ], { event: 'sale', sourceType: 'sale', sourceId: s2 });
 
   // GE3: مرتجع بيع آجل
@@ -261,8 +261,8 @@ test('L3 القيود الذهبية GE1–GE10 بأرقامها كما هي', a
     attrs: { settlement: 'credit' }, context: { warehouses: { inventory: W1 } },
   });
   await assertGolden(su, ge3, [
-    ['4102', 100, 5], ['4103', -10, 6], ['1110', -90, 8], ['1120', 70, 9], ['5101', -70, 10],
-  ], { event: 'sale_return', sourceType: 'sale_return', sourceId: s3, warehouses: { 1120: W1 } });
+    ['4101002', 100, 5], ['4101003', -10, 6], ['1102001', -90, 8], ['1103001', 70, 9], ['5101001', -70, 10],
+  ], { event: 'sale_return', sourceType: 'sale_return', sourceId: s3, warehouses: { '1103001': W1 } });
 
   // GE4: تم التسليم (COD) — مخزن عبور
   const WT = uid(1039);
@@ -274,8 +274,8 @@ test('L3 القيود الذهبية GE1–GE10 بأرقامها كما هي', a
     context: { warehouses: { inventory_transit: WT } },
   });
   await assertGolden(su, ge4, [
-    ['1130', 300, 1], ['2110', 50, 2], ['4101', -350, 3], ['5101', 200, 5], ['1121', -200, 6],
-  ], { event: 'courier_delivered', sourceType: 'shipment', sourceId: s4, warehouses: { 1121: WT } });
+    ['1104001', 300, 1], ['2102001', 50, 2], ['4101001', -350, 3], ['5101001', 200, 5], ['1103002', -200, 6],
+  ], { event: 'courier_delivered', sourceType: 'shipment', sourceId: s4, warehouses: { '1103002': WT } });
 
   // GE5: دفع رواتب
   const s5 = v7();
@@ -284,7 +284,7 @@ test('L3 القيود الذهبية GE1–GE10 بأرقامها كما هي', a
     amounts: { payable: 1000, net: 900, advances: 100 },
   });
   await assertGolden(su, ge5, [
-    ['2130', 1000, 1], ['1101', -900, 2], ['1150', -100, 3],
+    ['2103002', 1000, 1], ['1101001', -900, 2], ['1105002', -100, 3],
   ], { event: 'payroll_paid', sourceType: 'payroll_run', sourceId: s5 });
 
   // GE6: فرق عد الصندوق (عجز ثم فائض)
@@ -293,14 +293,14 @@ test('L3 القيود الذهبية GE1–GE10 بأرقامها كما هي', a
     event: 'cash_count_difference', sourceType: 'cash_count', sourceId: s6a, date: d,
     amounts: { amount: 5 }, attrs: { direction: 'short' },
   });
-  await assertGolden(su, ge6a, [['5170', 5, 1], ['1101', -5, 2]], { event: 'cash_count_difference', sourceType: 'cash_count', sourceId: s6a });
+  await assertGolden(su, ge6a, [['5302001', 5, 1], ['1101001', -5, 2]], { event: 'cash_count_difference', sourceType: 'cash_count', sourceId: s6a });
 
   const s6b = v7();
   const ge6b = await postEvent(su, {
     event: 'cash_count_difference', sourceType: 'cash_count', sourceId: s6b, date: d,
     amounts: { amount: 3 }, attrs: { direction: 'over' },
   });
-  await assertGolden(su, ge6b, [['1101', 3, 3], ['5170', -3, 4]], { event: 'cash_count_difference', sourceType: 'cash_count', sourceId: s6b });
+  await assertGolden(su, ge6b, [['1101001', 3, 3], ['5302001', -3, 4]], { event: 'cash_count_difference', sourceType: 'cash_count', sourceId: s6b });
 
   // GE7: متطابقة خاطئة (total = 951) ⇒ 422 field='total' ولا قيد ولا رقم
   const beforeEntries = (await su.query('SELECT count(*)::int AS n FROM app.journal_entries WHERE company_id = $1', [C1])).rows[0].n;
@@ -421,8 +421,8 @@ test('L7 حالات الفترة: closed ترفض الكل؛ soft_closed ترف�
   const periods = (await su.query('SELECT id, no, start_date::text FROM app.periods WHERE company_id = $1 ORDER BY start_date', [C1])).rows;
   const p1 = periods[0];
   const p2 = periods[1];
-  const a5130 = await acc(su, '5130');
-  const a3101 = await acc(su, '3101');
+  const a5130 = await acc(su, '5202001');
+  const a3101 = await acc(su, '3101001');
   const manualPayload = (date) => ({
     branch: B1, date, reason: 'تسوية فترة',
     lines: [{ account: a5130, debit: '50.000', branch: B1 }, { account: a3101, credit: '50.000', branch: B1 }],
@@ -459,8 +459,8 @@ test('L8 قفل الفرع: يقفل B1 ولا يقفل B2، وقيد مشترك
   const yest = await today(su, -1);
   const tom = await today(su, 1);
   const twoAgo = await today(su, -2);
-  const a5130 = await acc(su, '5130');
-  const a3101 = await acc(su, '3101');
+  const a5130 = await acc(su, '5202001');
+  const a3101 = await acc(su, '3101001');
 
   // قفل للغد ⇒ 422 through
   assert.equal(must(await boss.run('periods.lock_branch', { branch: B1, through: tom }), 422).body.field, 'through');
@@ -493,8 +493,8 @@ test('L9 (F48) عكس قيد فترة مقفلة بتاريخ مفتوح ينج�
   const periods = (await su.query('SELECT id, start_date::text FROM app.periods WHERE company_id = $1 ORDER BY start_date', [C1])).rows;
   const dClosed = periods[0].start_date;
   const dOpen = periods[1].start_date;
-  const a5130 = await acc(su, '5130');
-  const a3101 = await acc(su, '3101');
+  const a5130 = await acc(su, '5202001');
+  const a3101 = await acc(su, '3101001');
 
   const orig = must(await boss.run('journal.post', {
     branch: B1, date: dClosed, reason: 'قيد أصلي',
@@ -510,7 +510,7 @@ test('L9 (F48) عكس قيد فترة مقفلة بتاريخ مفتوح ينج�
   // عكس بتاريخ مفتوح ⇒ ينجح والسطور معكوسة والرصيد صفر
   const rev = must(await boss.run('journal.reverse', { entry: orig, date: dOpen, reason: 'تصحيح خطأ' }), 200).body.result.id;
   const revLines = await entryLines(su, rev);
-  assert.deepEqual(revLines.map((l) => [l.code, Number(l.amount)]), [['5130', -120.5], ['3101', 120.5]]);
+  assert.deepEqual(revLines.map((l) => [l.code, Number(l.amount)]), [['5202001', -120.5], ['3101001', 120.5]]);
   const net = (await su.query('SELECT sum(amount)::text AS s FROM app.journal_lines WHERE company_id = $1 AND account_id = $2', [C1, a5130])).rows[0].s;
   assert.equal(Number(net), 0);
 
@@ -530,9 +530,9 @@ test('L9 (F48) عكس قيد فترة مقفلة بتاريخ مفتوح ينج�
 test('L10 القيد اليدوي M1، ومنع المراقبة وغير المتوازن والأب وغير النشط والنطاق والسبب وMFA', async () => {
   const { app, boss, su } = await setup();
   const d = await today(su);
-  const a5130 = await acc(su, '5130');
-  const a3101 = await acc(su, '3101');
-  const a1101 = await acc(su, '1101'); // مراقبة خزينة
+  const a5130 = await acc(su, '5202001');
+  const a3101 = await acc(su, '3101001');
+  const a1101 = await acc(su, '1101001'); // مراقبة خزينة
   const a5 = await acc(su, '5'); // أب تجميعي
 
   // M1 ينجح
@@ -544,7 +544,7 @@ test('L10 القيد اليدوي M1، ومنع المراقبة وغير الم
   assert.deepEqual([hdr.kind, hdr.book], ['manual', 'main']);
   const m1Lines = await entryLines(su, m1);
   assert.deepEqual(m1Lines.map((l) => [l.code, Number(l.amount), l.rule_line, l.rule_set_version]), [
-    ['5130', 100, null, null], ['3101', -100, null, null],
+    ['5202001', 100, null, null], ['3101001', -100, null, null],
   ]);
 
   // حساب مراقبة (1101) ⇒ 422 lines
@@ -605,8 +605,8 @@ test('L10 القيد اليدوي M1، ومنع المراقبة وغير الم
 test('L11 (B17) البعد الإلزامي وتوحيد dimension_set_id', async () => {
   const { app, boss, su } = await setup();
   const d = await today(su);
-  const a5130 = await acc(su, '5130');
-  const a3101 = await acc(su, '3101');
+  const a5130 = await acc(su, '5202001');
+  const a3101 = await acc(su, '3101001');
 
   must(await boss.run('dimensions.define', { key: 'project', name: 'المشروع', values: [{ code: 'P1', name: 'مشروع 1' }, { code: 'P2', name: 'مشروع 2' }] }), 200);
   must(await boss.run('accounts.require_dimension', { account: a5130, dimension: 'project' }), 200);
@@ -652,8 +652,8 @@ test('L12 الاشتقاق والإصدار: GE11 وGE12 و/accounting/why في 
     attrs: { settlement: 'cash' }, context: { warehouses: { inventory: W2 } },
   });
   await assertGolden(su, ge11, [
-    ['1101', 950, 1], ['4105', -1000, 2], ['4103', 50, 3], ['5101', 600, 9], ['1120', -600, 10],
-  ], { event: 'sale', sourceType: 'sale', sourceId: s11, warehouses: { 1120: W2 } });
+    ['1101001', 950, 1], ['4105', -1000, 2], ['4101003', 50, 3], ['5101001', 600, 9], ['1103001', -600, 10],
+  ], { event: 'sale', sourceType: 'sale', sourceId: s11, warehouses: { '1103001': W2 } });
 
   const why = must(await boss.get(`${P()}/accounting/why?role=sales_revenue&branch=${B2}`), 200).body;
   assert.equal(why.role, 'sales_revenue');
@@ -676,8 +676,8 @@ test('L12 الاشتقاق والإصدار: GE11 وGE12 و/accounting/why في 
     attrs: { settlement: 'cash' }, context: { warehouses: { inventory: W1 } },
   });
   await assertGolden(su, ge12Today, [
-    ['1101', 950, 1], ['4101', -1000, 2], ['4103', 50, 3], ['5101', 600, 9], ['1120', -600, 10],
-  ], { event: 'sale', sourceType: 'sale', sourceId: s12a, ruleSource: 'template', ruleVersion: 1, warehouses: { 1120: W1 } });
+    ['1101001', 950, 1], ['4101001', -1000, 2], ['4101003', 50, 3], ['5101001', 600, 9], ['1103001', -600, 10],
+  ], { event: 'sale', sourceType: 'sale', sourceId: s12a, ruleSource: 'template', ruleVersion: 2 /* R6-1 */, warehouses: { '1103001': W1 } });
 
   const s12b = v7();
   const ge12Tom = await postEvent(su, {
@@ -686,12 +686,12 @@ test('L12 الاشتقاق والإصدار: GE11 وGE12 و/accounting/why في 
     attrs: { settlement: 'cash' }, context: { warehouses: { inventory: W1 } },
   });
   await assertGolden(su, ge12Tom, [
-    ['1101', 950, 1], ['4101', -1000, 2], ['5130', 50, 3], ['5101', 600, 9], ['1120', -600, 10],
-  ], { event: 'sale', sourceType: 'sale', sourceId: s12b, ruleSource: 'company', ruleVersion: 1, warehouses: { 1120: W1 } });
+    ['1101001', 950, 1], ['4101001', -1000, 2], ['5202001', 50, 3], ['5101001', 600, 9], ['1103001', -600, 10],
+  ], { event: 'sale', sourceType: 'sale', sourceId: s12b, ruleSource: 'company', ruleVersion: 1, warehouses: { '1103001': W1 } });
   const tomHdr = (await su.query('SELECT rule_set_id FROM app.journal_entries WHERE id = $1', [ge12Tom])).rows[0];
   assert.equal(tomHdr.rule_set_id, rsId);
   // قيد اليوم لم يتغير
-  assert.equal((await entryLines(su, ge12Today))[2].code, '4103');
+  assert.equal((await entryLines(su, ge12Today))[2].code, '4101003');
 
   // 200 سياق عشوائي: /accounting/why يطابق resolve_account
   const cat1 = must(await boss.run('catalog.create_category', { name: 'ملابس' }), 200).body.result.id;
@@ -725,7 +725,7 @@ test('L12 الاشتقاق والإصدار: GE11 وGE12 و/accounting/why في 
 
 test('L13 (B13) دفتر tax لا يغيّر main ويستعمل عدّاد journal_tax ولا يظهر في /ledger و/journal', async () => {
   const { app, boss, su } = await setup();
-  const a1101 = await acc(su, '1101');
+  const a1101 = await acc(su, '1101001');
   const taxId = await postEvent(su, {
     event: 'sale', sourceId: v7(), book: 'tax',
     amounts: { revenue: 500, discount: 0, tax: 0, total: 500, cost: 0 },
@@ -801,7 +801,7 @@ test('L15 200 ترحيل متزامن لـGE1 على 8 اتصالات: بلا de
       });
     }
   }));
-  const a4101 = await acc(su, '4101');
+  const a4101 = await acc(su, '4101001');
   const sum = (await su.query('SELECT sum(amount)::text AS s FROM app.journal_lines WHERE company_id = $1 AND account_id = $2', [C1, a4101])).rows[0].s;
   assert.equal(sum, '-200000.000');
   const nos = (await su.query('SELECT no::int AS n FROM app.journal_entries WHERE company_id = $1 AND branch_id = $2 ORDER BY no', [C1, B1])).rows.map((r) => r.n);
@@ -815,7 +815,7 @@ test('L15 200 ترحيل متزامن لـGE1 على 8 اتصالات: بلا de
 test('L16 القراءات: الأستاذ بالصفحات، نطاق الفرع، المصدر، تفاصيل القيد، تواريخ خاطئة، والصلاحيات', async () => {
   const { app, boss, su } = await setup();
   const d = await today(su);
-  const a1101 = await acc(su, '1101');
+  const a1101 = await acc(su, '1101001');
   const src1 = v7();
   const e1 = await postEvent(su, {
     event: 'sale', sourceType: 'sale', sourceId: src1, date: d, branch: B1,
@@ -923,8 +923,8 @@ test('L18 (G11 موسّع) لا كود حساب ولا اسم قطاع ولا ا
 test('L19 (مراجعة R5-2) ترقيم كشف الحساب بالسطر: قيد بسطرين على الحساب نفسه لا يُقطع بين صفحتين', async () => {
   const { app, boss, su } = await setup();
   const d = await today(su);
-  const a5130 = await acc(su, '5130');
-  const a3101 = await acc(su, '3101');
+  const a5130 = await acc(su, '5202001');
+  const a3101 = await acc(su, '3101001');
   // 51 قيداً يدوياً، في كل منها سطران مدينان على 5130 ⇒ 102 سطر: الحد بين الصفحتين يقع داخل القيد الخمسين
   await su.query('BEGIN');
   await su.query('SELECT * FROM app.begin_context($1, $2)', [token('u1'), C1]);

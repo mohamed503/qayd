@@ -141,7 +141,7 @@ const FILL = `
   INSERT INTO app.posting_conditions (company_id, rule_set_id, event_key, group_no, attribute, operator, "values") VALUES
     ('${ID.company(1)}', '${uid(987005)}', 'sale', 1, 'settlement', 'eq', '{cash}'), ('${ID.company(2)}', '${uid(987015)}', 'sale', 1, 'settlement', 'eq', '{cash}');
   INSERT INTO app.account_determination (company_id, id, role, account_id, branch_id, activity_id, category_id, warehouse_kind, valid_from) VALUES
-    ('${ID.company(1)}', '${uid(987006)}', 'cogs', (SELECT id FROM app.accounts WHERE company_id = '${ID.company(1)}' AND code = '5101'),
+    ('${ID.company(1)}', '${uid(987006)}', 'cogs', (SELECT id FROM app.accounts WHERE company_id = '${ID.company(1)}' AND code = '5101001'),
      '${ID.branch(1)}', '${ID.activity(1)}', '${uid(981001)}', 'sales', '2001-01-01');
   INSERT INTO app.branch_locks (company_id, branch_id, locked_through) VALUES
     ('${ID.company(1)}', '${ID.branch(1)}', '2020-01-01'), ('${ID.company(2)}', '${ID.branch(2)}', '2020-01-01');
@@ -150,14 +150,14 @@ const FILL = `
   INSERT INTO app.dimension_set_items (company_id, set_id, definition_id, value_id) VALUES
     ('${ID.company(1)}', '${uid(988001)}', '${uid(987003)}', '${uid(987004)}'), ('${ID.company(2)}', '${uid(988011)}', '${uid(987013)}', '${uid(987014)}');
   INSERT INTO app.account_dimension_rules (company_id, account_id, definition_id) VALUES
-    ('${ID.company(1)}', (SELECT id FROM app.accounts WHERE company_id = '${ID.company(1)}' AND code = '5130'), '${uid(987003)}'),
-    ('${ID.company(2)}', (SELECT id FROM app.accounts WHERE company_id = '${ID.company(2)}' AND code = '5130'), '${uid(987013)}');
+    ('${ID.company(1)}', (SELECT id FROM app.accounts WHERE company_id = '${ID.company(1)}' AND code = '5202001'), '${uid(987003)}'),
+    ('${ID.company(2)}', (SELECT id FROM app.accounts WHERE company_id = '${ID.company(2)}' AND code = '5202001'), '${uid(987013)}');
   -- R5-7: اللقطة والتجميع والعلامة والختم والقائمة، وجداول الضريبة (لقطة الضريبة بلا قادحها: الشركة none)
   INSERT INTO app.period_balances (company_id, period_id, account_id, branch_id, debit, credit, seal)
     SELECT '${ID.company(1)}', (SELECT id FROM app.periods WHERE company_id = '${ID.company(1)}' ORDER BY start_date LIMIT 1),
-      (SELECT id FROM app.accounts WHERE company_id = '${ID.company(1)}' AND code = '5130'), '${ID.branch(1)}', 1, 0, md5('s');
+      (SELECT id FROM app.accounts WHERE company_id = '${ID.company(1)}' AND code = '5202001'), '${ID.branch(1)}', 1, 0, md5('s');
   INSERT INTO app.account_daily_totals (company_id, account_id, branch_id, day, debit, credit)
-    SELECT '${ID.company(1)}', (SELECT id FROM app.accounts WHERE company_id = '${ID.company(1)}' AND code = '5130'), '${ID.branch(1)}', '2000-01-01', 1, 0;
+    SELECT '${ID.company(1)}', (SELECT id FROM app.accounts WHERE company_id = '${ID.company(1)}' AND code = '5202001'), '${ID.branch(1)}', '2000-01-01', 1, 0;
   INSERT INTO app.ledger_watermarks (company_id, built_through_txid) VALUES ('${ID.company(1)}', '1');
   INSERT INTO app.ledger_seals (company_id, id, seq, period_id, from_txid, to_txid, entries, digest, hash)
     SELECT '${ID.company(1)}', '${uid(989010)}', 1, (SELECT id FROM app.periods WHERE company_id = '${ID.company(1)}' ORDER BY start_date LIMIT 1), '1', '2', 0, md5('d'), md5('h');
@@ -189,7 +189,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     await su.query(`INSERT INTO app.parties (company_id, id, kind, name) VALUES ($1, $2, 'person', 'طرف T7');
       INSERT INTO app.party_roles (company_id, party_id, role, created_by) VALUES ($1, $2, 'customer', $3);
       INSERT INTO app.treasuries (company_id, id, kind, name, branch_id, account_id, currency)
-        SELECT $1, x.id, x.kind, x.kind, $6, (SELECT id FROM app.accounts WHERE company_id = $1 AND code = '1101'), base_currency
+        SELECT $1, x.id, x.kind, x.kind, $6, (SELECT id FROM app.accounts WHERE company_id = $1 AND code = '1101001'), base_currency
         FROM app.companies, (VALUES ($4::uuid, 'safe'), ($5::uuid, 'bank')) x (id, kind) WHERE companies.id = $1;
       INSERT INTO app.treasury_balances (company_id, treasury_id) VALUES ($1, $4);`.replace(/\$(\d)/g, (m, d) => `'${[c, pa, ID.user(1), t1, t2, br][d - 1]}'`));
     await su.query('BEGIN');

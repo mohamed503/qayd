@@ -70,7 +70,7 @@ async function setup() {
   const other = await person(app, 'owner', { mfa: true });
   // لا موافقات في هذا الملف إلا ما يضعه الاختبار
   await su.query("UPDATE app.approval_policies SET status = 'retired' WHERE company_id = $1 AND status = 'active'", [C1]);
-  const D1 = rid(await boss.run('treasuries.create', { kind: 'drawer', name: 'درج 1', branch: B1, account: await acc(su, '1101'), register: R1 }));
+  const D1 = rid(await boss.run('treasuries.create', { kind: 'drawer', name: 'درج 1', branch: B1, account: await acc(su, '1101001'), register: R1 }));
   await post(su, { event: 'sale', amounts: { revenue: 5000, discount: 0, tax: 0, total: 5000, cost: 0 }, attrs: { settlement: 'cash' }, context: { treasuries: { treasury: D1 } } });
   const E1 = rid(await boss.run('parties.create', { kind: 'person', name: 'موظف 1', roles: ['employee'] }));
   const V1 = rid(await boss.run('parties.create', { kind: 'organization', name: 'مورد 1', roles: ['supplier'] }));
@@ -90,7 +90,7 @@ test('R1 (3) القيود الذهبية W1–W5 بأرقامها', async () => 
   const adv = rid(await boss.run('advances.grant', { employee: E1, amount: 200, treasury: D1, date: d }));
   const a = (await su.query('SELECT entry_id FROM app.employee_advances WHERE id = $1', [adv])).rows[0];
   const w1 = await lines(su, a.entry_id);
-  assert.deepEqual(brief(w1), [['1150', 200], ['1101', -200]]);
+  assert.deepEqual(brief(w1), [['1105002', 200], ['1101001', -200]]);
   assert.equal(w1[1].treasury_id, D1);
   // W2 الإعداد بلا قيد ثم الاعتماد
   const before = (await su.query('SELECT count(*)::int AS n FROM app.journal_entries WHERE company_id = $1', [C1])).rows[0].n;
@@ -101,25 +101,25 @@ test('R1 (3) القيود الذهبية W1–W5 بأرقامها', async () => 
   must(await other.run('payroll.approve', { run: r }), 200);
   const r2 = await run(r);
   assert.deepEqual([r2.status, r2.approved_by, n3(r2.gross_total)], ['approved', other.id, 1050]);
-  assert.deepEqual(brief(await lines(su, r2.accrual_entry_id)), [['5120', 1050], ['2130', -1050]]);
+  assert.deepEqual(brief(await lines(su, r2.accrual_entry_id)), [['5201001', 1050], ['2103002', -1050]]);
   // W3 الصرف
   must(await other.run('payroll.pay', { run: r, treasury: D1, date: d }), 200);
   const r3 = await run(r);
   assert.equal(r3.status, 'paid');
   const w3 = await lines(su, r3.payment_entry_id);
-  assert.deepEqual(brief(w3), [['2130', 1050], ['1101', -850], ['1150', -200]]);
-  assert.equal(w3.find((x) => x.code === '1101').treasury_id, D1);
+  assert.deepEqual(brief(w3), [['2103002', 1050], ['1101001', -850], ['1105002', -200]]);
+  assert.equal(w3.find((x) => x.code === '1101001').treasury_id, D1);
   assert.deepEqual(await advances(E1), [[200, 200]]);
   assert.equal(await tbal(D1), t0 - 200 - 850);
   // W4 مصروف نقدي
   const e4 = (await su.query('SELECT entry_id FROM app.expenses WHERE id = $1', [rid(await boss.run('expenses.create', { branch: B1, date: d, net: 40, settlement: 'cash', treasury: D1, description: 'قرطاسية' }))])).rows[0];
   const w4 = await lines(su, e4.entry_id);
-  assert.deepEqual(brief(w4), [['5130', 40], ['1101', -40]]);
+  assert.deepEqual(brief(w4), [['5202001', 40], ['1101001', -40]]);
   assert.equal(w4[1].treasury_id, D1);
   // W5 مصروف آجل ⇒ بند دائن مفتوح 70 للمورد
   const e5 = (await su.query('SELECT entry_id FROM app.expenses WHERE id = $1', [rid(await boss.run('expenses.create', { branch: B1, date: d, net: 70, settlement: 'credit', party: V1, description: 'صيانة مكيف' }))])).rows[0];
   const w5 = await lines(su, e5.entry_id);
-  assert.deepEqual(brief(w5), [['5130', 70], ['2101', -70]]);
+  assert.deepEqual(brief(w5), [['5202001', 70], ['2101001', -70]]);
   assert.equal(w5[1].party_id, V1);
   const oi = (await su.query('SELECT side, open FROM app.open_items WHERE company_id = $1 AND entry_id = $2', [C1, e5.entry_id])).rows;
   assert.deepEqual(oi.map((x) => [x.side, n3(x.open)]), [['credit', 70]]);
@@ -199,9 +199,9 @@ test('R5 (4) F46 للراتب: كل خزينة = سطورها، وللمسير �
   assert.deepEqual(src.map((x) => x.source_type), ['payroll_run', 'payroll_run']);
   const x = (await su.query('SELECT accrual_entry_id, payment_entry_id FROM app.payroll_runs WHERE id = $1', [r])).rows[0];
   assert.deepEqual(src.map((e) => e.id).sort(), [x.accrual_entry_id, x.payment_entry_id].sort());
-  assert.deepEqual(brief(await lines(su, x.payment_entry_id)), [['2130', 1020], ['1101', -970], ['1150', -50]]);
+  assert.deepEqual(brief(await lines(su, x.payment_entry_id)), [['2103002', 1020], ['1101001', -970], ['1105002', -50]]);
   // 2130 صفر بعد الصرف
-  assert.equal(n3((await su.query("SELECT coalesce(sum(l.amount), 0) AS s FROM app.journal_lines l JOIN app.accounts a ON a.company_id = l.company_id AND a.id = l.account_id WHERE l.company_id = $1 AND a.code = '2130'", [C1])).rows[0].s), 0);
+  assert.equal(n3((await su.query("SELECT coalesce(sum(l.amount), 0) AS s FROM app.journal_lines l JOIN app.accounts a ON a.company_id = l.company_id AND a.id = l.account_id WHERE l.company_id = $1 AND a.code = '2103002'", [C1])).rows[0].s), 0);
   no500(app);
 });
 
@@ -226,7 +226,7 @@ test('R7 (§3) role_overrides: دور مصروف آخر ينجح؛ دور محم
   const e = (await su.query('SELECT entry_id, role FROM app.expenses WHERE id = $1', [rid(await boss.run('expenses.create', { branch: B1, date: d, role: 'maintenance_cost', net: 25, settlement: 'cash', treasury: D1, description: 'صيانة' }))])).rows[0];
   assert.equal(e.role, 'maintenance_cost');
   const ls = await lines(su, e.entry_id);
-  assert.deepEqual(brief(ls), [['5131', 25], ['1101', -25]]);
+  assert.deepEqual(brief(ls), [['5202002', 25], ['1101001', -25]]);
   // سطر القاعدة يبقى الأصلي (دور الحدث الافتراضي)
   const def = (await su.query('SELECT rule_line FROM app.journal_lines WHERE company_id = $1 AND entry_id = (SELECT entry_id FROM app.expenses WHERE id = $2) AND line_no = 1',
     [C1, rid(await boss.run('expenses.create', { branch: B1, date: d, net: 5, settlement: 'cash', treasury: D1, description: 'افتراضي' }))])).rows[0];

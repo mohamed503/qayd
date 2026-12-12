@@ -53,10 +53,10 @@ test('G1 شركة جديدة بدفتر كامل: الدليل والملف وح
   const c = must(await founder.run('org.create_company', spec), 200).body.result.id;
   const n = async (t, co) => (await su.query(`SELECT count(*)::int AS n FROM app.${t} WHERE company_id = $1`, [co])).rows[0].n;
   for (const co of [c, C1]) {
-    assert.equal(await n('accounts', co), 51);
+    assert.equal(await n('accounts', co), 82); // R6-1: دليل v2 بأربعة مستويات
     assert.equal(await n('account_determination', co), 46); // R5-3: ‏45 افتراضياً + المخزون لمخزن العبور (1121)
     const p = (await su.query('SELECT template_key, template_version, rounding_cap, tax_regime, inventory_method FROM app.accounting_profiles WHERE company_id = $1', [co])).rows[0];
-    assert.deepEqual([p.template_key, p.template_version, p.rounding_cap, p.tax_regime, p.inventory_method], ['general', 1, '0.010', 'none', 'perpetual']);
+    assert.deepEqual([p.template_key, p.template_version, p.rounding_cap, p.tax_regime, p.inventory_method], ['general', 2, '0.010', 'none', 'perpetual'] /* R6-1: v2 الافتراضي */);
   }
   // كل دور في قواعد القالب له حساب يطابقه نوعاً ومراقبة
   const missing = (await su.query(`SELECT DISTINCT l.role FROM app.template_rule_lines l
@@ -64,7 +64,7 @@ test('G1 شركة جديدة بدفتر كامل: الدليل والملف وح
   assert.deepEqual(missing, []);
   const tree = (await su.query(`SELECT count(*)::int AS n FROM app.accounts a JOIN app.accounts p ON p.company_id = a.company_id AND p.id = a.parent_id
     WHERE a.company_id = $1 AND NOT p.is_posting AND p.type = a.type`, [c])).rows[0].n;
-  assert.equal(tree, 46);
+  assert.equal(tree, 77); // R6-1: كل حساب غير الجذور الخمسة تحت أب تجميعي من نوعه (82 − 5)
   no500(app);
 });
 
@@ -73,7 +73,7 @@ test('G2 قواعد القالب كلها متوازنة رمزياً، وحال
   const bad = (await su.query(`SELECT s.event_key FROM app.template_rule_sets s
     WHERE app_private.rule_unbalanced(s.event_key, app_private.template_lines(s.template_key, s.version, s.event_key))`)).rows;
   assert.deepEqual(bad, []);
-  assert.equal((await su.query('SELECT count(*)::int AS n FROM app.template_rule_sets')).rows[0].n, 49); // R5-8: + 8 أحداث الافتتاح · R5-5: + 5 فروق العملة · R5-3: + stock_writedown وعكسه · R5-4: + 5 (المخصص وردّه والشطب والاسترداد وعجز التحويل)
+  assert.equal((await su.query('SELECT count(*)::int AS n FROM app.template_rule_sets')).rows[0].n, 98); // R6-1: قواعد v1 منسوخة إلى v2 (49 × 2) · R5-8: + 8 أحداث الافتتاح · R5-5: + 5 فروق العملة · R5-3: + stock_writedown وعكسه · R5-4: + 5 (المخصص وردّه والشطب والاسترداد وعجز التحويل)
   // بيع آجل: إيراد 100، خصم 10، ضريبة 0 ⇒ إجمالي 90؛ تكلفة 60. مجموعة النقد لا تنطبق.
   const amounts = { revenue: 100, discount: 10, tax: 0, total: 90, cost: 60 };
   const lines = SALE.filter((l) => l.group !== 1).map((l) => [l.role, (l.side === 'debit' ? 1 : -1) * amounts[l.amount]]);
@@ -166,13 +166,13 @@ test('G4 (B3) قاعدة تحذف سطراً محمياً ⇒ رفض؛ والم�
 test('G5 (B4) الاشتقاق: التعادل يُرفض عند الحفظ، والأخص يغلب، والإلغاء بتاريخ، والحساب يطابق الدور', async () => {
   const { app, boss, su } = await books();
   const mk = async (code, type = 'expense', extra = {}) => must(await boss.run('accounts.create', { code, name: `حساب ${code}`, type, parent: await acc(su, type === 'asset' ? '1' : '5'), posting: true, ...extra }), 200).body.result.id;
-  const byBranch = await mk('5201');
-  const byActivity = await mk('5202');
+  const byBranch = await mk('5901') /* R6-1: 5201/5202/1201 صارت مجموعات في v2 */;
+  const byActivity = await mk('5902');
   const map = (extra) => boss.run('accounting.map_role', { role: 'cogs', valid_from: '2026-01-01', ...extra });
   must(await map({ account: byBranch, branch: ID.branch(1) }), 200);
   assert.equal(must(await map({ account: byActivity, branch: ID.branch(1) }), 409).body.error, 'CONFLICT'); // المفتاح نفسه والتاريخ نفسه
   must(await map({ account: byActivity, activity: ID.activity(1) }), 200);
-  const def = await acc(su, '5101');
+  const def = await acc(su, '5101001');
   assert.equal(await resolve(su, 'cogs', '2026-06-01', ID.branch(1), ID.activity(1)), byBranch); // 8 > 4
   assert.equal(await resolve(su, 'cogs', '2026-06-01', ID.branch(1, 2), ID.activity(1)), byActivity);
   assert.equal(await resolve(su, 'cogs', '2026-06-01', ID.branch(1, 2), null), def);
@@ -183,13 +183,13 @@ test('G5 (B4) الاشتقاق: التعادل يُرفض عند الحفظ، و
   assert.equal(await resolve(su, 'cogs', '2026-07-01', ID.branch(1), ID.activity(1)), byActivity);
   // الافتراضي لا يُلغى؛ والحساب يطابق الدور نوعاً ومراقبة وقابلية ترحيل
   assert.equal(must(await boss.run('accounting.map_role', { role: 'cogs', valid_from: '2026-01-01' }), 422).body.field, 'account');
-  const asset = await mk('1201', 'asset');
+  const asset = await mk('1901', 'asset');
   assert.equal(must(await map({ account: asset, warehouse_kind: 'damaged' }), 422).body.field, 'account');
   assert.equal(must(await boss.run('accounting.map_role', { role: 'inventory', account: asset, valid_from: '2026-01-01', warehouse_kind: 'damaged' }), 422).body.field, 'account');
-  const ctl = await mk('1202', 'asset', { control: 'inventory' });
+  const ctl = await mk('1902', 'asset', { control: 'inventory' });
   must(await boss.run('accounting.map_role', { role: 'inventory', account: ctl, valid_from: '2026-01-01', warehouse_kind: 'damaged' }), 200);
   assert.equal(await resolve(su, 'inventory', '2026-02-01', null, null, null, 'damaged'), ctl);
-  assert.equal(await resolve(su, 'inventory', '2026-02-01', null, null, null, 'sales'), await acc(su, '1120'));
+  assert.equal(await resolve(su, 'inventory', '2026-02-01', null, null, null, 'sales'), await acc(su, '1103001'));
   assert.equal(must(await map({ account: await acc(su, '5'), category: null, warehouse_kind: 'sales' }), 422).body.field, 'account'); // تجميعي
   assert.equal(must(await boss.run('accounting.map_role', { role: 'nope', account: def, valid_from: '2026-01-01', branch: ID.branch(1) }), 422).body.field, 'role');
   // إدراج فقط
@@ -257,7 +257,7 @@ test('G8 الحسابات: شجرة، نوع الأب، المراقبة، وا�
   must(await boss.run('accounts.update', { account: child, name: 'ضيافة وضيوف' }, { expected: 1 }), 200);
   assert.equal(must(await boss.run('accounts.update', { account: child, name: 'ضيافة' }, { expected: 1 }), 409).body.error, 'VERSION_CONFLICT');
   // المستعمل في الاشتقاق، والأب بابن نشط ⇒ لا تعطيل
-  const cogs = await acc(su, '5101');
+  const cogs = await acc(su, '5101001');
   assert.equal(must(await boss.run('accounts.set_status', { account: cogs, status: 'inactive' }, { expected: 1 }), 409).body.error, 'STATE_CONFLICT');
   must(await boss.run('accounts.set_status', { account: top, status: 'inactive' }, { expected: 1 }), 409);
   must(await boss.run('accounts.set_status', { account: child, status: 'inactive' }, { expected: 2 }), 200);
@@ -296,6 +296,7 @@ test('G10 (B16) تطبيق قالب ينقطع في منتصفه ⇒ لا أثر
   await su.query(BULK);
   await su.query("INSERT INTO app.companies (id, group_id, name, status, base_currency, timezone) VALUES ($1, $2, 'بلا دفتر', 'active', 'LYD', 'Africa/Tripoli')", [bare, uid(1)]);
   await su.query(`INSERT INTO app.accounting_templates (key, version, name, review_kind, reviewed_at) VALUES ('broken', 1, 'معطوب', 'claude_professional', now());
+    UPDATE app.accounting_templates SET numbering = 'legacy' WHERE key = 'broken'; -- R6-1: أرقامه يدوية، والفشل المقصود في الدور
     INSERT INTO app.template_accounts (template_key, version, code, name, type, parent_code, is_posting, control_kind) VALUES
       ('broken', 1, '1', 'أ', 'asset', NULL, false, NULL), ('broken', 1, '1001', 'ب', 'asset', '1', true, NULL), ('broken', 1, '1002', 'ج', 'asset', '1', true, NULL);
     INSERT INTO app.template_role_accounts (template_key, version, role, code) VALUES ('broken', 1, 'courier_claims', '1001'), ('broken', 1, 'cogs', '1002');`);
@@ -303,7 +304,7 @@ test('G10 (B16) تطبيق قالب ينقطع في منتصفه ⇒ لا أثر
   const n = async (t) => (await su.query(`SELECT count(*)::int AS n FROM app.${t} WHERE company_id = $1`, [bare])).rows[0].n;
   assert.deepEqual([await n('accounts'), await n('account_determination'), await n('accounting_profiles')], [0, 0, 0]);
   await su.query("SELECT app_private.apply_accounting_template($1, 'general', NULL)", [bare]);
-  assert.deepEqual([await n('accounts'), await n('account_determination'), await n('accounting_profiles')], [51, 46, 1]); // R5-3: + اشتقاق مخزن العبور
+  assert.deepEqual([await n('accounts'), await n('account_determination'), await n('accounting_profiles')], [82, 46, 1]); // R5-3: + اشتقاق مخزن العبور · R6-1: دليل v2 بأربعة مستويات (82 حساباً)
   // عبر الأمر: القالب نفسه مطبق ⇒ 409، وقالب آخر ⇒ 409، وغير موجود ⇒ 404؛ ولا أثر
   const before = (await su.query('SELECT count(*)::int AS n FROM app.accounts')).rows[0].n;
   assert.equal(must(await boss.run('accounting.apply_template', { template: 'general' }), 409).body.error, 'STATE_CONFLICT');
@@ -311,15 +312,16 @@ test('G10 (B16) تطبيق قالب ينقطع في منتصفه ⇒ لا أثر
   must(await boss.run('accounting.apply_template', { template: 'nothing' }), 404);
   assert.equal((await su.query('SELECT count(*)::int AS n FROM app.accounts')).rows[0].n, before);
   // إصدار أحدث من القالب: يضيف الجديد ولا يمس ما عدّله التاجر
-  must(await boss.run('accounts.update', { account: await acc(su, '1101'), name: 'الصندوق الرئيسي' }, { expected: 1 }), 200);
-  await su.query(`INSERT INTO app.accounting_templates (key, version, name, review_kind, reviewed_at) VALUES ('general', 2, 'عام 2', 'claude_professional', now());
-    INSERT INTO app.template_accounts SELECT template_key, 2, code, name, type, parent_code, is_posting, control_kind FROM app.template_accounts WHERE template_key = 'general' AND version = 1;
-    INSERT INTO app.template_accounts (template_key, version, code, name, type, parent_code, is_posting, control_kind) VALUES ('general', 2, '4191', 'إيراد عمولات', 'income', '4', true, NULL);
-    INSERT INTO app.template_role_accounts SELECT template_key, 2, role, code FROM app.template_role_accounts WHERE template_key = 'general' AND version = 1;`);
-  assert.equal(must(await boss.run('accounting.apply_template', { template: 'general' }), 200).body.result.version, 2);
-  assert.equal((await su.query("SELECT name FROM app.accounts WHERE company_id = $1 AND code = '1101'", [C1])).rows[0].name, 'الصندوق الرئيسي');
-  assert.ok(await acc(su, '4191'));
-  assert.equal((await su.query('SELECT template_version FROM app.accounting_profiles WHERE company_id = $1', [C1])).rows[0].template_version, 2);
+  must(await boss.run('accounts.update', { account: await acc(su, '1101001'), name: 'الصندوق الرئيسي' }, { expected: 1 }), 200);
+  // R6-1: الإصدار الأحدث صار 3 (v2 هو الافتراضي)، والحساب الجديد يأخذ رقمه التالي تحت أبيه بلا قفزة
+  await su.query(`INSERT INTO app.accounting_templates (key, version, name, review_kind, reviewed_at) VALUES ('general', 3, 'عام 3', 'claude_professional', now());
+    INSERT INTO app.template_accounts SELECT template_key, 3, code, name, type, parent_code, is_posting, control_kind, term FROM app.template_accounts WHERE template_key = 'general' AND version = 2;
+    INSERT INTO app.template_accounts (template_key, version, code, name, type, parent_code, is_posting, control_kind) VALUES ('general', 3, '4201004', 'إيراد عمولات', 'income', '4201', true, NULL);
+    INSERT INTO app.template_role_accounts SELECT template_key, 3, role, code FROM app.template_role_accounts WHERE template_key = 'general' AND version = 2;`);
+  assert.equal(must(await boss.run('accounting.apply_template', { template: 'general' }), 200).body.result.version, 3);
+  assert.equal((await su.query("SELECT name FROM app.accounts WHERE company_id = $1 AND code = '1101001'", [C1])).rows[0].name, 'الصندوق الرئيسي');
+  assert.ok(await acc(su, '4201004'));
+  assert.equal((await su.query('SELECT template_version FROM app.accounting_profiles WHERE company_id = $1', [C1])).rows[0].template_version, 3);
   no500(app);
 });
 

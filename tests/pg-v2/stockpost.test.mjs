@@ -92,7 +92,7 @@ test('P1 (S1–S4) الافتتاحي والتسوية بقيدين والتلف
   const s1 = rid(await boss.run('stock.open', { warehouse: W1, lines: [{ variant: a, qty: 10, cost: 12 }] }));
   let e = await entries(s1);
   assert.equal(e.length, 1);
-  assert.deepEqual(e[0].lines, [['1120', 120, W1], ['3120', -120, null]]);
+  assert.deepEqual(e[0].lines, [['1103001', 120, W1], ['3102002', -120, null]]);
   assert.equal(e[0].event_key, 'stock_opening');
   assert.equal(e[0].branch_id, B1);
   assert.equal(Number((await docValue(s1)).s), 120);
@@ -101,13 +101,13 @@ test('P1 (S1–S4) الافتتاحي والتسوية بقيدين والتلف
   const s2 = rid(await boss.run('stock.adjust', { warehouse: W1, lines: [{ variant: a, qty: 2, cost: 12 }, { variant: b, qty: -1 }], reason: 'تسوية' }));
   e = await entries(s2);
   assert.deepEqual(e.map((x) => [x.event_key, x.lines]), [
-    ['stock_gain', [['1120', 24, W1], ['4120', -24, null]]],
-    ['stock_loss', [['5110', 12, null], ['1120', -12, W1]]]]);
+    ['stock_gain', [['1103001', 24, W1], ['4201001', -24, null]]],
+    ['stock_loss', [['5101004', 12, null], ['1103001', -12, W1]]]]);
   const v2 = await docValue(s2);
   assert.deepEqual([Number(v2.g), Number(v2.g) - Number(v2.s)], [24, 12]);
   // S3
   const s3 = rid(await boss.run('stock.dispose', { warehouse: W1, kind: 'damage', lines: [{ variant: a, qty: 1 }], reason: 'تلف' }));
-  assert.deepEqual((await entries(s3)).map((x) => x.lines), [[['5110', 12, null], ['1120', -12, W1]]]);
+  assert.deepEqual((await entries(s3)).map((x) => x.lines), [[['5101004', 12, null], ['1103001', -12, W1]]]);
   assert.equal(Number((await docValue(s3)).s), -12);
   // S4: تحويل 5 من W1 إلى W2 عبر TR1: إرسال، ثم استلام 4 وفقد 1
   const c = await make('حذاء', { stock: 10 });
@@ -117,15 +117,15 @@ test('P1 (S1–S4) الافتتاحي والتسوية بقيدين والتلف
   must(await boss.run('transfers.dispatch', { transfer: t }), 200);
   const disp = await lastDoc('transfer_dispatch');
   e = await entries(disp);
-  assert.deepEqual(e.map((x) => [x.event_key, x.lines]), [['stock_transfer_out', [['1121', 60, TR1], ['1120', -60, W1]]]]);
+  assert.deepEqual(e.map((x) => [x.event_key, x.lines]), [['stock_transfer_out', [['1103002', 60, TR1], ['1103001', -60, W1]]]]);
   must(await boss.run('transfers.receive', { transfer: t, lines: [{ line: 1, qty: 4 }], final: true, reason: 'ضاع في الطريق' }), 200);
   const rec = await lastDoc('transfer_receive');
   e = await entries(rec);
-  assert.deepEqual(e.map((x) => [x.event_key, x.lines, x.branch_id]), [['stock_transfer_in', [['1120', 48, W2], ['1121', -48, TR1]], B2]]);
+  assert.deepEqual(e.map((x) => [x.event_key, x.lines, x.branch_id]), [['stock_transfer_in', [['1103001', 48, W2], ['1103002', -48, TR1]], B2]]);
   const loss = await lastDoc('loss');
-  assert.deepEqual((await entries(loss)).map((x) => [x.event_key, x.lines]), [['stock_loss', [['5110', 12, null], ['1121', -12, TR1]]]]);
-  assert.equal(await balance('1121', TR1), 0);
-  assert.equal(await balance('1121'), 0);
+  assert.deepEqual((await entries(loss)).map((x) => [x.event_key, x.lines]), [['stock_loss', [['5101004', 12, null], ['1103002', -12, TR1]]]]);
+  assert.equal(await balance('1103002', TR1), 0);
+  assert.equal(await balance('1103002'), 0);
   await dec09(su);
   no500(app);
 });
@@ -143,8 +143,8 @@ test('P1 (S5–S7) الجرد بقيدي زيادة ونقص، وعكس التل
   const cdoc = (await su.query("SELECT id FROM app.stock_documents WHERE company_id = $1 AND type = 'count_adjust'", [C1])).rows[0].id;
   const ce = await entries(cdoc);
   assert.deepEqual(ce.map((x) => [x.event_key, x.lines]), [
-    ['stock_gain', [['1120', 12, W1], ['4120', -12, null]]],
-    ['stock_loss', [['5110', 24, null], ['1120', -24, W1]]]]);
+    ['stock_gain', [['1103001', 12, W1], ['4201001', -12, null]]],
+    ['stock_loss', [['5101004', 24, null], ['1103001', -24, W1]]]]);
   const cv = await docValue(cdoc);
   assert.deepEqual([Number(cv.g), Number(cv.g) - Number(cv.s)], [12, 24]);
   // S6: عكس تلف قطعة
@@ -153,7 +153,7 @@ test('P1 (S5–S7) الجرد بقيدي زيادة ونقص، وعكس التل
   const s6 = rid(await boss.run('stock.reverse', { document: s3, reason: 'خطأ في التلف' }));
   const r6 = await entries(s6);
   assert.equal(r6.length, 1);
-  assert.deepEqual([r6[0].kind, r6[0].reverses_id, r6[0].lines], ['reversal', orig.id, [['5110', -12, null], ['1120', 12, W1]]]);
+  assert.deepEqual([r6[0].kind, r6[0].reverses_id, r6[0].lines], ['reversal', orig.id, [['5101004', -12, null], ['1103001', 12, W1]]]);
   // عكس العكس ممنوع في المخزون نفسه (NOT_REVERSIBLE)، فلا قيد ثالث
   must(await boss.run('stock.reverse', { document: s6, reason: 'عكس العكس' }), 409);
   // S7: تخفيض 10، ثم عكس 4، ثم عكس 7 ⇒ 409 (الصافي 6)
@@ -161,11 +161,11 @@ test('P1 (S5–S7) الجرد بقيدي زيادة ونقص، وعكس التل
   const wdLines = async (id) => (await su.query(`SELECT a.code, l.amount, l.warehouse_id FROM app.inventory_writedowns w
     JOIN app.journal_lines l ON l.company_id = w.company_id AND l.entry_id = w.entry_id JOIN app.accounts a ON a.company_id = l.company_id AND a.id = l.account_id
     WHERE w.id = $1 ORDER BY l.line_no`, [id])).rows.map((r) => [r.code, n3(r.amount), r.warehouse_id]);
-  assert.deepEqual(await wdLines(wd), [['5103', 10, null], ['1122', -10, null]]);
+  assert.deepEqual(await wdLines(wd), [['5101003', 10, null], ['1103003', -10, null]]);
   const hdr = (await su.query('SELECT e.event_key, e.source_type, e.source_id FROM app.inventory_writedowns w JOIN app.journal_entries e ON e.company_id = w.company_id AND e.id = w.entry_id WHERE w.id = $1', [wd])).rows[0];
   assert.deepEqual(hdr, { event_key: 'stock_writedown', source_type: 'stock_writedown', source_id: wd });
   const wr = rid(await boss.run('stock.writedown_reverse', { warehouse: W1, variant: a, amount: 4, reason: 'تعافى السعر' }));
-  assert.deepEqual(await wdLines(wr), [['1122', 4, null], ['5103', -4, null]]);
+  assert.deepEqual(await wdLines(wr), [['1103003', 4, null], ['5101003', -4, null]]);
   assert.equal(must(await boss.run('stock.writedown_reverse', { warehouse: W1, variant: a, amount: 7, reason: 'أكثر من الصافي' }), 409).body.error, 'STATE_CONFLICT');
   const err = await fails(direct(su, C1, 'do_stock_writedown_reverse', { warehouse: W1, variant: a, amount: 7, reason: 'أكثر من الصافي' }), 'QDSTA');
   assert.equal(err.detail, 'WRITEDOWN_EXCEEDED');
@@ -316,7 +316,7 @@ test('P7 حساب مخزون خاص بنوع المخزن (quarantine ← 1125)�
   must(await boss.run('accounting.map_role', { role: 'inventory', account: q, warehouse_kind: 'quarantine', valid_from: '2000-01-01' }), 200);
   const a = await make('أ', { stock: 4 });
   const d = rid(await boss.run('stock.open', { warehouse: Q1, lines: [{ variant: a, qty: 3, cost: 7 }] }));
-  assert.deepEqual((await entries(d)).map((x) => x.lines), [[['1125', 21, Q1], ['3120', -21, null]]]);
+  assert.deepEqual((await entries(d)).map((x) => x.lines), [[['1125', 21, Q1], ['3102002', -21, null]]]);
   must(await boss.run('stock.dispose', { warehouse: Q1, kind: 'loss', lines: [{ variant: a, qty: 1 }], reason: 'فقد' }), 200);
   await dec09(su);
   no500(app);
@@ -326,7 +326,7 @@ test('P8 عكس مستند تسوية له قيدان ⇒ قيدا عكس، وا
   const { app, boss, make, entries, balance, su } = await shop();
   const a = await make('أ', { stock: 10 });
   const b = await make('ب', { stock: 10 });
-  const snap = async () => [await balance('1120', W1), await balance('4120'), await balance('5110'),
+  const snap = async () => [await balance('1103001', W1), await balance('4201001'), await balance('5101004'),
     Number((await su.query('SELECT sum(value) AS v FROM app.stock_balances WHERE warehouse_id = $1', [W1])).rows[0].v)];
   const before = await snap();
   const d = rid(await boss.run('stock.adjust', { warehouse: W1, lines: [{ variant: a, qty: 3, cost: 12 }, { variant: b, qty: -2 }], reason: 'تسوية' }));

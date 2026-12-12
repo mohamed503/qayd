@@ -75,8 +75,8 @@ async function setup() {
   await app.su.query("UPDATE app.approval_policies SET status = 'retired' WHERE status = 'active'");
   const su = app.su;
   const boss = await person(app, 'owner', { mfa: true });
-  const a1101 = await acc(su, '1101');
-  const a1102 = await acc(su, '1102');
+  const a1101 = await acc(su, '1101001');
+  const a1102 = await acc(su, '1101002');
   const treasury = async (kind, { branch = B1, register, account = a1101, name = `${kind} ${Math.random().toString(36).slice(2, 7)}` } = {}) =>
     rid(await boss.run('treasuries.create', { kind, name, branch, account, ...(register ? { register } : {}) }));
   const party = async (roles = ['customer'], name = 'عميل') => rid(await boss.run('parties.create', { kind: 'person', name, roles }));
@@ -86,7 +86,7 @@ async function setup() {
     return { entry: e, item: (await su.query("SELECT id FROM app.open_items WHERE company_id = $1 AND entry_id = $2 AND side = 'debit' ORDER BY installment_no NULLS FIRST", [C1, e])).rows.map((r) => r.id) };
   };
   const tbal = async (t) => n3((await su.query('SELECT balance FROM app.treasury_balances WHERE company_id = $1 AND treasury_id = $2', [C1, t])).rows[0]?.balance);
-  const pbal = async (p, code = '1110') => n3((await su.query(`SELECT coalesce(sum(b.balance), 0) AS s FROM app.party_balances b JOIN app.accounts a ON a.company_id = b.company_id AND a.id = b.account_id
+  const pbal = async (p, code = '1102001') => n3((await su.query(`SELECT coalesce(sum(b.balance), 0) AS s FROM app.party_balances b JOIN app.accounts a ON a.company_id = b.company_id AND a.id = b.account_id
     WHERE b.company_id = $1 AND b.party_id = $2 AND a.code = $3`, [C1, p, code])).rows[0].s);
   const item = async (id) => (await su.query('SELECT * FROM app.open_items WHERE company_id = $1 AND id = $2', [C1, id])).rows[0];
   const splitsOf = async (pay) => (await su.query('SELECT entry_id FROM app.payment_splits WHERE company_id = $1 AND payment_id = $2 ORDER BY line_no', [C1, pay])).rows.map((r) => r.entry_id);
@@ -123,8 +123,8 @@ test('T1 الأطراف والخزائن: أدوار، ودرج لكل نقطة�
   must(await boss.run('treasuries.create', { kind: 'drawer', name: 'بلا نقطة', branch: B1, account: a1101 }), 422);
   must(await boss.run('treasuries.create', { kind: 'safe', name: 'بنقطة', branch: B1, account: a1101, register: R1 }), 422);
   must(await boss.run('treasuries.create', { kind: 'drawer', name: 'نقطة فرع آخر', branch: B2, account: a1101, register: R1 }), 422);
-  must(await boss.run('treasuries.create', { kind: 'safe', name: 'حساب إيراد', branch: B1, account: await acc(su, '1110') }), 422);
-  const bank = await treasury('bank', { account: await acc(su, '1102') });
+  must(await boss.run('treasuries.create', { kind: 'safe', name: 'حساب إيراد', branch: B1, account: await acc(su, '1102001') }), 422);
+  const bank = await treasury('bank', { account: await acc(su, '1101002') });
   assert.equal((await su.query('SELECT count(*)::int AS n FROM app.treasury_balances WHERE treasury_id = $1', [bank])).rows[0].n, 0, 'البنك بلا رصيد متزامن');
   // كاشير بلا settings.manage
   const cashier = await person(app, 'cashier', { mfa: true });
@@ -141,14 +141,14 @@ test('T2 قبض مقسّم بخزينتين مع تخصيص كامل: القيو
   const { su, boss, treasury, party, credit, tbal, pbal, item, splitsOf } = await setup();
   const p = await party();
   const safe = await treasury('safe');
-  const bank = await treasury('bank', { account: await acc(su, '1102') });
+  const bank = await treasury('bank', { account: await acc(su, '1101002') });
   const { item: [d] } = await credit(p, 1000);
   assert.equal(await pbal(p), 1000);
   const date = await today(su);
   const pay = rid(await boss.run('payments.receive', { party: p, branch: B1, date, splits: [{ treasury: safe, amount: 600, channel: 'cash' }, { treasury: bank, amount: 400, channel: 'card', reference: 'POS-9' }], allocations: [{ item: d }] }));
   const [e1, e2] = await splitsOf(pay);
-  assert.deepEqual(await lines(su, e1), [['1101', 600, safe, null], ['1110', -600, null, p]]);
-  assert.deepEqual(await lines(su, e2), [['1102', 400, bank, null], ['1110', -400, null, p]]);
+  assert.deepEqual(await lines(su, e1), [['1101001', 600, safe, null], ['1102001', -600, null, p]]);
+  assert.deepEqual(await lines(su, e2), [['1101002', 400, bank, null], ['1102001', -400, null, p]]);
   assert.equal(n3((await item(d)).open), 0);
   assert.equal(await pbal(p), 0);
   assert.equal(await tbal(safe), 600);
@@ -172,9 +172,9 @@ test('T3 صرف لمورد بعد فاتورة: D 2101 / C 1101، ونقد غي�
   assert.equal(await pbal(cust), -300, 'دفعة مقدمة دائنة');
   const pay = rid(await boss.run('payments.disburse', { party: s, branch: B1, date: await today(su), splits: [{ treasury: safe, amount: 120, channel: 'cash' }], reason: 'سداد مورد' }));
   const e = (await su.query('SELECT entry_id FROM app.payment_splits WHERE payment_id = $1', [pay])).rows[0].entry_id;
-  assert.deepEqual(await lines(su, e), [['2101', 120, null, s], ['1101', -120, safe, null]]);
+  assert.deepEqual(await lines(su, e), [['2101001', 120, null, s], ['1101001', -120, safe, null]]);
   assert.equal(await tbal(safe), 180);
-  assert.equal(await pbal(s, '2101'), 120);
+  assert.equal(await pbal(s, '2101001'), 120);
   // الصرف لعميل ليس مورداً ⇒ 422
   must(await boss.run('payments.disburse', { party: cust, branch: B1, date: await today(su), splits: [{ treasury: safe, amount: 1, channel: 'cash' }], reason: 'سداد مورد' }), 422);
   // فصل المهام (enforced): منشئ المورد لا يصرف له
@@ -194,7 +194,7 @@ test('T4 تحويل بين خزينتين بمرحلتين مع عجز: out ثم
   must(await boss.run('treasury.transfer', { from: a, to: b, amount: 600 }), 409);
   const tr = rid(await boss.run('treasury.transfer', { from: a, to: b, amount: 200 }));
   const row = (await su.query('SELECT * FROM app.treasury_transfers WHERE id = $1', [tr])).rows[0];
-  assert.deepEqual(await lines(su, row.sent_entry_id), [['1103', 200, b, null], ['1101', -200, a, null]]);
+  assert.deepEqual(await lines(su, row.sent_entry_id), [['1101003', 200, b, null], ['1101001', -200, a, null]]);
   assert.equal(await tbal(a), 300);
   must(await boss.run('treasury.receive_transfer', { transfer: tr, counted: 190 }), 409, 'المرسل لا يستلم');
   const keeper = await person(app, 'owner', { mfa: true });
@@ -203,10 +203,10 @@ test('T4 تحويل بين خزينتين بمرحلتين مع عجز: out ثم
   must(await keeper.run('treasury.receive_transfer', { transfer: tr, counted: 190 }), 409);
   const es = (await su.query("SELECT id, event_key FROM app.journal_entries WHERE company_id = $1 AND source_type = 'treasury_transfer' AND source_id = $2 ORDER BY entry_seq, id", [C1, tr])).rows;
   assert.deepEqual(es.map((x) => x.event_key), ['treasury_transfer_out', 'treasury_transfer_in', 'treasury_transfer_short']);
-  assert.deepEqual(await lines(su, es[1].id), [['1101', 190, b, null], ['1103', -190, b, null]]);
-  assert.deepEqual(await lines(su, es[2].id), [['5170', 10, null, null], ['1103', -10, b, null]]);
+  assert.deepEqual(await lines(su, es[1].id), [['1101001', 190, b, null], ['1101003', -190, b, null]]);
+  assert.deepEqual(await lines(su, es[2].id), [['5302001', 10, null, null], ['1101003', -10, b, null]]);
   assert.equal(await tbal(b), 190);
-  const transit = n3((await su.query(`SELECT coalesce(sum(l.amount), 0) AS s FROM app.journal_lines l JOIN app.accounts x ON x.company_id = l.company_id AND x.id = l.account_id WHERE l.company_id = $1 AND x.code = '1103'`, [C1])).rows[0].s);
+  const transit = n3((await su.query(`SELECT coalesce(sum(l.amount), 0) AS s FROM app.journal_lines l JOIN app.accounts x ON x.company_id = l.company_id AND x.id = l.account_id WHERE l.company_id = $1 AND x.code = '1101003'`, [C1])).rows[0].s);
   assert.equal(transit, 0, 'الطريق صفر بعد الاستلام');
   await invariants(su);
 });
@@ -224,7 +224,7 @@ test('T5 عد الدرج: عجز وزيادة وتساوٍ بلا قيد', async
   must(await boss.run('treasury.count', { treasury: d, counted: 97, reason: 'عد نهاية الوردية' }), 200);
   assert.equal(await tbal(d), 97);
   assert.equal(await n(), 2);
-  const bank = await treasury('bank', { account: await acc(su, '1102') });
+  const bank = await treasury('bank', { account: await acc(su, '1101002') });
   must(await boss.run('treasury.count', { treasury: bank, counted: 1, reason: 'عد' }), 422, 'البنك لا يُعد');
   await invariants(su);
 });
@@ -253,18 +253,18 @@ test('T7 المخصص والشطب والاسترداد: من المخصص حت�
   must(await boss.run('payments.receive', { party: p, branch: B1, date: await today(su), splits: [{ treasury: safe, amount: 10, channel: 'cash' }], recovery: true }), 422, 'لا شطب سابق');
   must(await boss.run('receivables.set_allowance', { target: 300, reason: 'تقدير ربعي' }), 200);
   const ev = async (k) => (await su.query('SELECT id FROM app.journal_entries WHERE company_id = $1 AND event_key = $2 ORDER BY entry_seq DESC, id DESC LIMIT 1', [C1, k])).rows[0]?.id;
-  assert.deepEqual((await lines(su, await ev('credit_loss_provision'))).map((x) => x.slice(0, 2)), [['5160', 300], ['1111', -300]]);
+  assert.deepEqual((await lines(su, await ev('credit_loss_provision'))).map((x) => x.slice(0, 2)), [['5301002', 300], ['1102002', -300]]);
   must(await boss.run('receivables.set_allowance', { target: 250, reason: 'تقدير ربعي' }), 200);
-  assert.deepEqual((await lines(su, await ev('credit_loss_release'))).map((x) => x.slice(0, 2)), [['1111', 50], ['5160', -50]]);
+  assert.deepEqual((await lines(su, await ev('credit_loss_release'))).map((x) => x.slice(0, 2)), [['1102002', 50], ['5301002', -50]]);
   must(await boss.run('receivables.write_off', { open_item: d, amount: 1001, reason: 'تعذر التحصيل' }), 422);
   must(await boss.run('receivables.write_off', { open_item: d, amount: 400, reason: 'تعذر التحصيل' }), 200);
-  assert.deepEqual(await lines(su, await ev('receivable_write_off')), [['1111', 250, null, null], ['5160', 150, null, null], ['1110', -400, null, p]]);
+  assert.deepEqual(await lines(su, await ev('receivable_write_off')), [['1102002', 250, null, null], ['5301002', 150, null, null], ['1102001', -400, null, p]]);
   assert.equal(n3((await item(d)).open), 600);
   assert.equal(await pbal(p), 600);
   assert.equal((await su.query("SELECT count(*)::int AS n FROM app.allocations WHERE kind = 'write_off' AND debit_item_id = $1", [d])).rows[0].n, 1);
   const pay = rid(await boss.run('payments.receive', { party: p, branch: B1, date: await today(su), splits: [{ treasury: safe, amount: 40, channel: 'cash' }], recovery: true }));
   const e = (await su.query('SELECT entry_id FROM app.payment_splits WHERE payment_id = $1', [pay])).rows[0].entry_id;
-  assert.deepEqual(await lines(su, e), [['1101', 40, safe, null], ['5160', -40, null, null]]);
+  assert.deepEqual(await lines(su, e), [['1101001', 40, safe, null], ['5301002', -40, null, null]]);
   assert.equal(await pbal(p), 600, 'الاسترداد لا يمس الذمة');
   await invariants(su);
 });
@@ -365,7 +365,7 @@ test('Y9 عشوائي: 400 عملية متنوعة ثم الثوابت كلها'
     else if (op === 1) await boss.run('payments.receive', { party: p, branch: B1, date: d, splits: [{ treasury: safe, amount: amt, channel: 'cash' }] });
     else if (op === 2) await boss.run('payments.disburse', { party: p, branch: B1, date: d, splits: [{ treasury: safe, amount: amt, channel: 'cash' }], reason: 'سداد عشوائي' });
     else {
-      const its = (await su.query("SELECT id, side, open FROM app.open_items WHERE company_id = $1 AND party_id = $2 AND open > 0 AND account_id = (SELECT id FROM app.accounts WHERE company_id = $1 AND code = '1110') ORDER BY id", [C1, p])).rows;
+      const its = (await su.query("SELECT id, side, open FROM app.open_items WHERE company_id = $1 AND party_id = $2 AND open > 0 AND account_id = (SELECT id FROM app.accounts WHERE company_id = $1 AND code = '1102001') ORDER BY id", [C1, p])).rows;
       const dd = its.find((x) => x.side === 'debit');
       const kk = its.find((x) => x.side === 'credit');
       if (dd && kk) must(await boss.run('payments.allocate', { debit_item: dd.id, credit_item: kk.id, amount: Math.min(Number(dd.open), Number(kk.open), amt) }), 200);
@@ -475,7 +475,7 @@ test('Y7b قادح السطر: حساب ذمم بلا طرف أو خزينة ب�
   const p = await party();
   const d = await today(su);
   const per = (await su.query('SELECT id FROM app.periods WHERE company_id = $1 AND $2::date BETWEEN start_date AND end_date', [C1, d])).rows[0].id;
-  const [a1101, a1110] = [await acc(su, '1101'), await acc(su, '1110')];
+  const [a1101, a1110] = [await acc(su, '1101001'), await acc(su, '1102001')];
   const attempt = async (lines) => {
     const e = v7();
     await su.query('BEGIN');

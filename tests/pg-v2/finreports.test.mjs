@@ -56,10 +56,10 @@ async function setup() {
     JOIN app.fiscal_years y ON y.company_id = p.company_id AND y.id = p.fiscal_year_id
     WHERE p.company_id = $1 AND y.start_date <= (now() AT TIME ZONE 'Africa/Tripoli')::date AND y.end_date >= (now() AT TIME ZONE 'Africa/Tripoli')::date ORDER BY p.no`, [C1])).rows;
   const a = {};
-  for (const code of ['1101', '1130', '3101', '3110', '4101', '4103', '5130']) a[code] = await acc(su, code);
-  const safe = rid(await boss.run('treasuries.create', { kind: 'safe', name: 'خزنة التقارير', branch: B1, account: a['1101'] }));
-  const safe2 = rid(await boss.run('treasuries.create', { kind: 'safe', name: 'خزنة الفرع 2', branch: B2, account: a['1101'] }));
-  const manual = (date, amount, { branch = B1, debit = a['5130'], credit = a['3101'] } = {}) => ({ branch, date, reason: 'قيد تقارير',
+  for (const code of ['1101001', '1104001', '3101001', '3102001', '4101001', '4101003', '5202001']) a[code] = await acc(su, code);
+  const safe = rid(await boss.run('treasuries.create', { kind: 'safe', name: 'خزنة التقارير', branch: B1, account: a['1101001'] }));
+  const safe2 = rid(await boss.run('treasuries.create', { kind: 'safe', name: 'خزنة الفرع 2', branch: B2, account: a['1101001'] }));
+  const manual = (date, amount, { branch = B1, debit = a['5202001'], credit = a['3101001'] } = {}) => ({ branch, date, reason: 'قيد تقارير',
     lines: [{ account: debit, debit: amount.toFixed(3), branch }, { account: credit, credit: amount.toFixed(3), branch }] });
   const get = async (who, path) => must(await who.get(`${P()}${path}`), 200).body.items;
   const tb = async (who, q = '') => Object.fromEntries((await get(who, `/reports/trial-balance${q}`)).map((x) => [x.code, x]));
@@ -112,7 +112,7 @@ test('K4 (24) التجميع اليومي بعد إعادة البناء = ال�
   await late.query('BEGIN');
   await late.query('SELECT * FROM app.begin_context($1, $2)', [token('u1'), C1]);
   await late.query("SELECT app_private.ledger_manual($1, $2, $3::date, $4::jsonb, NULL, 'قيد متأخر')", [v7(), B1, yesterday,
-    JSON.stringify([{ account: a['5130'], debit: '123.000', branch: B1 }, { account: a['3101'], credit: '123.000', branch: B1 }])]);
+    JSON.stringify([{ account: a['5202001'], debit: '123.000', branch: B1 }, { account: a['3101001'], credit: '123.000', branch: B1 }])]);
   must(await boss.run('journal.post', manual(d, 2, { branch: B2 })), 200); // فرع آخر: عدّاد قيود الفرع 1 محجوز للمعاملة المفتوحة
   await worker('SELECT app.worker_ledger_daily_totals()');
   await late.query('COMMIT');
@@ -120,7 +120,7 @@ test('K4 (24) التجميع اليومي بعد إعادة البناء = ال�
   const ref = await linesBy(su, { from, to: d });
   const t1 = await tb(boss, `?from=${from}&to=${d}`);
   sameMovement(t1, ref, 'بعد القيد المتأخر وقبل البناء');
-  assert.equal(num(t1['5130'].debit), r3(num(before['5130'].debit) + 123 + 2));
+  assert.equal(num(t1['5202001'].debit), r3(num(before['5202001'].debit) + 123 + 2));
   // ميزان يوم أمس وحده يرى القيد المتأخر (الذيل بالمعاملة لا بالتاريخ)
   sameMovement(await tb(boss, `?from=${yesterday}&to=${yesterday}`), await linesBy(su, { from: yesterday, to: yesterday }), 'يوم أمس');
   await worker('SELECT app.worker_ledger_daily_totals()');
@@ -153,7 +153,7 @@ test('تجميع الفرع (طفرة 8) ونطاق الفرع (طفرة 12): م
   for (const br of [B1, B2]) sameMovement(await tb(boss, `?from=${from}&to=${d}&branch=${br}`), await linesBy(su, { from, to: d, branch: br }), `فرع ${br}`);
   const pl2 = await get(boss, `/reports/profit-loss?from=${from}&to=${d}&branch=${B2}`);
   const ref2 = await linesBy(su, { from, to: d, branch: B2 });
-  assert.equal(num(pl2.find((x) => x.code === '4101').amount), r3(ref2['4101'].c - ref2['4101'].d));
+  assert.equal(num(pl2.find((x) => x.code === '4101001').amount), r3(ref2['4101001'].c - ref2['4101001'].d));
   // المحاسب بنطاق فرع 1
   const acc1 = await person(app, 'accountant', { scope: { branch: B1 }, mfa: true });
   sameMovement(await tb(acc1, `?from=${from}&to=${d}`), await linesBy(su, { from, to: d, branch: B1 }), 'نطاق فرع 1');
@@ -164,7 +164,7 @@ test('تجميع الفرع (طفرة 8) ونطاق الفرع (طفرة 12): م
   // المركز المالي بالنطاق: سطور فرع 1 فقط
   const bs1 = await get(acc1, `/reports/balance-sheet?as_of=${d}`);
   const ref1 = await linesBy(su, { to: d, branch: B1 });
-  assert.equal(num(bs1.find((x) => x.code === '3101').balance), r3(ref1['3101'].c - ref1['3101'].d));
+  assert.equal(num(bs1.find((x) => x.code === '3101001').balance), r3(ref1['3101001'].c - ref1['3101001'].d));
   // الكاشير بلا reports.finance
   const cashier = await person(app, 'cashier', { mfa: true });
   must(await cashier.get(`${P()}/reports/trial-balance`), 403);
@@ -196,7 +196,7 @@ test('K5 ميزان صفر وإقفال سنة: بعد سنة عشوائية ا�
   const sum = (o, k) => r3(Object.values(o).reduce((s, x) => s + num(x[k]), 0));
   assert.equal(sum(t0, 'debit'), sum(t0, 'credit'), 'مجموع المدين = مجموع الدائن');
   assert.equal(sum(t0, 'closing'), 0, 'ميزان المراجعة مجموعه 0');
-  assert.ok(num(t0['4103'].closing) > 0, 'خصم المبيعات حساب إيراد برصيد مدين');
+  assert.ok(num(t0['4101003'].closing) > 0, 'خصم المبيعات حساب إيراد برصيد مدين');
   const types = Object.fromEntries((await su.query('SELECT code, type FROM app.accounts WHERE company_id = $1', [C1])).rows.map((x) => [x.code, x.type]));
   const net = (t) => r3(-Object.entries(t).filter(([c]) => ['income', 'expense'].includes(types[c])).reduce((s, [, x]) => s + num(x.closing), 0));
   const profit = net(t0);
@@ -220,7 +220,7 @@ test('K5 ميزان صفر وإقفال سنة: بعد سنة عشوائية ا�
   for (const p of periods.slice(0, 11)) must(await boss.run('periods.close', { period: p.id }), 200);
   must(await boss.run('periods.close_year', { year }), 409);
   must(await boss.run('periods.soft_close', { period: periods[11].id }), 200);
-  const re0 = num(t0['3110']?.closing);
+  const re0 = num(t0['3102001']?.closing);
   must(await boss.run('periods.close_year', { year }), 200);
   // كل الفترات والسنة مقفلة، وقيد إقفال واحد بنوع closing
   assert.equal((await su.query("SELECT count(*)::int AS n FROM app.periods WHERE fiscal_year_id = $1 AND status = 'closed'", [year])).rows[0].n, 12);
@@ -230,12 +230,12 @@ test('K5 ميزان صفر وإقفال سنة: بعد سنة عشوائية ا�
   assert.deepEqual([ce[0].d, ce[0].source_type, ce[0].source_id], [yEnd, 'fiscal_year', year]);
   const t1 = await yearTb();
   for (const [code, x] of Object.entries(t1)) if (['income', 'expense'].includes(types[code])) assert.equal(num(x.closing), 0, `${code} صفر بعد الإقفال`);
-  assert.equal(num(t1['4103'].closing), 0, 'حساب الإيراد المدين صُفّر');
-  assert.equal(r3(-(num(t1['3110'].closing) - re0)), profit, 'الأرباح المحتجزة = صافي الربح بالضبط');
+  assert.equal(num(t1['4101003'].closing), 0, 'حساب الإيراد المدين صُفّر');
+  assert.equal(r3(-(num(t1['3102001'].closing) - re0)), profit, 'الأرباح المحتجزة = صافي الربح بالضبط');
   assert.equal(sum(t1, 'closing'), 0);
   // لكل فرع: الأرباح المحتجزة في الفرع = ربحه
   const tB2 = await yearTb(`&branch=${B2}`);
-  assert.equal(r3(-num(tB2['3110'].closing)), profitB2);
+  assert.equal(r3(-num(tB2['3102001'].closing)), profitB2);
   for (const [code, x] of Object.entries(tB2)) if (['income', 'expense'].includes(types[code])) assert.equal(num(x.closing), 0, `فرع 2: ${code}`);
   // المركز المالي بعد الإقفال: لا قسم ربح، والمعادلة قائمة؛ وقراءة اللقطات (الفترات المقفلة) = السطور
   const by = bsIdentity(await get(boss, `/reports/balance-sheet?as_of=${yEnd}`));
@@ -255,9 +255,9 @@ test('K6 (23) عزل دفترَي شركتين: تقارير الأولى لا �
   const from = periods[0].s;
   await su.query("UPDATE app.approval_policies SET status = 'retired' WHERE company_id = $1 AND status = 'active'", [C2]);
   const boss2 = await person(app, 'owner', { n: 2, mfa: true });
-  const c2a = await acc(su, '5130', C2);
-  const c2b = await acc(su, '3101', C2);
-  const c2safe = rid(await boss2.run('treasuries.create', { kind: 'safe', name: 'خزنة C2', branch: ID.branch(2), account: await acc(su, '1101', C2) }, { company: C2 }));
+  const c2a = await acc(su, '5202001', C2);
+  const c2b = await acc(su, '3101001', C2);
+  const c2safe = rid(await boss2.run('treasuries.create', { kind: 'safe', name: 'خزنة C2', branch: ID.branch(2), account: await acc(su, '1101001', C2) }, { company: C2 }));
   must(await boss.run('journal.post', manual(d, 5)), 200);
   must(await boss2.run('journal.post', { branch: ID.branch(2), date: d, reason: 'قيد الشركة الثانية', lines: [{ account: c2a, debit: '777.000', branch: ID.branch(2) }, { account: c2b, credit: '777.000', branch: ID.branch(2) }] }, { company: C2 }), 200);
   await worker('SELECT app.worker_ledger_daily_totals()');
@@ -269,9 +269,9 @@ test('K6 (23) عزل دفترَي شركتين: تقارير الأولى لا �
     assert.ok(items.every((x) => ids1.has(x.id)), `${path}: حساب من شركة أخرى`);
   }
   const t1 = await tb(boss, `?from=${from}&to=${d}`);
-  assert.equal(num(t1['5130'].debit), 5);
+  assert.equal(num(t1['5202001'].debit), 5);
   const t2 = Object.fromEntries((must(await boss2.get(`${P(C2)}/reports/trial-balance?from=${from}&to=${d}`), 200).body.items).map((x) => [x.code, x]));
-  assert.equal(num(t2['5130'].debit), 778);
+  assert.equal(num(t2['5202001'].debit), 778);
   // خزينة الثانية من سياق الأولى ⇒ لا شيء؛ والمعامل الغريب ⇒ لا شيء
   assert.deepEqual(await get(boss, `/reports/cash?treasury=${c2safe}`), []);
   must(await boss.get(`${P(C2)}/reports/trial-balance`), 403);
@@ -292,17 +292,17 @@ test('المركز المالي (DEC-08): عهدة المندوب الموقّع
     SELECT '${C1}', md5('bs${n}')::uuid, 'main', 'manual', '${B1}', extract(year FROM '${d}'::date)::int, 900000 + ${n}, '${d}',
       (SELECT id FROM app.periods WHERE company_id = '${C1}' AND start_date <= '${d}' AND end_date >= '${d}'), '${ID.user(1)}', md5('bsop${n}')::uuid, 1, 'عهدة اختبار';
     INSERT INTO app.journal_lines (company_id, entry_id, line_no, book, entry_date, account_id, amount, currency, amount_tx, rate, branch_id)
-    VALUES ('${C1}', md5('bs${n}')::uuid, 1, 'main', '${d}', '${a['1130']}', ${amount}, 'LYD', ${amount}, 1, '${B1}'),
-           ('${C1}', md5('bs${n}')::uuid, 2, 'main', '${d}', '${a['3101']}', ${-amount}, 'LYD', ${-amount}, 1, '${B1}');
+    VALUES ('${C1}', md5('bs${n}')::uuid, 1, 'main', '${d}', '${a['1104001']}', ${amount}, 'LYD', ${amount}, 1, '${B1}'),
+           ('${C1}', md5('bs${n}')::uuid, 2, 'main', '${d}', '${a['3101001']}', ${-amount}, 'LYD', ${-amount}, 1, '${B1}');
     COMMIT;`);
   await insert(1, 40);
-  const row = async () => (await get(boss, `/reports/balance-sheet?as_of=${d}`)).find((x) => x.code === '1130');
+  const row = async () => (await get(boss, `/reports/balance-sheet?as_of=${d}`)).find((x) => x.code === '1104001');
   assert.deepEqual([(await row()).section, num((await row()).balance)], ['asset', 40]);
   await insert(2, -100);
   assert.deepEqual([(await row()).section, num((await row()).balance)], ['liability', 60]);
   // حساب أصل غير موقّع برصيد دائن يبقى أصلاً سالباً (لا يُقلب)
-  must(await boss.run('journal.post', manual(d, 9, { debit: a['3101'], credit: a['5130'] })), 200);
-  const e = (await get(boss, `/reports/balance-sheet?as_of=${d}`)).find((x) => x.code === '5130');
+  must(await boss.run('journal.post', manual(d, 9, { debit: a['3101001'], credit: a['5202001'] })), 200);
+  const e = (await get(boss, `/reports/balance-sheet?as_of=${d}`)).find((x) => x.code === '5202001');
   assert.equal(e.section, 'profit');
   assert.equal(num(e.balance), 9);
   no500(app);
@@ -347,8 +347,8 @@ test('K9 (29) EXPLAIN لكل شاشة بحجم L: فهارس لا مسح كام�
     INSERT INTO app.journal_lines (company_id, entry_id, line_no, book, entry_date, account_id, amount, currency, amount_tx, rate, branch_id, treasury_id, rule_set_version, rule_line)
     SELECT '${C1}', md5('k9' || i)::uuid, v.ln, 'main', ('${yr}-01-01'::date + (i % 330)), v.acc::uuid, v.amt, 'LYD', v.amt, 1, '${B1}',
       CASE v.ln WHEN 1 THEN '${safe}'::uuid END, 1, v.ln
-    FROM generate_series(1, 100000) i CROSS JOIN (VALUES (1, '${a['1101']}', 95.000), (2, '${a['4101']}', -100.000), (3, '${a['4103']}', 5.000),
-      (4, '${a['5130']}', 60.000), (5, '${a['3101']}', -60.000)) AS v(ln, acc, amt);
+    FROM generate_series(1, 100000) i CROSS JOIN (VALUES (1, '${a['1101001']}', 95.000), (2, '${a['4101001']}', -100.000), (3, '${a['4101003']}', 5.000),
+      (4, '${a['5202001']}', 60.000), (5, '${a['3101001']}', -60.000)) AS v(ln, acc, amt);
     COMMIT;`);
   await worker('SELECT app.worker_ledger_daily_totals()');
   await su.query('VACUUM ANALYZE app.journal_entries, app.journal_lines, app.account_daily_totals, app.period_balances, app.ledger_watermarks, app.periods, app.accounts, app.approval_requests, app.close_checks');
