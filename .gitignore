@@ -16,3 +16,11 @@ test-results/
 playwright-report/
 tests/e2e-v2/.state/
 tests/e2e-v2/results/
+
+# Secrets / local tool settings (added before GitHub upload)
+*.pem
+*.key
+*serviceAccount*.json
+*service-account*.json
+*-adminsdk-*.json
+.claude/settings.local.json
