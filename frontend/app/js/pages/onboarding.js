@@ -31,9 +31,9 @@ export function renderOnboarding(container, { me, onCreated }) {
       name: f.name.value.trim(),
       currency: f.currency.value,
       timezone: f.timezone.value,
-      activity: { code: sector.toUpperCase().slice(0, 32), name: SECTORS.find(([v]) => v === sector)[1], sector },
-      branch: { code: 'B1', name: f.branch.value.trim() },
-      warehouse: { code: 'W1', name: f.warehouse.value.trim() },
+      activity: { name: SECTORS.find(([v]) => v === sector)[1], sector },
+      branch: { name: f.branch.value.trim() },
+      warehouse: { name: f.warehouse.value.trim() },
     };
   }
 

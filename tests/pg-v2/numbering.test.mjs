@@ -88,3 +88,14 @@ test('N5 الإدراج بلا رقم يأخذ رقمه من العدّاد: ش�
   assert.equal((await fails(su.query(`UPDATE app.categories SET code = '09' WHERE company_id = '${c1}' AND id = $1`, [ids[0].id]), 'QDVAL')).detail, 'code');
   assert.equal(await last(su, c1, 'category', ids[1].id), 2);
 });
+
+test('N6 (T3) الرقم الصريح: الرقمي يُقبل إن كان التالي نفسه وإلا QDVAL، والرمز المنقول غير الرقمي (B9) يبقى ولا يمس العدّاد', async () => {
+  const { su } = await database();
+  const ins = (id, code) => su.query(`INSERT INTO app.branches (id, company_id, code, name, is_default) VALUES ($1, $2, $3, $4, false) RETURNING code`,
+    [id, ID.company(1), code, `فرع ${id.slice(-3)}`]).then((r) => r.rows[0].code);
+  const err = await fails(ins('00000000-0000-7000-8000-000000990001', '05'), 'QDVAL');
+  assert.equal(err.detail, 'code');
+  assert.equal(await ins('00000000-0000-7000-8000-000000990002', 'B9'), 'B9');
+  assert.equal(await ins('00000000-0000-7000-8000-000000990003', '01'), '01');
+  assert.equal(await ins('00000000-0000-7000-8000-000000990004', null), '02');
+});

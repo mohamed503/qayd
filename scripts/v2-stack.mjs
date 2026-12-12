@@ -147,7 +147,7 @@ export async function seedDemo(stack) {
     body: {
       operationId: newOperationId(), version: 1,
       payload: { name: 'محل تجريبي', currency: 'LYD', timezone: 'Africa/Tripoli',
-        activity: { code: 'RETAIL', name: 'تجزئة', sector: 'retail' }, branch: { code: 'TRP', name: 'طرابلس' }, warehouse: { code: 'MAIN', name: 'رئيسي' } },
+        activity: { name: 'تجزئة', sector: 'retail' }, branch: { name: 'طرابلس' }, warehouse: { name: 'رئيسي' } },
     },
   });
   if (create.status !== 200) throw new Error(`فشل إنشاء الشركة التجريبية: ${JSON.stringify(create.body)}`);

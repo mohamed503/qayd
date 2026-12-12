@@ -6,7 +6,7 @@ import { must, startApp } from './app.mjs';
 import { COMPANY_READS } from '../../server/v2/authz/registry.js';
 import { world } from './authz.mjs';
 
-const SPEC = { activity: { code: 'A1', name: 'ملابس', sector: 'clothing' }, branch: { code: 'B1', name: 'الرئيسي' }, warehouse: { code: 'W1', name: 'المحل' } };
+const SPEC = { activity: { name: 'ملابس', sector: 'clothing' }, branch: { name: 'الرئيسي' }, warehouse: { name: 'المحل' } }; // R6-1: الأرقام من العدّاد
 const create = (w, u, { group = null, client = w.app, name = 'متجر جديد', currency = 'LYD', tz = 'Africa/Tripoli', spec = SPEC } = {}) =>
   client.query('SELECT app.t_create_company($1, $2, $3, $4, $5, $6, $7, $8) AS id', [u.token, group, name, currency, tz, spec.activity, spec.branch, spec.warehouse]).then((r) => r.rows[0].id);
 const call = (w, name, args, client = w.app) => client.query(`SELECT app.t_${name}(${args.map((_, i) => `$${i + 1}`).join(',')}) AS r`, args);
@@ -34,7 +34,7 @@ test('P20 إنشاء شركة: كلها أو لا شيء، حد 5 بسباق، �
   await w.su.query('ALTER TABLE test_fixture.events ADD CONSTRAINT stop CHECK (false)');
   await fails(create(w, u), '23514'); // التدقيق يفشل ⇒ لا شركة
   await w.su.query('ALTER TABLE test_fixture.events DROP CONSTRAINT stop');
-  for (const bad of [{ currency: 'xx' }, { tz: 'UTC+3' }, { name: '' }, { spec: { ...SPEC, activity: { code: 'A', name: 'x', sector: 'Bad Sector' } } }, { spec: { ...SPEC, branch: {} } }, { spec: { ...SPEC, warehouse: { code: ' ', name: 'x' } } }]) await fails(create(w, u, bad));
+  for (const bad of [{ currency: 'xx' }, { tz: 'UTC+3' }, { name: '' }, { spec: { ...SPEC, activity: { name: 'x', sector: 'Bad Sector' } } }, { spec: { ...SPEC, branch: {} } }, { spec: { ...SPEC, warehouse: { name: '' } } }]) await fails(create(w, u, bad));
   assert.deepEqual(await snapshot(w), before);
   // جلسات لا تصلح
   for (const s of ['revoked_at = now(), revoke_reason = $$t$$', 'pending_mfa = true', 'expires_at = now()']) {

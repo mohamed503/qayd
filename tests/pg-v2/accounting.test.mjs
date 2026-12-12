@@ -49,7 +49,7 @@ function numericBalanced(event, lines, ids) {
 test('G1 شركة جديدة بدفتر كامل: الدليل والملف وحساب لكل دور في القالب', async () => {
   const { app, su } = await books();
   const founder = await person(app, null, { n: 0, mfa: true });
-  const spec = { name: 'متجر جديد', currency: 'LYD', timezone: 'Africa/Tripoli', activity: { code: 'A1', name: 'عام', sector: 'general' }, branch: { code: 'B1', name: 'الرئيسي' }, warehouse: { code: 'W1', name: 'المحل' } };
+  const spec = { name: 'متجر جديد', currency: 'LYD', timezone: 'Africa/Tripoli', activity: { name: 'عام', sector: 'general' }, branch: { name: 'الرئيسي' }, warehouse: { name: 'المحل' } };
   const c = must(await founder.run('org.create_company', spec), 200).body.result.id;
   const n = async (t, co) => (await su.query(`SELECT count(*)::int AS n FROM app.${t} WHERE company_id = $1`, [co])).rows[0].n;
   for (const co of [c, C1]) {
@@ -165,9 +165,10 @@ test('G4 (B3) قاعدة تحذف سطراً محمياً ⇒ رفض؛ والم�
 
 test('G5 (B4) الاشتقاق: التعادل يُرفض عند الحفظ، والأخص يغلب، والإلغاء بتاريخ، والحساب يطابق الدور', async () => {
   const { app, boss, su } = await books();
-  const mk = async (code, type = 'expense', extra = {}) => must(await boss.run('accounts.create', { code, name: `حساب ${code}`, type, parent: await acc(su, type === 'asset' ? '1' : '5'), posting: true, ...extra }), 200).body.result.id;
-  const byBranch = await mk('5901') /* R6-1: 5201/5202/1201 صارت مجموعات في v2 */;
-  const byActivity = await mk('5902');
+  // R6-1: الحساب بلا رقم ولا نوع: تحت مجموعة، فيرث نوعها ويأخذ الرقم التالي
+  const mk = async (parent, extra = {}) => must(await boss.run('accounts.create', { name: `حساب تحت ${parent}`, parent: await acc(su, parent), posting: true, ...extra }), 200).body.result.id;
+  const byBranch = await mk('5101');
+  const byActivity = await mk('5101');
   const map = (extra) => boss.run('accounting.map_role', { role: 'cogs', valid_from: '2026-01-01', ...extra });
   must(await map({ account: byBranch, branch: ID.branch(1) }), 200);
   assert.equal(must(await map({ account: byActivity, branch: ID.branch(1) }), 409).body.error, 'CONFLICT'); // المفتاح نفسه والتاريخ نفسه
@@ -183,10 +184,10 @@ test('G5 (B4) الاشتقاق: التعادل يُرفض عند الحفظ، و
   assert.equal(await resolve(su, 'cogs', '2026-07-01', ID.branch(1), ID.activity(1)), byActivity);
   // الافتراضي لا يُلغى؛ والحساب يطابق الدور نوعاً ومراقبة وقابلية ترحيل
   assert.equal(must(await boss.run('accounting.map_role', { role: 'cogs', valid_from: '2026-01-01' }), 422).body.field, 'account');
-  const asset = await mk('1901', 'asset');
+  const asset = await mk('1105');
   assert.equal(must(await map({ account: asset, warehouse_kind: 'damaged' }), 422).body.field, 'account');
   assert.equal(must(await boss.run('accounting.map_role', { role: 'inventory', account: asset, valid_from: '2026-01-01', warehouse_kind: 'damaged' }), 422).body.field, 'account');
-  const ctl = await mk('1902', 'asset', { control: 'inventory' });
+  const ctl = await mk('1103', { control: 'inventory' });
   must(await boss.run('accounting.map_role', { role: 'inventory', account: ctl, valid_from: '2026-01-01', warehouse_kind: 'damaged' }), 200);
   assert.equal(await resolve(su, 'inventory', '2026-02-01', null, null, null, 'damaged'), ctl);
   assert.equal(await resolve(su, 'inventory', '2026-02-01', null, null, null, 'sales'), await acc(su, '1103001'));
@@ -244,15 +245,28 @@ test('G6 (B5) و G7 دورة القاعدة: تفعيل للأمام فقط، و
 
 test('G8 الحسابات: شجرة، نوع الأب، المراقبة، والحساب المستعمل لا يُعطَّل', async () => {
   const { app, boss, su } = await books();
-  const top = must(await boss.run('accounts.create', { code: '6', name: 'مصروفات أخرى', type: 'expense', posting: false }), 200).body.result.id;
-  const child = must(await boss.run('accounts.create', { code: '6101', name: 'ضيافة', type: 'expense', parent: top, posting: true }), 200).body.result.id;
-  assert.equal(must(await boss.run('accounts.create', { code: '6102', name: 'x', type: 'expense', parent: child, posting: true }), 422).body.field, 'parent');
-  assert.equal(must(await boss.run('accounts.create', { code: '6103', name: 'x', type: 'income', parent: top, posting: true }), 422).body.field, 'parent');
-  assert.equal(must(await boss.run('accounts.create', { code: '6104', name: 'x', type: 'asset', posting: false, control: 'inventory' }), 422).body.field, 'control');
-  assert.equal(must(await boss.run('accounts.create', { code: '6101', name: 'مكرر', type: 'expense', posting: true }), 409).body.error, 'CONFLICT');
-  must(await boss.run('accounts.create', { code: 'ab-1', name: 'x', type: 'expense', posting: true }), 200);
-  must(await boss.run('accounts.create', { code: 'AB-1', name: 'x', type: 'expense', posting: true }), 409); // بلا حالة أحرف
-  must(await boss.run('accounts.create', { code: 'x y', name: 'x', type: 'expense', posting: true }), 422);
+  // R6-1: لا رقم ولا نوع في الأمر: النوع من الأب، والرقم التالي تحته يعود في النتيجة
+  const add = (body) => boss.run('accounts.create', { name: 'x', posting: true, ...body });
+  const code = async (r) => (await su.query('SELECT code FROM app.accounts WHERE id = $1', [must(r, 200).body.result.id])).rows[0].code;
+  const top = must(await add({ name: 'مصروفات أخرى', parent: await acc(su, '5'), posting: false }), 200).body.result.id;
+  const child = must(await add({ name: 'ضيافة', parent: top }), 200).body.result.id;
+  assert.deepEqual((await su.query('SELECT code FROM app.accounts WHERE id = ANY ($1) ORDER BY code', [[top, child]])).rows.map((r) => r.code), ['54', '5401']);
+  assert.equal((await su.query('SELECT type FROM app.accounts WHERE id = $1', [child])).rows[0].type, 'expense');
+  assert.equal(must(await add({ parent: child }), 422).body.field, 'parent'); // تحت ترحيلي
+  assert.equal(must(await add({ parent: uid(1) }), 422).body.field, 'parent');
+  assert.equal(must(await add({ parent: top, posting: false, control: 'inventory' }), 422).body.field, 'control');
+  assert.equal(must(await add({ code: '5402', parent: top }), 422).body.field, 'code'); // الرقم ليس حقلاً
+  assert.equal(must(await add({ type: 'income', parent: top }), 422).body.field, 'type');
+  // المستوى الخامس ممتلئ العمق ⇒ parent؛ ومدة المستوى الثاني للأصول والالتزامات وحدها
+  const g = must(await add({ parent: await acc(su, '5'), posting: false }), 200).body.result.id;
+  const g3 = must(await add({ parent: g, posting: false }), 200).body.result.id;
+  const g4 = must(await add({ parent: g3, posting: false }), 200).body.result.id;
+  assert.equal((await su.query('SELECT code FROM app.accounts WHERE id = $1', [g4])).rows[0].code, '5501001');
+  assert.equal(must(await add({ parent: g4 }), 422).body.field, 'parent');
+  assert.equal(must(await add({ parent: await acc(su, '1'), posting: false }), 422).body.field, 'term');
+  assert.equal(must(await add({ parent: await acc(su, '1101'), term: 'current' }), 422).body.field, 'term');
+  assert.equal(await code(await add({ parent: await acc(su, '1'), posting: false, term: 'non_current' })), '13');
+  assert.equal(await code(await add({ parent: await acc(su, '1101') })), '1101005');
   // تعديل الاسم بالنسخة
   must(await boss.run('accounts.update', { account: child, name: 'ضيافة وضيوف' }, { expected: 1 }), 200);
   assert.equal(must(await boss.run('accounts.update', { account: child, name: 'ضيافة' }, { expected: 1 }), 409).body.error, 'VERSION_CONFLICT');
@@ -266,7 +280,7 @@ test('G8 الحسابات: شجرة، نوع الأب، المراقبة، وا�
   await assert.rejects(su.query("UPDATE app.accounts SET type = 'asset' WHERE id = $1", [child]));
   await assert.rejects(su.query('DELETE FROM app.accounts WHERE id = $1', [child]));
   const items = must(await boss.get(`${P()}/accounts`), 200).body.items;
-  assert.ok(items.length >= 54);
+  assert.ok(items.length >= 89); // R6-1: ‏82 + 7
   assert.equal(items.find((x) => x.id === child).status, 'inactive');
   assert.equal((await su.query("SELECT entity_type FROM app.audit_events WHERE action = 'account_created' AND entity_id = $1", [child])).rows[0].entity_type, 'account');
   no500(app);
@@ -274,18 +288,18 @@ test('G8 الحسابات: شجرة، نوع الأب، المراقبة، وا�
 
 test('G9 الأبعاد ومراكز التكلفة', async () => {
   const { app, boss } = await books();
-  const dim = must(await boss.run('dimensions.define', { key: 'truck', name: 'الشاحنة', values: [{ code: 'T1', name: 'شاحنة 1' }, { code: 'T2', name: 'شاحنة 2' }] }), 200).body.result.id;
-  must(await boss.run('dimensions.add_value', { dimension: dim, code: 'T3', name: 'شاحنة 3' }), 200);
-  assert.equal(must(await boss.run('dimensions.add_value', { dimension: dim, code: 't3', name: 'مكررة' }), 409).body.error, 'CONFLICT');
-  must(await boss.run('dimensions.add_value', { dimension: uid(1), code: 'T9', name: 'x' }), 404);
+  const dim = must(await boss.run('dimensions.define', { key: 'truck', name: 'الشاحنة', values: [{ name: 'شاحنة 1' }, { name: 'شاحنة 2' }] }), 200).body.result.id; // R6-1: بلا رقم
+  must(await boss.run('dimensions.add_value', { dimension: dim, name: 'شاحنة 3' }), 200);
+  assert.equal(must(await boss.run('dimensions.add_value', { dimension: dim, code: 'T4', name: 'x' }), 422).body.field, 'code');
+  must(await boss.run('dimensions.add_value', { dimension: uid(1), name: 'x' }), 404);
   must(await boss.run('dimensions.define', { key: 'truck', name: 'مكرر' }), 409);
   const dims = must(await boss.get(`${P()}/dimensions`), 200).body.items;
-  assert.deepEqual(dims[0].values.map((v) => v.code), ['T1', 'T2', 'T3']);
-  const top = must(await boss.run('cost_centers.create', { code: 'CC1', name: 'الإدارة' }), 200).body.result.id;
-  must(await boss.run('cost_centers.create', { code: 'CC2', name: 'المبيعات', parent: top }), 200);
-  must(await boss.run('cost_centers.create', { code: 'CC3', name: 'x', parent: uid(1) }), 422);
+  assert.deepEqual(dims[0].values.map((v) => v.code), ['001', '002', '003']);
+  const top = must(await boss.run('cost_centers.create', { name: 'الإدارة' }), 200).body.result.id;
+  must(await boss.run('cost_centers.create', { name: 'المبيعات', parent: top }), 200);
+  must(await boss.run('cost_centers.create', { name: 'x', parent: uid(1) }), 422);
   const cc = must(await boss.get(`${P()}/cost-centers`), 200).body.items;
-  assert.equal(cc.find((x) => x.code === 'CC2').parent_id, top);
+  assert.equal(cc.find((x) => x.code === '0101').parent_id, top);
   no500(app);
 });
 
@@ -359,7 +373,7 @@ test('G12 الملف المحاسبي ونطاق الصلاحيات والقرا
   const acct = await person(app, 'accountant', { mfa: true });
   assert.ok(must(await acct.get(`${P()}/accounts`), 200).body.items.length >= 51);
   must(await acct.get(`${P()}/accounting/rule-sets`), 200);
-  assert.equal(must(await acct.run('accounts.create', { code: '7', name: 'x', type: 'expense', posting: true }), 403).body.error, 'FORBIDDEN');
+  assert.equal(must(await acct.run('accounts.create', { name: 'x', parent: uid(1), posting: true }), 403).body.error, 'FORBIDDEN');
   must(await acct.run('accounting.map_role', { role: 'cogs', account: uid(1), branch: ID.branch(1), valid_from: '2026-01-01' }), 403);
   must(await acct.run('rules.validate', { rule_set: uid(1) }), 403);
   const cashier = await person(app, 'cashier', { mfa: true, scope: { branch: ID.branch(1) } });

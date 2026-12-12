@@ -82,7 +82,7 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
 
   // شركة جديدة ومجموعة ونقل
   const founder = await person(app, null, { n: 0, mfa: true });
-  const spec = { name: 'متجر جديد', currency: 'LYD', timezone: 'Africa/Tripoli', activity: { code: 'A1', name: 'ملابس', sector: 'clothing' }, branch: { code: 'B1', name: 'الرئيسي' }, warehouse: { code: 'W1', name: 'المحل' } };
+  const spec = { name: 'متجر جديد', currency: 'LYD', timezone: 'Africa/Tripoli', activity: { name: 'ملابس', sector: 'clothing' }, branch: { name: 'الرئيسي' }, warehouse: { name: 'المحل' } }; // R6-1
   const made = await run(founder, 'org.create_company', spec, { action: 'company_created', entity: 'company' });
   assert.equal(await (async () => (await app.su.query('SELECT count(*)::int AS n FROM app.companies WHERE created_by = $1', [founder.id])).rows[0].n)(), 1);
   const burst = v7();
@@ -194,12 +194,13 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const rq4 = await run(boss, 'stock_requests.create', { register: ID.register(1), supplier_branch: ID.branch(1, 2), kind: 'pickup_there', lines: [{ variant: v2, qty: 1 }] }, { action: 'stock_request_created', entity: 'stock_request' });
   await run(boss, 'stock_requests.cancel', { request: rq4.id, reason: 'إلغاء اختبار' }, { action: 'stock_request_cancelled', entity: 'stock_request' });
   // R5-1: محرك القيود
-  const accX = await run(boss, 'accounts.create', { code: '6101', name: 'ضيافة', type: 'expense', posting: true }, { action: 'account_created', entity: 'account' });
+  const accX = await run(boss, 'accounts.create', { name: 'ضيافة', parent: (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '5202'", [ID.company(1)])).rows[0].id, posting: true }, // R6-1: بلا رقم ولا نوع
+    { action: 'account_created', entity: 'account' });
   await run(boss, 'accounts.update', { account: accX.id, name: 'ضيافة 2' }, { action: 'account_updated', entity: 'account', expected: 1 });
   await run(boss, 'accounts.set_status', { account: accX.id, status: 'inactive' }, { action: 'account_status_set', entity: 'account', expected: 2 });
-  await run(boss, 'cost_centers.create', { code: 'CC1', name: 'الإدارة' }, { action: 'cost_center_created', entity: 'cost_center' });
-  const dimX = await run(boss, 'dimensions.define', { key: 'truck', name: 'الشاحنة', values: [{ code: 'T1', name: 'شاحنة 1' }] }, { action: 'dimension_defined', entity: 'dimension_definition' });
-  await run(boss, 'dimensions.add_value', { dimension: dimX.id, code: 'T2', name: 'شاحنة 2' }, { action: 'dimension_value_added', entity: 'dimension_definition' });
+  await run(boss, 'cost_centers.create', { name: 'الإدارة' }, { action: 'cost_center_created', entity: 'cost_center' });
+  const dimX = await run(boss, 'dimensions.define', { key: 'truck', name: 'الشاحنة', values: [{ name: 'شاحنة 1' }] }, { action: 'dimension_defined', entity: 'dimension_definition' });
+  await run(boss, 'dimensions.add_value', { dimension: dimX.id, name: 'شاحنة 2' }, { action: 'dimension_value_added', entity: 'dimension_definition' });
   await run(boss, 'accounting.set_profile', { rounding_cap: 0.005 }, { action: 'accounting_profile_set', entity: 'accounting_profile', expected: 1 });
   const cogsX = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '5101001'", [ID.company(1)])).rows[0].id;
   await run(boss, 'accounting.map_role', { role: 'cogs', account: cogsX, branch: ID.branch(1), valid_from: '2026-01-01' }, { action: 'determination_set', entity: 'account_determination' });
@@ -306,7 +307,7 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     employee: id, month: '2026-01-01', run: id,
     period: id, year: id, tax_regime: 'none', // R5-7
     due_date: '2026-02-15', direction: 'debit', advance: false, treasury_id: id }; // R5-8
-  const place = { activity: { code: 'A', name: 'x', sector: 'shop' }, branch: { code: 'B', name: 'x' }, warehouse: { code: 'W', name: 'x' } };
+  const place = { activity: { name: 'x', sector: 'shop' }, branch: { name: 'x' }, warehouse: { name: 'x' } }; // R6-1
   const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}), ...(type === 'journal.post' ? { lines: [{ account: id, debit: '10.000', branch: id }, { account: id, credit: '10.000', branch: id }] } : {}), ...(type === 'accounts.require_dimension' ? { dimension: 'truck' } : {}), ...(type === 'parties.create' ? { kind: 'person' } : {}), ...(type === 'treasuries.create' ? { kind: 'safe' } : {}) });
   const evil = ["'; DROP TABLE app.roles; --", '\u0000', '\ud800', 'A'.repeat(700), 0, -1, 1e308, true, [], {}, [[1]], { $ne: null }, '<script>'];
   const before = await snapshot(app.su);
@@ -385,7 +386,7 @@ test('C4 بلا صلاحية أو بصلاحية ناقصة: كل أمر يُر�
   for (const u of [none, out]) must(await u.run('org.accept_ownership', { offer }, { company: ID.company(1) }), u === out ? 403 : 404);
   for (const [type, payload] of [['org.group_add_member', { group: uid(1), user: none.id }], ['org.group_set_status', { membership: uid(1), status: 'ended' }], ['org.group_set_permission', { membership: uid(1), permission: 'group.members.manage', on: true }]]) must(await none.run(type, payload), 403);
   must(await none.run('org.accept_transfer', { transfer: uid(1) }), 404);
-  must(await none.run('org.create_company', { group: uid(1), name: 'x', currency: 'LYD', timezone: 'UTC', activity: { code: 'A', name: 'x', sector: 'shop' }, branch: { code: 'B', name: 'x' }, warehouse: { code: 'W', name: 'x' } }), 403);
+  must(await none.run('org.create_company', { group: uid(1), name: 'x', currency: 'LYD', timezone: 'UTC', activity: { name: 'x', sector: 'shop' }, branch: { name: 'x' }, warehouse: { name: 'x' } }), 403);
   assert.deepEqual(await snapshot(app.su), before);
   // بلا دخول
   must(await app.client().post(`/companies/${ID.company(1)}/commands/roles.create`, { operationId: v7(), version: 1, payload: { key: 'q', name: 'x', permissions: [], limits: [] } }), 422);

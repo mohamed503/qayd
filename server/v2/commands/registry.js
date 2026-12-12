@@ -33,7 +33,7 @@ const permission = match(/^[a-z_]+(\.[a-z_]+)+$/);
 const permissions = list(permission, 200);
 const limits = list(object({ limit_key: permission, value: number, currency: optional(match(/^[A-Z]{3}$/)) }), 200);
 const scope = { branch: optional(uuid), warehouse: optional(uuid), register: optional(uuid), activity: optional(uuid) };
-const place = (extra = {}) => object({ code: text(1, 32), name, ...extra });
+const place = (extra = {}) => object({ name, ...extra }); // R6-1: الرقم من العدّاد
 
 // prepare: سرٌّ يحوّله الخادم قبل القاعدة (بصمة، لا نص)، ومفاتيحه في القاعدة dbKeys. reveal: ما يُعاد لصاحب الأمر وحده ولا يُخزَّن.
 const company = (payload, { needsVersion = false, prepare, dbKeys, reveal } = {}) => ({ scope: 'company', version: 1, payload: object(payload), needsVersion, prepare, dbKeys, reveal });
@@ -64,8 +64,6 @@ const gs1Text = (v, f) => (typeof v === 'string' && v.length >= 4 && v.length <=
 const trackingObj = object({ track_lot: optional(flag), track_expiry: optional(flag), track_serial: optional(flag), valuation: optional(oneOf('wac', 'specific')), condition: optional(oneOf('new', 'used', 'refurbished')), min_shelf_days: optional(int(0, 3650)) });
 const account = (payload) => ({ scope: 'account', version: 1, payload: object(payload), needsVersion: false });
 // الدليل والقواعد (R5-01)
-const accountCode = match(/^[0-9A-Za-z][0-9A-Za-z.-]{0,19}$/);
-const accountType = oneOf('asset', 'liability', 'equity', 'income', 'expense');
 const controlKind = oneOf('inventory', 'receivable', 'payable', 'treasury', 'custody');
 const ruleLine = object({ line: int(1, 500), group: int(1, 50), side: oneOf('debit', 'credit'), amount: key, role: key });
 const ruleCondition = object({ group: int(1, 50), attribute: key, operator: oneOf('eq', 'ne', 'in'), values: list(text(1, 40), 20) });
@@ -213,12 +211,13 @@ export const COMMANDS = {
   'stock_requests.ship': company({ request: uuid, transit: optional(uuid) }),
   'stock_requests.set_settings': company({ branch: uuid, shares: optional(flag), low_max: optional(int(0, 20)), answer_minutes: optional(int(5, 1440)), hold_pickup_hours: optional(int(1, 720)), hold_ship_hours: optional(int(1, 720)) }),
   // محرك القيود (R5-01): المصدر والدور والصفة من قوائم المنصة، والقاعدة تفحصها.
-  'accounts.create': company({ code: accountCode, name, type: accountType, parent: optional(uuid), posting: flag, control: optional(controlKind), currency: optional(match(/^[A-Z]{3}$/)) }),
+  // R6-1: لا رقم ولا نوع: النوع من الأب والرقم التالي تحته، والمدة لابن جذر الأصول والالتزامات وحده
+  'accounts.create': company({ name, parent: uuid, posting: flag, control: optional(controlKind), currency: optional(match(/^[A-Z]{3}$/)), term: optional(oneOf('current', 'non_current')) }),
   'accounts.update': company({ account: uuid, name, reason }, { needsVersion: true }),
   'accounts.set_status': company({ account: uuid, status: oneOf('active', 'inactive'), reason }, { needsVersion: true }),
-  'cost_centers.create': company({ code: accountCode, name, parent: optional(uuid) }),
-  'dimensions.define': company({ key, name: text(1, 60), values: optional(list(object({ code: accountCode, name }), 200)) }),
-  'dimensions.add_value': company({ dimension: uuid, code: accountCode, name }),
+  'cost_centers.create': company({ name, parent: optional(uuid) }),
+  'dimensions.define': company({ key, name: text(1, 60), values: optional(list(object({ name }), 200)) }),
+  'dimensions.add_value': company({ dimension: uuid, name }),
   'accounting.set_profile': company({ fiscal_start_month: optional(int(1, 12)), rounding_cap: optional(positive), tax_regime: optional(key), reason }, { needsVersion: true }),
   'accounting.map_role': company({ role: key, account: optional(uuid), branch: optional(uuid), activity: optional(uuid), category: optional(uuid),
     warehouse_kind: optional(oneOf('sales', 'central', 'transit', 'quarantine', 'damaged')), valid_from: dateText }),

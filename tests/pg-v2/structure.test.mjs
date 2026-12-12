@@ -261,7 +261,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     for (const c of ['token_hash', 'code_hash', 'confirm_hash', 'cancel_hash']) if (c in row) row[c] = crypto.randomBytes(32);
     if ('id' in row) row.id = uid(700000 + k);
     for (const c of ['subject', 'contact']) if (c in row) row[c] = `x${k}@x.test`;
-    if ('code' in row) row.code = ['app.categories', 'app.parties', 'app.products', 'app.treasuries'].includes(fk.src) ? `9${k}` : `X${k}`; // R6-1: أعمدة الرقم الجديدة أرقام فقط
+    if ('code' in row) row.code = ['app.categories', 'app.parties', 'app.products', 'app.treasuries'].includes(fk.src) ? null : `X${k}`; // R6-1: أعمدة الرقم الجديدة من العدّاد
     if ('is_default' in row) row.is_default = false;
     if (fk.src === 'app.permission_limits') row.key = 'zz.limit';
     if (fk.src === 'app.roles') row.key = `k${k}`;
