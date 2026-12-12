@@ -27,6 +27,7 @@ export const ERRORS = {
   GRANT_REFUSED: E(409, 'user', 'لا يمكنك منح ما لا تملكه.'),
   LAST_OWNER: E(409, 'user', 'لا بد أن يبقى للشركة مالك فعّال.'),
   LIMIT_REACHED: E(409, 'user', 'بلغت الحد المسموح.'),
+  CODE_LEVEL_FULL: E(409, 'no', 'امتلأ هذا المستوى: لا مكان لرقم جديد تحت هذا الأب.'),
   MFA_ALREADY_ON: E(409, 'no', 'رمز الهاتف مفعّل.'),
   MFA_OFF: E(409, 'no', 'رمز الهاتف غير مفعّل.'),
   LOCK_TIMEOUT: E(409, 'auto', 'النظام مزدحم الآن. ستُعاد المحاولة.'),
@@ -59,7 +60,7 @@ export class UnavailableError extends Error {}
 // ما ترفعه دوالنا عمداً (RAISE). الرمز نفسه من غير RAISE خلل أو امتياز ناقص ⇒ 500.
 const RAISED = {
   28000: 'COMPANY_FORBIDDEN', 42501: 'FORBIDDEN', P0002: 'NOT_FOUND', QDMFA: 'MFA_REQUIRED', QDRAU: 'REAUTH_REQUIRED', QDVIO: 'GRANT_REFUSED', QDSOD: 'SOD_CONFLICT',
-  QDVER: 'VERSION_CONFLICT', QDSTA: 'STATE_CONFLICT', QDVAL: 'VALIDATION', QDTIM: 'OPERATION_TIME_INVALID', QDOPR: 'OPERATION_ID_REUSED', QDRON: 'SUBSCRIPTION_READ_ONLY',
+  QDVER: 'VERSION_CONFLICT', QDSTA: 'STATE_CONFLICT', QDVAL: 'VALIDATION', QDTIM: 'OPERATION_TIME_INVALID', QDOPR: 'OPERATION_ID_REUSED', QDRON: 'SUBSCRIPTION_READ_ONLY', QDFUL: 'CODE_LEVEL_FULL',
   23505: 'CONFLICT', 23514: 'VALIDATION', 22023: 'VALIDATION', 23503: 'VALIDATION', 54000: 'LIMIT_REACHED',
 };
 // من القاعدة نفسها ويُتوقع مع مدخل سليم الشكل: مرجع غير موجود، تكرار، ازدحام. قيد CHECK ليس هنا عمداً (L13).

@@ -238,7 +238,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       'writedown', 1, e.id, 'تخفيض', '${ID.user(1)}', '${uid(1)}'
     FROM app.journal_entries e WHERE e.company_id IN ('${ID.company(1)}', '${ID.company(2)}') AND e.source_id IN ('${uid(988201)}', '${uid(988202)}')`);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 363); // R5-7: ‏20 (اللقطة 4، التجميع 3، العلامة 1، الختم 2، القائمة 2، رموز الضريبة 1، أسعارها 2، مجموعاتها 1، قواعدها 2، لقطتها 2) · R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
+  assert.equal(fks.length, 366); // R6-1: ‏3 (العروض 2، العدّاد 1) · R5-7: ‏20 (اللقطة 4، التجميع 3، العلامة 1، الختم 2، القائمة 2، رموز الضريبة 1، أسعارها 2، مجموعاتها 1، قواعدها 2، لقطتها 2) · R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
   const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|treasuries_company_id_(fkey|account_id|register_id)|dimension_set_items_company_id_definition_id_value_id|document_taxes_)/;
   // R4-3: claim الحجز بسلة أيضاً يرفضه قيد المصدر الواحد قبل المفتاح
@@ -261,7 +261,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     for (const c of ['token_hash', 'code_hash', 'confirm_hash', 'cancel_hash']) if (c in row) row[c] = crypto.randomBytes(32);
     if ('id' in row) row.id = uid(700000 + k);
     for (const c of ['subject', 'contact']) if (c in row) row[c] = `x${k}@x.test`;
-    if ('code' in row) row.code = `X${k}`;
+    if ('code' in row) row.code = ['app.categories', 'app.parties', 'app.products', 'app.treasuries'].includes(fk.src) ? `9${k}` : `X${k}`; // R6-1: أعمدة الرقم الجديدة أرقام فقط
     if ('is_default' in row) row.is_default = false;
     if (fk.src === 'app.permission_limits') row.key = 'zz.limit';
     if (fk.src === 'app.roles') row.key = `k${k}`;
@@ -273,6 +273,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.company_transfers') Object.assign(row, fk.cols[0] === 'accepted_by' ? { status: 'accepted', closed_at: new Date() } : { status: 'cancelled', closed_at: new Date() });
     if (fk.src === 'app.group_grants') row.revoked_at = new Date();
     if (fk.src === 'app.ownership_offers') row.cancelled_at = new Date();
+    if (fk.src === 'app.code_counters') { row.last_no = 0; row.entity = 'zz'; } // R6-1: العدّاد يبدأ صفراً
     if (fk.src === 'app.product_options') row.position = 9;
     if (fk.src === 'app.variant_barcodes') row.barcode = `X${k}`;
     if (fk.src === 'app.stock_documents') row.no = 900 + k;
@@ -320,7 +321,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     // R5-1: بيانات المنصة (القوالب والأحداث) بلا شركة: لا نسخة لشركة أخرى
     if (PLATFORM.includes(fk.src)) continue;
     if (fk.cols.length === 2 && fk.cols[0] !== 'company_id') {
-      assert.match(fk.name, /^(group_grants_(group_id_group_membership_id|live_group_id_company_id)|template_(attributes|applications|tracking)_template_key_version|accounting_profiles_template_key_template_version|posting_rule_lines_event_key_amount_source|posting_conditions_event_key_attribute|journal_entries_template_key_template_version)_fkey$/);
+      assert.match(fk.name, /^(group_grants_(group_id_group_membership_id|live_group_id_company_id)|template_(attributes|applications|tracking)_template_key_version|accounting_profiles_template_key_template_version|posting_rule_lines_event_key_amount_source|posting_conditions_event_key_attribute|journal_entries_template_key_template_version|numbering_schemes_entity_level)_fkey$/);
       continue;
     }
     if (fk.cols.length === 1) {
