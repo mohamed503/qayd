@@ -22,10 +22,10 @@ const ENTITY_NAMES = {
 };
 const ORDER = Object.keys(ENTITY_NAMES);
 
-/** رقم أول عنصر في كل مستوى: كل مستوى يضيف "1" بعرضه، مثل 1 ثم 11 ثم 1101. */
-function examples(widths) {
-  let code = '';
-  return widths.map((w) => (code += '1'.padStart(w, '0')));
+const ORDINALS = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس'];
+/** أجزاء رقم مثال كما في النموذج: 1 لكل مستوى أعلى، و2 لآخر مستوى (مثل 1·1·01·002). */
+function exampleParts(widths) {
+  return widths.map((w, i) => String(i === widths.length - 1 ? Math.min(2, 10 ** w - 1) : 1).padStart(w, '0'));
 }
 const capacity = (w) => (10 ** w - 1).toLocaleString('ar-LY');
 
@@ -62,13 +62,15 @@ registerPage('numbering', (container) => {
     const rows = keys.map((key) => {
       const levels = byKey.get(key).sort((a, b) => a.level - b.level);
       const widths = levels.map((l) => l.width);
-      const ex = examples(widths);
+      const parts = exampleParts(widths);
+      const last = widths[widths.length - 1];
       return h('tr', {},
         cell('النوع', h('strong', {}, ENTITY_NAMES[key] || key)),
-        cell('المستويات', h('span.qd-num-levels', {}, ...levels.map((l) =>
-          h('span.qd-chip', {}, `م${l.level}: ${l.width === 1 ? 'رقم' : `${l.width} أرقام`}`)))),
-        cell('مثال', h('span.qd-num-example', { dir: 'ltr' }, ex.join(' ← '))),
-        cell('السعة', `حتى ${capacity(widths[widths.length - 1])} تحت كل أب`),
+        cell('المستويات', h('span.qd-num-levels', {}, ...(widths.length > 1
+          ? widths.map((w, i) => h('span.qd-chip', {}, `${ORDINALS[i]}: ${w}`))
+          : [h('span.qd-chip', {}, `${last} أرقام`)]))),
+        cell('مثال', h('span.qd-num-example', { dir: 'ltr' }, parts.slice(0, -1).join(''), h('strong', {}, parts[parts.length - 1]))),
+        cell('السعة', widths.length > 1 ? `${capacity(last)} تحت كل أب` : `حتى ${capacity(last)}`),
       );
     });
     return h('div.qd-table-wrap', {}, h('table.qd-table.qd-num-table', {},
@@ -90,7 +92,7 @@ registerPage('numbering', (container) => {
       ]);
       mount(body, docs.map((d) => h('tr', {},
         cell('المستند', d.name),
-        cell('البادئة', h('span.qd-coa-code', { dir: 'ltr' }, d.prefix)),
+        cell('الاختصار', h('span.qd-coa-code', { dir: 'ltr' }, d.prefix)),
         cell('مثال', h('span.qd-num-example', { dir: 'ltr' }, `${prefix}-${d.prefix}-${year}-000001`)),
       )));
     }
@@ -100,7 +102,7 @@ registerPage('numbering', (container) => {
       anatomy,
       h('p.qd-muted', {}, 'الفرع ثم نوع المستند ثم السنة ثم الرقم المتسلسل.'),
       h('div.qd-table-wrap', {}, h('table.qd-table.qd-num-table', {},
-        h('thead', {}, h('tr', {}, h('th', {}, 'المستند'), h('th', {}, 'البادئة'), h('th', {}, 'مثال'))),
+        h('thead', {}, h('tr', {}, h('th', {}, 'المستند'), h('th', {}, 'الاختصار'), h('th', {}, 'مثال'))),
         body)),
     ];
   }
