@@ -82,6 +82,7 @@ function visibleSections(tab) {
 
 function tabButton(tab, activeTabKey) {
   return h(`button.qd-nav-item${tab.key === activeTabKey ? '.active' : ''}`, {
+    title: tab.label,
     on: { click: () => navigate(visibleSections(tab)[0].path) },
     'aria-current': tab.key === activeTabKey ? 'page' : null,
   }, icon(tab.icon), h('span', {}, tab.label));
