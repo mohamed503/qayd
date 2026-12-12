@@ -2,6 +2,7 @@
 import { hasAny } from './state.js';
 import { sectionForPath } from './nav.js';
 import { renderForbidden } from './pages/forbidden.js';
+import { pageEnter } from './motion.js';
 
 const registry = new Map();
 
@@ -41,6 +42,7 @@ export function render() {
   }
   if (!hasAny(section.permissions || section.tab.permissions)) {
     renderForbidden(container);
+    pageEnter(container);
     onChange?.(section);
     return;
   }
@@ -48,9 +50,11 @@ export function render() {
   const renderPage = registry.get(section.page) || registry.get('placeholder');
   if (!renderPage) {
     renderForbidden(container);
+    pageEnter(container);
     onChange?.(section);
     return;
   }
   renderPage(container, section);
+  pageEnter(container);
   onChange?.(section);
 }
