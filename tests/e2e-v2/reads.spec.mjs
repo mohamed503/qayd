@@ -6,10 +6,10 @@ test.use({ role: 'owner' });
 test('R1 الفروع: الفرع الافتراضي من البذور', async ({ page }) => {
   await open(page, '#/admin/branches');
   await expect(page.getByRole('heading', { name: 'الفروع' })).toBeVisible();
-  const row = page.locator('tbody tr', { hasText: 'TRP' });
-  await expect(row).toContainText('طرابلس');
+  // R6-1 T7: الصفحة صارت قائمة فروع وتفاصيل (لا جدول)، والفرع الافتراضي مختار عند الفتح.
+  const row = page.locator('[role="option"]', { hasText: 'طرابلس' });
   await expect(row).toContainText('الافتراضي');
-  await expect(row).toContainText('نشط');
+  await expect(page.locator('.qd-br-detail')).toContainText('الفرع الافتراضي للشركة');
 });
 
 test('R2 المخازن: النوع والفرع بالعربي', async ({ page }) => {

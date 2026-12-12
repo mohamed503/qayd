@@ -74,3 +74,30 @@ test('C4 إعدادات الترقيم: عرض فقط، مثال الحسابا�
   await expect(page.getByRole('row', { name: /فاتورة مبيعات/ })).toContainText(/-SI-\d{4}-000001/);
   await expect(page.getByRole('button', { name: /حفظ|تعديل/ })).toHaveCount(0);
 });
+
+test('C5 الفروع: فرع جديد ثم مخزن بيع ثم نقطة بيع منه، والأرقام تظهر بعد الحفظ', async ({ page }) => {
+  await open(page, '#/admin/branches');
+  await expect(page.getByRole('heading', { name: 'الفروع', exact: true })).toBeVisible();
+  const name = `فرع تجربة ${Date.now()}`;
+  await page.getByRole('button', { name: '+ فرع' }).first().click();
+  let dialog = page.getByRole('dialog');
+  await dialog.getByLabel('اسم الفرع').fill(name);
+  await dialog.getByRole('button', { name: 'حفظ' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /أُضيف الفرع برقم \d{2}/ })).toBeVisible();
+  const detail = page.locator('.qd-br-detail');
+  await expect(detail).toContainText(name);
+  await expect(detail.getByRole('button', { name: '+ نقطة بيع' })).toBeDisabled();
+
+  await detail.getByRole('button', { name: '+ مخزن' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('اسم المخزن').fill('محل التجربة');
+  await dialog.getByRole('button', { name: 'حفظ' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /أُضيف المخزن برقم \d{3}/ })).toBeVisible();
+
+  await detail.getByRole('button', { name: '+ نقطة بيع' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('اسم نقطة البيع').fill('كاشير التجربة');
+  await dialog.getByRole('button', { name: 'حفظ' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /أُضيفت نقطة البيع برقم \d{3}/ })).toBeVisible();
+  await expect(detail).toContainText('من محل التجربة');
+});

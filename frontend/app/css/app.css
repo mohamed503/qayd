@@ -215,6 +215,8 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
 .qd-chip-info { background: var(--ds-info-bg); color: var(--ds-info); }
 .qd-chip-warn { background: var(--ds-warn-bg); color: var(--ds-warn); }
 .qd-chip-danger { background: var(--ds-danger-bg); color: var(--ds-danger); }
+.qd-chip-accent { background: var(--ds-accent-subtle); color: var(--ds-accent); }
+.qd-chip-success { background: var(--ds-ok-bg); color: var(--ds-ok); }
 .qd-coa-crumbs { margin: 0 0 var(--ds-space-2); font-size: var(--ds-text-sm); }
 .qd-coa-facts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ds-space-2); margin-bottom: var(--ds-space-3); }
 .qd-coa-fact { display: flex; flex-direction: column; background: var(--ds-surface-subtle); border-radius: var(--ds-radius-sm); padding: var(--ds-space-2) var(--ds-space-3); font-size: var(--ds-text-sm); }
@@ -299,4 +301,30 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
   .qd-num-table tr { display: block; border-bottom: 1px solid var(--ds-divider); padding-block: var(--ds-space-2); }
   .qd-num-table td { display: flex; justify-content: space-between; gap: var(--ds-space-3); border: 0; padding: var(--ds-space-1) 0; }
   .qd-num-table td::before { content: attr(data-label); color: var(--ds-text-muted); font-size: var(--ds-text-sm); }
+}
+
+/* R6-1 T7: الفروع ومخازنها ونقاط البيع (حسب نموذج branches-warehouses.html) */
+.qd-br-detail { position: sticky; top: var(--ds-space-4); color: var(--ds-text-primary); display: flex; flex-direction: column; gap: var(--ds-space-1); }
+.qd-br-detail h2 { font-size: var(--ds-text-lg); margin: 0; }
+.qd-br-row { cursor: pointer; }
+.qd-br-back { display: none; align-self: flex-start; }
+.qd-br-sub { margin-top: var(--ds-space-4); }
+.qd-br-subhead { display: flex; align-items: center; gap: var(--ds-space-2); margin-bottom: var(--ds-space-2); }
+.qd-br-subhead h3 { flex: 1; margin: 0; font-size: var(--ds-text-md, 1rem); }
+.qd-br-mini { display: flex; align-items: center; gap: var(--ds-space-2); padding: var(--ds-space-2) var(--ds-space-3); border-radius: var(--ds-radius-sm); background: var(--ds-surface-subtle); margin-bottom: var(--ds-space-1); }
+.qd-br-mini .qd-coa-name { flex: 1; min-width: 0; }
+.qd-br-fieldset { border: 0; padding: 0; margin: 0; }
+.qd-br-fieldset legend { font-weight: 600; margin-bottom: var(--ds-space-2); }
+.qd-br-kinds { grid-template-columns: 1fr 1fr 1fr; }
+.qd-br-prefix { text-transform: uppercase; font-family: var(--ds-font-mono, ui-monospace, monospace); }
+@media (max-width: 1024px) {
+  .qd-br-detail { position: static; }
+  .qd-br-kinds { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 768px) {
+  .qd-br-grid .qd-br-detail { display: none; }
+  .qd-br-grid.qd-br-show-detail .qd-br-list { display: none; }
+  .qd-br-grid.qd-br-show-detail .qd-br-detail { display: flex; }
+  .qd-br-back { display: inline-flex; }
+  .qd-br-kinds { grid-template-columns: 1fr; }
 }
