@@ -302,7 +302,7 @@ test('F8 خزينة الدولار لا تقبل قيداً بالدينار، �
   assert.deepEqual((await lines(su, ok))[0], ['1101001', 50, 10, 'USD', 5]);
   // حساب بعملة USD: خزينة دينار عليه ⇒ 422، وقيد بالدينار عليه ⇒ 422
   const parent = (await su.query("SELECT parent_id FROM app.accounts WHERE company_id = $1 AND code = '1101002'", [C1])).rows[0].parent_id;
-  const a1109 = rid(await boss.run('accounts.create', { code: '1109', name: 'بنك بالدولار', type: 'asset', parent, posting: true, control: 'treasury', currency: 'USD' }));
+  const a1109 = rid(await boss.run('accounts.create', { name: 'بنك بالدولار', parent, posting: true, control: 'treasury', currency: 'USD' }));
   assert.equal(must(await boss.run('treasuries.create', { kind: 'bank', name: 'بنك دينار', branch: B1, account: a1109 }), 422).body.field, 'currency');
   const bank = rid(await boss.run('treasuries.create', { kind: 'safe', name: 'بنك دولار', branch: B1, account: a1109, currency: 'USD' }));
   await assert.rejects(post(su, { amounts: SALE(10), attrs: { settlement: 'cash' }, context: { treasuries: { treasury: bank } } }), (e) => e.detail === 'currency');

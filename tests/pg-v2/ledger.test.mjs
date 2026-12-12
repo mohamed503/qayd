@@ -380,7 +380,7 @@ test('L6 الفترات: سنة مفتوحة مع 12 فترة، فتح السن�
   const founder = await person(app, null, { n: 0, mfa: true });
   const cNew = must(await founder.run('org.create_company', {
     name: 'متجر فترات', currency: 'LYD', timezone: 'Africa/Tripoli',
-    activity: { code: 'A1', name: 'عام', sector: 'general' }, branch: { code: 'B1', name: 'رئيسي' }, warehouse: { code: 'W1', name: 'محل' },
+    activity: { name: 'عام', sector: 'general' }, branch: { name: 'رئيسي' }, warehouse: { name: 'محل' }, // R6-1: الأرقام من العدّاد
   }), 200).body.result.id;
   const d = await today(su);
   const fy = (await su.query('SELECT * FROM app.fiscal_years WHERE company_id = $1', [cNew])).rows;
@@ -566,7 +566,7 @@ test('L10 القيد اليدوي M1، ومنع المراقبة وغير الم
   }), 422).body.field, 'lines');
 
   // حساب غير نشط ⇒ 422 lines
-  const dead = must(await boss.run('accounts.create', { code: '5999', name: 'موقوف', type: 'expense', parent: a5, posting: true }), 200).body.result.id;
+  const dead = must(await boss.run('accounts.create', { name: 'موقوف', parent: await acc(su, '5101'), posting: true }), 200).body.result.id;
   must(await boss.run('accounts.set_status', { account: dead, status: 'inactive' }, { expected: 1 }), 200);
   assert.equal(must(await boss.run('journal.post', {
     branch: B1, date: d, reason: 'غير نشط',
@@ -608,7 +608,7 @@ test('L11 (B17) البعد الإلزامي وتوحيد dimension_set_id', asyn
   const a5130 = await acc(su, '5202001');
   const a3101 = await acc(su, '3101001');
 
-  must(await boss.run('dimensions.define', { key: 'project', name: 'المشروع', values: [{ code: 'P1', name: 'مشروع 1' }, { code: 'P2', name: 'مشروع 2' }] }), 200);
+  must(await boss.run('dimensions.define', { key: 'project', name: 'المشروع', values: [{ name: 'مشروع 1' }, { name: 'مشروع 2' }] }), 200);
   must(await boss.run('accounts.require_dimension', { account: a5130, dimension: 'project' }), 200);
   assert.equal(must(await boss.run('accounts.require_dimension', { account: a5130, dimension: 'project' }), 409).body.error, 'CONFLICT');
 
@@ -621,11 +621,11 @@ test('L11 (B17) البعد الإلزامي وتوحيد dimension_set_id', asyn
   // قيدان بنفس الأبعاد يشتركان في dimension_set_id واحد
   const e1 = must(await boss.run('journal.post', {
     branch: B1, date: d, reason: 'قيد 1 ببعد',
-    lines: [{ account: a5130, debit: '100', branch: B1, dimensions: { project: 'P1' } }, { account: a3101, credit: '100', branch: B1 }],
+    lines: [{ account: a5130, debit: '100', branch: B1, dimensions: { project: '001' } }, { account: a3101, credit: '100', branch: B1 }],
   }), 200).body.result.id;
   const e2 = must(await boss.run('journal.post', {
     branch: B1, date: d, reason: 'قيد 2 ببعد',
-    lines: [{ account: a5130, debit: '50', branch: B1, dimensions: { project: 'P1' } }, { account: a3101, credit: '50', branch: B1 }],
+    lines: [{ account: a5130, debit: '50', branch: B1, dimensions: { project: '001' } }, { account: a3101, credit: '50', branch: B1 }],
   }), 200).body.result.id;
   const ds1 = (await entryLines(su, e1))[0].dimension_set_id;
   const ds2 = (await entryLines(su, e2))[0].dimension_set_id;
@@ -643,7 +643,7 @@ test('L12 الاشتقاق والإصدار: GE11 وGE12 و/accounting/why في 
   if (d1.slice(0, 4) !== d0.slice(0, 4)) must(await boss.run('periods.open_year', {}), 200);
 
   // GE11: اشتقاق بالفرع 4105 في B2
-  const a4105 = must(await boss.run('accounts.create', { code: '4105', name: 'مبيعات الفرع 2', type: 'income', parent: await acc(su, '4'), posting: true }), 200).body.result.id;
+  const a4105 = must(await boss.run('accounts.create', { name: 'مبيعات الفرع 2', parent: await acc(su, '4101'), posting: true }), 200).body.result.id;
   must(await boss.run('accounting.map_role', { role: 'sales_revenue', branch: B2, account: a4105, valid_from: '2026-01-01' }), 200);
   const s11 = v7();
   const ge11 = await postEvent(su, {
@@ -652,12 +652,12 @@ test('L12 الاشتقاق والإصدار: GE11 وGE12 و/accounting/why في 
     attrs: { settlement: 'cash' }, context: { warehouses: { inventory: W2 } },
   });
   await assertGolden(su, ge11, [
-    ['1101001', 950, 1], ['4105', -1000, 2], ['4101003', 50, 3], ['5101001', 600, 9], ['1103001', -600, 10],
+    ['1101001', 950, 1], ['4101004', -1000, 2], ['4101003', 50, 3], ['5101001', 600, 9], ['1103001', -600, 10],
   ], { event: 'sale', sourceType: 'sale', sourceId: s11, warehouses: { '1103001': W2 } });
 
   const why = must(await boss.get(`${P()}/accounting/why?role=sales_revenue&branch=${B2}`), 200).body;
   assert.equal(why.role, 'sales_revenue');
-  assert.equal(why.account.code, '4105');
+  assert.equal(why.account.code, '4101004');
   assert.equal(why.candidates.length, 2);
   const win = why.candidates.find((x) => x.winner);
   assert.equal(win.account, a4105);
@@ -695,8 +695,8 @@ test('L12 الاشتقاق والإصدار: GE11 وGE12 و/accounting/why في 
 
   // 200 سياق عشوائي: /accounting/why يطابق resolve_account
   const cat1 = must(await boss.run('catalog.create_category', { name: 'ملابس' }), 200).body.result.id;
-  const a5109 = must(await boss.run('accounts.create', { code: '5109', name: 'تكلفة نشاط', type: 'expense', parent: await acc(su, '5'), posting: true }), 200).body.result.id;
-  const a5108 = must(await boss.run('accounts.create', { code: '5108', name: 'تكلفة تصنيف', type: 'expense', parent: await acc(su, '5'), posting: true }), 200).body.result.id;
+  const a5109 = must(await boss.run('accounts.create', { name: 'تكلفة نشاط', parent: await acc(su, '5101'), posting: true }), 200).body.result.id;
+  const a5108 = must(await boss.run('accounts.create', { name: 'تكلفة تصنيف', parent: await acc(su, '5101'), posting: true }), 200).body.result.id;
   must(await boss.run('accounting.map_role', { role: 'cogs', activity: ID.activity(1, 1), account: a5109, valid_from: '2026-01-01' }), 200);
   must(await boss.run('accounting.map_role', { role: 'cogs', category: cat1, account: a5108, valid_from: '2026-01-01' }), 200);
   const branches = [null, B1, B2];

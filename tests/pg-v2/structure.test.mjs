@@ -238,7 +238,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       'writedown', 1, e.id, 'تخفيض', '${ID.user(1)}', '${uid(1)}'
     FROM app.journal_entries e WHERE e.company_id IN ('${ID.company(1)}', '${ID.company(2)}') AND e.source_id IN ('${uid(988201)}', '${uid(988202)}')`);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 366); // R6-1: ‏3 (العروض 2، العدّاد 1) · R5-7: ‏20 (اللقطة 4، التجميع 3، العلامة 1، الختم 2، القائمة 2، رموز الضريبة 1، أسعارها 2، مجموعاتها 1، قواعدها 2، لقطتها 2) · R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
+  assert.equal(fks.length, 367); // R6-1: ‏4 (العروض 2، العدّاد 1، نوع المستند 1) · R5-7: ‏20 (اللقطة 4، التجميع 3، العلامة 1، الختم 2، القائمة 2، رموز الضريبة 1، أسعارها 2، مجموعاتها 1، قواعدها 2، لقطتها 2) · R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
   const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|treasuries_company_id_(fkey|account_id|register_id)|dimension_set_items_company_id_definition_id_value_id|document_taxes_)/;
   // R4-3: claim الحجز بسلة أيضاً يرفضه قيد المصدر الواحد قبل المفتاح
@@ -325,8 +325,8 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       continue;
     }
     if (fk.cols.length === 1) {
-      assert.ok(['app.companies', 'app.company_groups', 'app.users', 'app.sessions', 'app.roles', 'app.permissions', 'app.permission_limits', 'app.group_memberships', 'app.outbox', 'app.stock_movement_types', 'app.accounting_event_types', 'app.posting_roles'].includes(fk.dst), fk.name);
-      row[fk.cols[0]] = uid(799999);
+      assert.ok(['app.companies', 'app.company_groups', 'app.users', 'app.sessions', 'app.roles', 'app.permissions', 'app.permission_limits', 'app.group_memberships', 'app.outbox', 'app.stock_movement_types', 'app.accounting_event_types', 'app.posting_roles', 'app.document_types'].includes(fk.dst), fk.name);
+      row[fk.cols[0]] = fk.dst === 'app.document_types' ? 'zz_none' : uid(799999); // R6-1: نوع المستند نص بقيد شكل
       if (fk.cols[0] === 'used_by') row.used_at = new Date();
     } else {
       assert.equal(fk.cols[0], 'company_id', fk.name);

@@ -309,14 +309,14 @@ test('P6 مستند قيمته صفر ⇒ بلا قيد', async () => {
   no500(app);
 });
 
-test('P7 حساب مخزون خاص بنوع المخزن (quarantine ← 1125)، والثابت قائم', async () => {
+test('P7 حساب مخزون خاص بنوع المخزن (quarantine ← 1104003)، والثابت قائم', async () => {
   const { app, boss, make, entries, su } = await shop();
-  const parent = (await su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '1'", [C1])).rows[0].id;
-  const q = rid(await boss.run('accounts.create', { code: '1125', name: 'مخزون محجور', type: 'asset', parent, posting: true, control: 'inventory' }));
+  const parent = (await su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '1104'", [C1])).rows[0].id; // R6-1: تحت مجموعة المخزون، الرقم من العدّاد
+  const q = rid(await boss.run('accounts.create', { name: 'مخزون محجور', parent, posting: true, control: 'inventory' }));
   must(await boss.run('accounting.map_role', { role: 'inventory', account: q, warehouse_kind: 'quarantine', valid_from: '2000-01-01' }), 200);
   const a = await make('أ', { stock: 4 });
   const d = rid(await boss.run('stock.open', { warehouse: Q1, lines: [{ variant: a, qty: 3, cost: 7 }] }));
-  assert.deepEqual((await entries(d)).map((x) => x.lines), [[['1125', 21, Q1], ['3102002', -21, null]]]);
+  assert.deepEqual((await entries(d)).map((x) => x.lines), [[['1104003', 21, Q1], ['3102002', -21, null]]]);
   must(await boss.run('stock.dispose', { warehouse: Q1, kind: 'loss', lines: [{ variant: a, qty: 1 }], reason: 'فقد' }), 200);
   await dec09(su);
   no500(app);

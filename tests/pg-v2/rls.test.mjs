@@ -59,6 +59,7 @@ STOCK.stock_documents = ['ops_read', 'tenant'];
 CATALOG.stock_posting_rules = ['catalog_read', 'ops_read'];
 // R6-1: العروض الافتراضية للمنصة؛ عروض الشركة وعدّاداتها جداول شركة
 CATALOG.numbering_defaults = ['catalog_read'];
+CATALOG.document_types = ['catalog_read'];
 for (const t of ['numbering_schemes', 'code_counters']) LEDGER[t] = ['tenant'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
@@ -165,7 +166,7 @@ test('T8 دالة يملكها المالك لا تكتب خارج السياق 
   const { name, su } = await database();
   await su.query(`SET ROLE qayd_owner;
     CREATE FUNCTION app.put(p_id uuid, p_company uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $f$
-      BEGIN INSERT INTO app.branches (id, company_id, code, name) VALUES (p_id, p_company, left(p_id::text, 8) || right(p_id::text, 6), 'x'); END $f$;
+      BEGIN INSERT INTO app.branches (id, company_id, name) VALUES (p_id, p_company, 'x'); END $f$;
     CREATE FUNCTION app.touch(p_company uuid) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $f$
       DECLARE n int; BEGIN UPDATE app.branches SET name = 'y' WHERE company_id = p_company; GET DIAGNOSTICS n = ROW_COUNT; RETURN n; END $f$;
     GRANT EXECUTE ON FUNCTION app.put(uuid, uuid), app.touch(uuid) TO qayd_app; RESET ROLE`);
