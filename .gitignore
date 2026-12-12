@@ -24,3 +24,4 @@ tests/e2e-v2/results/
 *service-account*.json
 *-adminsdk-*.json
 .claude/settings.local.json
+tests/pg-v2/results/
