@@ -321,7 +321,7 @@ test('P32 خطط القرار على 75 ألف منح: فهارس فقط، حت�
   await su.query('SET session_replication_role = replica'); // بذور قياس: بلا triggers
   await su.query(`
     INSERT INTO app.companies (id, group_id, name, base_currency, timezone) SELECT md5('c' || i)::uuid, '${uid(1)}', 'c' || i, 'LYD', 'Africa/Tripoli' FROM generate_series(1, 10000) i;
-    INSERT INTO app.branches (id, company_id, code, name) SELECT md5('b' || i || '-' || j)::uuid, md5('c' || i)::uuid, 'B' || j, 'x' FROM generate_series(1, 10000) i, generate_series(1, 3) j;
+    INSERT INTO app.branches (id, company_id, code, name, doc_prefix) SELECT md5('b' || i || '-' || j)::uuid, md5('c' || i)::uuid, 'B' || j, 'x', 'BB' || j FROM generate_series(1, 10000) i, generate_series(1, 3) j;
     INSERT INTO app.warehouses (id, company_id, home_branch_id, code, name, kind) SELECT md5('w' || i || '-' || j)::uuid, md5('c' || i)::uuid, md5('b' || i || '-' || j)::uuid, 'W' || j, 'x', 'sales' FROM generate_series(1, 10000) i, generate_series(1, 2) j;
     INSERT INTO app.branch_warehouses (company_id, branch_id, warehouse_id) SELECT company_id, home_branch_id, id FROM app.warehouses w WHERE w.code = 'W1' AND w.company_id NOT IN (SELECT company_id FROM app.branch_warehouses);
     INSERT INTO app.pos_registers (id, company_id, branch_id, default_warehouse_id, code, name) SELECT gen_random_uuid(), company_id, branch_id, warehouse_id, 'R', 'x' FROM app.branch_warehouses WHERE company_id NOT IN (SELECT company_id FROM app.pos_registers);
@@ -332,7 +332,7 @@ test('P32 خطط القرار على 75 ألف منح: فهارس فقط، حت�
       SELECT md5('g' || i || '-' || j)::uuid, md5('c' || (i % 10000 + 1))::uuid, md5('m' || i)::uuid, ('00000000-0000-7000-9000-00000000000' || (j + 2))::uuid, md5('b' || (i % 10000 + 1) || '-' || j)::uuid, md5('u1')::uuid
       FROM generate_series(1, 25000) i, generate_series(1, 3) j;
     INSERT INTO app.permission_exceptions (id, company_id, membership_id, permission_key, effect, granted_by) SELECT md5('e' || i)::uuid, md5('c' || (i % 10000 + 1))::uuid, md5('m' || i)::uuid, 'pos.sell', 'deny', md5('u1')::uuid FROM generate_series(1, 5000) i;
-    INSERT INTO app.branches (id, company_id, code, name) SELECT md5('x' || i)::uuid, '${ID.company(1)}', 'X' || i, 'x' FROM generate_series(1, 60) i;`);
+    INSERT INTO app.branches (id, company_id, code, name, doc_prefix) SELECT md5('x' || i)::uuid, '${ID.company(1)}', 'X' || i, 'x', 'X' || i FROM generate_series(1, 60) i;`);
   await su.query('RESET session_replication_role');
   const u = await w.user();
   for (let i = 1; i <= 50; i += 1) await w.grant(u, 'cashier', { branch: (await su.query("SELECT md5('x' || $1)::uuid AS id", [String(i)])).rows[0].id });

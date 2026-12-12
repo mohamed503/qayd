@@ -130,8 +130,8 @@ test('T14 لا تبديل شركة أو مستخدم داخل المعاملة،
 
 test('T15 READ ONLY والتوازي المجبر يعطيان العدد الصحيح', async () => {
   const { name, su } = await database({ direct: true });
-  await su.query(`INSERT INTO app.branches (id, company_id, code, name)
-    SELECT gen_random_uuid(), CASE WHEN i % 2 = 0 THEN $1 ELSE $2 END::uuid, 'P' || i, 'x' FROM generate_series(1, 20000) i`, [ID.company(1), ID.company(2)]);
+  await su.query(`INSERT INTO app.branches (id, company_id, code, name, doc_prefix)
+    SELECT gen_random_uuid(), CASE WHEN i % 2 = 0 THEN $1 ELSE $2 END::uuid, 'P' || i, 'x', 'P' || upper(to_hex(i)) FROM generate_series(1, 20000) i`, [ID.company(1), ID.company(2)]);
   await su.query('ANALYZE app.branches');
   const app = await connect(name, 'qayd_app');
   await app.query('BEGIN READ ONLY');
