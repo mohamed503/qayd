@@ -109,9 +109,12 @@ export async function createTempPgCluster({ prefix = 'cluster', user = 'postgres
 
   try {
     runExecFile(pg.initdb, ['-D', dataDir, '-U', user, '-A', 'trust', '-E', 'UTF8', '--locale=C']);
+    // على Linux وmacOS: المقبس داخل مجلد العنقود المؤقت، لأن المجلد الافتراضي (/var/run/postgresql) لا يُكتب بلا root.
+    // الاتصال كله عبر TCP على 127.0.0.1، فالمقبس لا يُستعمل. ويندوز بلا مقابس unix.
+    const socket = process.platform === 'win32' ? '' : ` -c unix_socket_directories=${workDir}`;
     execFileSync(
       pg.pgCtl,
-      ['-D', dataDir, '-l', logFile, '-o', `-p ${port} -c listen_addresses=127.0.0.1 ${options}`, '-w', 'start'],
+      ['-D', dataDir, '-l', logFile, '-o', `-p ${port} -c listen_addresses=127.0.0.1${socket} ${options}`, '-w', 'start'],
       { env: cleanEnv(), stdio: 'ignore' }
     );
     started = true;

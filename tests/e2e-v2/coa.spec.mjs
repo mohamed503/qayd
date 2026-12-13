@@ -4,12 +4,20 @@ import { test, expect, open } from './fixtures.mjs';
 
 test.use({ role: 'owner' });
 
+// على الجوال تخفى لوحة التفاصيل، فالإضافة من الزر العائم (C2)، وعلى سطح المكتب من زر اللوحة.
+const isMobile = () => test.info().project.name === 'mobile';
+
 test('C1 إضافة تحت «الأصول»: الاسم مطلوب، المدة تُختار، والرقم يظهر بعد الحفظ', async ({ page }) => {
   await open(page, '#/accounting/accounts');
   await page.getByRole('treeitem').first().click();
-  const detail = page.locator('.qd-coa-detail');
-  await expect(detail.getByRole('heading', { name: 'الأصول' })).toBeVisible();
-  await detail.getByRole('button', { name: /إضافة حساب تحت/ }).click();
+  if (isMobile()) {
+    await expect(page.locator('[role="treeitem"][aria-selected="true"]')).toContainText('الأصول');
+    await page.locator('.qd-coa-fab').click();
+  } else {
+    const detail = page.locator('.qd-coa-detail');
+    await expect(detail.getByRole('heading', { name: 'الأصول' })).toBeVisible();
+    await detail.getByRole('button', { name: /إضافة حساب تحت/ }).click();
+  }
 
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'حساب جديد' })).toBeVisible();
@@ -60,7 +68,8 @@ test('C3 شجرة الفئات: فئة رئيسية ثم فرعية، والأر
   expect(code).toMatch(/^\d{3}$/);
   await expect(page.locator('[role="treeitem"][aria-selected="true"]')).toContainText(name);
 
-  await page.locator('.qd-coa-detail').getByRole('button', { name: /إضافة فئة فرعية تحت/ }).click();
+  if (isMobile()) await page.locator('.qd-coa-fab').click();
+  else await page.locator('.qd-coa-detail').getByRole('button', { name: /إضافة فئة فرعية تحت/ }).click();
   await dialog.getByLabel('اسم الفئة').fill(`${name} فرعية`);
   await dialog.getByRole('button', { name: 'حفظ' }).click();
   await expect(page.getByRole('status').filter({ hasText: `أُضيفت برقم ${code}001` })).toBeVisible();

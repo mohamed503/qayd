@@ -47,11 +47,13 @@ export const ROLE = Object.fromEntries(['owner', 'company_manager', 'branch_mana
 export const secondOwner = (su) => su.query(`INSERT INTO app.role_grants (id, company_id, membership_id, role_id, granted_by) VALUES ('${uid(1062)}', '${ID.company(1)}', '${uid(1052)}', '${ROLE.owner}', '${ID.user(1)}')`);
 
 let seq = 0;
+const created = [];
 const RUN = crypto.randomBytes(4).toString('hex');
 /** قاعدة جديدة من القالب؛ seeded: مع البذور. */
 export async function database({ seeded = true, template = 'qayd_v2_tpl', bare = false, direct = false } = {}) {
   // ويندوز يعيد أرقام العمليات: جزء عشوائي يمنع تصادم ملف اختبار مع قواعد ملف سابق لم تُحذف بعد
   const name = `qayd_v2_t${process.pid}_${RUN}_${++seq}`;
+  created.push(name);
   const admin = await connect('postgres');
   await admin.query(`CREATE DATABASE ${name}${bare ? '' : ` TEMPLATE ${template}`}`);
   const boot = fs.readFileSync(fileURLToPath(new URL('../../database/v2/bootstrap/02_database.sql', import.meta.url)), 'utf8');
@@ -72,6 +74,16 @@ export async function database({ seeded = true, template = 'qayd_v2_tpl', bare =
 
 after(async () => {
   for (const c of open.reverse()) await c.end().catch(() => {});
+  // قواعد هذا الملف تُحذف في آخره، فلا تتراكم عبر الحزمة كلها على القرص (أكثر من 10GB في التشغيل الكامل).
+  if (!created.length) return;
+  const admin = new pg.Client({ host: HOST, port: PORT, user: 'postgres', database: 'postgres', ssl: false });
+  admin.on('error', () => {});
+  try {
+    await admin.connect();
+    for (const name of created) await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`).catch(() => {});
+  } finally {
+    await admin.end().catch(() => {});
+  }
 });
 
 export async function fails(promise, code, constraint) {

@@ -14,7 +14,8 @@ test('R1 الفروع: الفرع الافتراضي من البذور', async (
 
 test('R2 المخازن: النوع والفرع بالعربي', async ({ page }) => {
   await open(page, '#/inventory/warehouses');
-  const row = page.locator('tbody tr', { hasText: 'MAIN' });
+  // R6-1: رمز المخزن صار رقماً تلقائياً (أول مخزن في الشركة 001) بدل MAIN.
+  const row = page.locator('tbody tr').filter({ has: page.getByRole('cell', { name: '001', exact: true }) });
   await expect(row).toContainText('رئيسي');
   await expect(row).toContainText('طرابلس');
 });
