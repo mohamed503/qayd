@@ -291,3 +291,28 @@ test('IB7 (0068) جرد مخزن فارغ يُقرأ قائمة فارغة لا 
   assert.deepEqual(must(await boss.run('stock_requests.create', { branch: B1, supplier_branch: B2, kind: 'ship_here', lines }), 409).body.details, { reason: 'BRANCH_NOT_SHARING' });
   no500(app);
 });
+
+test('IB8 (0069) أول مناقلة من فرع جديد بلا مخزن طريق تنجح برقم، ويُنشأ مخزن «في الطريق» واحد يُعاد استعماله', async () => {
+  const { app, boss, make, su } = await shop();
+  const br = rid(await boss.run('org.create_branch', { name: 'فرع بلا عبور' }));
+  const wa = rid(await boss.run('org.create_warehouse', { branch: br, name: 'مخزن أ', kind: 'central' }));
+  const wb = rid(await boss.run('org.create_warehouse', { branch: br, name: 'مخزن ب', kind: 'central' }));
+  const transit = async () => (await su.query("SELECT id, name FROM app.warehouses WHERE home_branch_id = $1 AND kind = 'transit'", [br])).rows;
+  assert.deepEqual(await transit(), []);
+  const v = await make('صنف فرع جديد');
+  must(await boss.run('stock.open', { warehouse: wa, lines: [{ variant: v, qty: 10, cost: 1 }] }), 200);
+  const d = rid(await boss.run('transfer_drafts.save', { from: wa, to: wb, date: today, lines: [{ variant: v, qty: 2 }] }));
+  const t = rid(await boss.run('transfer_drafts.submit', { draft: d, version: 1 }));
+  const tr = await transit();
+  assert.deepEqual(tr.map((x) => x.name), ['في الطريق']);
+  assert.equal((await su.query('SELECT transit_warehouse_id AS w FROM app.stock_transfers WHERE id = $1', [t])).rows[0].w, tr[0].id);
+  assert.match(must(await boss.get(`${P}/transfer-docs/${t}`), 200).body.number, /\d/);
+  // الثانية تستعمل المخزن نفسه
+  const t2 = rid(await boss.run('transfers.create', { from: wa, to: wb, lines: [{ variant: v, qty: 1 }] }));
+  assert.equal((await su.query('SELECT transit_warehouse_id AS w FROM app.stock_transfers WHERE id = $1', [t2])).rows[0].w, tr[0].id);
+  assert.equal((await transit()).length, 1);
+  // مخزنا طريق للفرع: لا اختيار عشوائي
+  await su.query(`INSERT INTO app.warehouses (id, company_id, home_branch_id, code, name, kind) VALUES ('${uid(7802)}', '${C1}', '${br}', 'TRX2', 'عبور ثانٍ', 'transit')`);
+  assert.equal(must(await boss.run('transfers.create', { from: wa, to: wb, lines: [{ variant: v, qty: 1 }] }), 422).body.field, 'transit');
+  no500(app);
+});

@@ -1,4 +1,4 @@
-# طفرات R6-2 الجزء ب: كسر متعمد في البراند والمستوى الرابع والقطع المختارة في المناقلة وجرد الدفعات والقطع والتخفيض وقراءات 0067 وإصلاحات 0068 يجب أن يُسقط اختباراً.
+# طفرات R6-2 الجزء ب: كسر متعمد في البراند والمستوى الرابع والقطع المختارة في المناقلة وجرد الدفعات والقطع والتخفيض وقراءات 0067 وإصلاحات 0068 و0069 يجب أن يُسقط اختباراً.
 # التشغيل من جذر المشروع:  python -I -X utf8 scripts/mutations/r6-2b.py [رقم...]
 # QAYD_PG2_CMD (اختياري): أمر يأخذ بادئة ملف الاختبار بدل «npm run test:pg2 --» (مثل qt في بيئة السحابة).
 # الملف يُعاد لأصله بايتاً ببايت في finally، ويُتحقق من ذلك بالبصمة.
@@ -16,6 +16,7 @@ M65 = 'database/v2/migrations/0065_inventory_part_b_transfers.sql'
 M66 = 'database/v2/migrations/0066_inventory_part_b_counts_writedown.sql'
 M67 = 'database/v2/migrations/0067_inventory_part_b_request_read.sql'
 M68 = 'database/v2/migrations/0068_inventory_part_b_browser_fixes.sql'
+M69 = 'database/v2/migrations/0069_transit_warehouse_auto.sql'
 ERR = 'server/v2/errors.js'
 
 
@@ -44,6 +45,7 @@ MUTATIONS = [
     ('B14 مخزن القطعة لا يُعرض للواجهة', ERR, [("{ code, details: { reason, warehouse: rest[0], serial: rest.slice(1).join(':') } }", "{ code, details: { reason, serial: rest.slice(1).join(':') } }")], IB),
     ('B15 جلسة جرد مجهولة تُقرأ قائمة فارغة بدل 404', M68, [("    RAISE EXCEPTION 'not found' USING ERRCODE = 'P0002';\n  END IF;\n  can_see_exp", "    RETURN;\n  END IF;\n  can_see_exp")], IB),
     ('B16 الفرع الذي لا يشارك يرجع 404 غامضاً', M68, [("USING ERRCODE = 'QDSTA', DETAIL = 'BRANCH_NOT_SHARING';", "USING ERRCODE = 'P0002';")], IB),
+    ('B17 فرع بلا مخزن طريق يرفض أول مناقلة', M69, [("    IF n = 0 THEN\n      w := app_private.new_id();", "    IF false THEN\n      w := app_private.new_id();")], IB),
 ]
 
 

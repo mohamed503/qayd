@@ -128,6 +128,14 @@ registerPage('counts', (container) => {
 
   function back() { return h('button.qd-link-btn.qd-inv-back', { type: 'button', on: { click: () => showList() } }, '‹ جلسات الجرد'); }
 
+  // زرا «حفظ العدّ» و«اعتماد الجرد» يُحدَّثان مع الكتابة نفسها دون إعادة رسم الجدول (فلا يضيع المؤشر من الخانة)
+  let tools = { save: null, approve: null };
+  function syncTools() {
+    const n = ses.lines.filter((l) => l.edit).length;
+    if (tools.save) { tools.save.disabled = busy || !n; tools.save.textContent = `حفظ العدّ${n ? ` (${n})` : ''}`; }
+    if (tools.approve) tools.approve.disabled = busy || n > 0;
+  }
+
   function paint() {
     const open = ses.status === 'open';
     const edits = ses.lines.filter((l) => l.edit);
@@ -140,16 +148,20 @@ registerPage('counts', (container) => {
       h('td', {}, countCell(l, open && canCount)),
       showExp ? h('td', {}, l.expected == null ? '—' : qty(l.expected)) : null,
       showExp ? h('td', {}, l.delta == null ? '—' : h(`b${l.delta < 0 ? '.qd-neg' : ''}`, {}, qty(l.delta))) : null));
+    tools = {
+      save: open && canCount ? b(`حفظ العدّ${edits.length ? ` (${edits.length})` : ''}`, record, { disabled: !edits.length }) : null,
+      approve: open && canApprove ? b('اعتماد الجرد', approve, { primary: true, disabled: edits.length > 0 }) : null,
+    };
     mount(page, [
       back(),
       h('section.qd-card.qd-inv-wb', {},
         h('div.qd-inv-wbtop', {},
           h('div.qd-inv-wbtitle', {}, h('b', {}, `جرد ${whName(ses.warehouse)}`), chip(ses.status), ses.head ? h('span.qd-code', { dir: 'ltr' }, number(ses.head)) : null),
           h('div.qd-inv-wbtools', {}, ...(open ? [
-            canCount ? b(`حفظ العدّ${edits.length ? ` (${edits.length})` : ''}`, record, { disabled: !edits.length }) : null,
+            tools.save,
             canCount && ses.scope === 'warehouse' ? b('+ صنف وجدته', addFound) : null,
             canCount ? b('إلغاء الجرد', cancel, { danger: true }) : null,
-            canApprove ? b('اعتماد الجرد', approve, { primary: true, disabled: edits.length > 0 }) : null] : []))),
+            tools.approve] : []))),
         h('div.qd-inv-wbhdr', {}, ...[['الطريقة', POLICY[ses.policy]], ['النطاق', SCOPE[ses.scope]], ['المعدود', `${counted} من ${ses.lines.length}`]].map(([k, v]) => h('label.qd-inv-field', {}, h('span', {}, k), h('input', { value: v || '—', disabled: true })))),
         ses.blind && open ? h('p.qd-muted', {}, 'جرد أعمى: اعدد ما تراه فعلاً. الكمية المتوقعة تظهر للمعتمِد فقط.') : null,
         ses.lines.length ? null : h('p.qd-muted.qd-inv-note', {}, open && ses.scope === 'warehouse' && canCount
@@ -180,7 +192,8 @@ registerPage('counts', (container) => {
     if (!editable) return l.counted == null ? '—' : qty(l.counted);
     const v = l.edit ? l.edit.qty : l.counted;
     return h('input.qd-inv-num', { inputmode: 'decimal', dir: 'ltr', value: v == null ? '' : String(v), 'aria-label': `المعدود من ${l.name}`,
-      on: { change: (e) => { const n = num(e.target.value); l.edit = Number.isFinite(n) && n >= 0 ? { qty: n } : null; paint(); } } });
+      // بلا paint() هنا: إعادة الرسم عند خروج التركيز تستبدل زر «حفظ العدّ» تحت المؤشر فتضيع النقرة
+      on: { input: (e) => { const n = num(e.target.value); l.edit = Number.isFinite(n) && n >= 0 ? { qty: n } : null; syncTools(); } } });
   }
 
   // جرد كل المخزن: صنف وُجد بلا رصيد مسجل يُضاف سطراً، ويُحفظ مع العدّ (الخادم ينشئ سطره بمتوقع صفر).
