@@ -444,7 +444,7 @@ tr.sublot td.first{padding-inline-start:28px}
   <h3>ما أُضيف في هذه النسخة بطلبك</h3>
   <ol>
     <li><b>البراند (الشركة المصنّعة):</b> حقل اختياري في الصنف، يظهر في «الأصناف» وفي نافذة «صنف جديد» مع زر «+ براند»، وفلتر في كل القوائم. اسم البراند فريد في الشركة.</li>
-    <li><b>مكوّن موحّد لاختيار الأصناف:</b> زر ⊞ في كل فاتورة يفتح النافذة نفسها: شجرة الفئات (اختيار فئة أب يعرض أصناف كل فروعها)، والبراند، والرصيد في مخزن الفاتورة (الكل، متوفر، نفد، حتى عدد معين)، ونوع التتبع، والبحث بالاسم أو الرقم أو الباركود، ثم «تحديد الكل الظاهر» مع «كمية للكل» وتعديل كمية كل صنف قبل الإدراج. يُستعمل في المناقلة وطلب من فرع والجرد وأول المدة، ويصير معياراً لفواتير المبيعات والمشتريات والمرتجعات.</li>
+    <li><b>مكوّن موحّد لاختيار الأصناف:</b> زر ⊞ في كل فاتورة يفتح النافذة نفسها: شجرة الفئات بثلاثة مستويات، مثل «ملابس › ملابس رجالية › سراويل». اختيار «ملابس» يعرض كل الملابس، واختيار «ملابس رجالية» يعرض السراويل والقمصان معاً، واختيار «سراويل» يعرض السراويل وحدها، وفوق النتائج سطر يبين الفئة المختارة، والبراند، والرصيد في مخزن الفاتورة (الكل، متوفر، نفد، حتى عدد معين)، ونوع التتبع، والبحث بالاسم أو الرقم أو الباركود، ثم «تحديد الكل الظاهر» مع «كمية للكل» وتعديل كمية كل صنف قبل الإدراج. يُستعمل في المناقلة وطلب من فرع والجرد وأول المدة، ويصير معياراً لفواتير المبيعات والمشتريات والمرتجعات.</li>
     <li><b>طلب من فرع صار فاتورة:</b> «+ طلب من فرع» يفتح فاتورة بأصناف كثيرة: الفرع المطلوب منه، وطريقة التسليم، والزبون اختياري، والملاحظة، وجدول بنود بسطر الإدخال السريع وزر ⊞، وعمود «المتوفر» في الفرع المطلوب منه. تُحفظ مسودة بلا رقم، والرقم يُعطى عند الإرسال. اضغط أي طلب لتفتحه بالطراز نفسه.</li>
   </ol>
   <h3>القرارات الأربعة المعتمدة سابقاً</h3>
@@ -492,18 +492,23 @@ const P=[
 P.push(
  {code:'000003',name:'سماعة أيربودز برو 2',trk:'ser',cost:690,bc:'0194253398578',unit:'قطعة',bal:{2:3}},
  {code:'000008',name:'غطاء آيفون 15 شفاف',trk:'plain',cost:9.5,bc:'2000000000055',unit:'قطعة',bal:{}},
- {code:'000009',name:'جبنة كيري 24 قطعة',trk:'exp',cost:21,bc:'3073781072553',unit:'علبة',bal:{1:4,2:60}});
+ {code:'000009',name:'جبنة كيري 24 قطعة',trk:'exp',cost:21,bc:'3073781072553',unit:'علبة',bal:{1:4,2:60}},
+ {code:'000010',name:'سروال جينز رجالي مقاس 32',trk:'plain',cost:65,bc:'5400898123456',unit:'قطعة',bal:{1:12,2:40}},
+ {code:'000011',name:'سروال قماش رجالي كحلي',trk:'plain',cost:48,bc:'2000000000062',unit:'قطعة',bal:{1:3,2:25,6:6}},
+ {code:'000012',name:'فستان صيفي قطني',trk:'plain',cost:75,bc:'2000000000079',unit:'قطعة',bal:{2:18}},
+ {code:'000013',name:'حذاء جلد رجالي أسود',trk:'plain',cost:120,bc:'8590000123457',unit:'زوج',bal:{1:5,2:14}});
 P.forEach(p=>p.units=[{u:p.unit,f:1,bc:p.bc}]);
 P[2].units.push({u:'علبة',f:10,bc:'2000000000048'});P[4].units.push({u:'كرتونة',f:12,bc:'6294003570029'});
 const prod=c=>P.find(p=>p.code===c);
 
 // الفئات شجرية برموزها (رمز الفرع يبدأ برمز أبيه)، والبراند (الشركة المصنّعة) حقل اختياري في الصنف.
 const CATS=[{code:'001',name:'إلكترونيات'},{code:'001001',name:'هواتف'},{code:'001002',name:'إكسسوارات'},{code:'001002001',name:'شواحن'},{code:'001002002',name:'سماعات وأغطية'},
- {code:'002',name:'ملابس'},{code:'002001',name:'رجالي'},{code:'003',name:'مواد غذائية'},{code:'003001',name:'ألبان وأجبان'},{code:'004',name:'عطور'}];
-let BRANDS=[{id:1,name:'آبل'},{id:2,name:'سامسونج'},{id:3,name:'أنكر'},{id:4,name:'نستله'},{id:5,name:'بل'},{id:6,name:'العربية للعطور'}];
+ {code:'002',name:'ملابس'},{code:'002001',name:'ملابس رجالية'},{code:'002001001',name:'سراويل'},{code:'002001002',name:'قمصان'},{code:'002002',name:'ملابس نسائية'},{code:'002002001',name:'فساتين'},
+ {code:'005',name:'أحذية'},{code:'005001',name:'أحذية رجالية'},{code:'005002',name:'أحذية نسائية'},{code:'003',name:'مواد غذائية'},{code:'003001',name:'ألبان وأجبان'},{code:'004',name:'عطور'}];
+let BRANDS=[{id:1,name:'آبل'},{id:2,name:'سامسونج'},{id:3,name:'أنكر'},{id:4,name:'نستله'},{id:5,name:'بل'},{id:6,name:'العربية للعطور'},{id:7,name:'ليفايس'},{id:8,name:'باتا'}];
 const brandName=id=>(BRANDS.find(b=>b.id==id)||{}).name||'';
 const catName=c=>(CATS.find(x=>x.code===c)||{}).name||'';
-Object.entries({'000001':['001001',1],'000002':['001001',2],'000003':['001002002',1],'000004':['001002001',3],'000005':['002001',null],'000006':['003001',4],'000007':['004',6],'000008':['001002002',null],'000009':['003001',5]})
+Object.entries({'000001':['001001',1],'000002':['001001',2],'000003':['001002002',1],'000004':['001002001',3],'000005':['002001002',null],'000010':['002001001',7],'000011':['002001001',null],'000012':['002002001',null],'000013':['005001',8],'000006':['003001',4],'000007':['004',6],'000008':['001002002',null],'000009':['003001',5]})
  .forEach(([c,[cat,b]])=>Object.assign(prod(c),{cat,brand:b}));
 
 // القطع: [الرقم، الصنف، الحالة، المخزن]
@@ -859,7 +864,7 @@ const doneView=k=>k==='opening'?`<div class="head"><h1>بضاعة أول الم�
 function prList(){const F=state.pf,list=ipkMatch(F,F.wh?+F.wh:0);
   return head('الأصناف',int(list.length)+' صنفاً',['newItem','+ صنف'])+
   `<div class="card" style="padding:12px;margin-bottom:12px"><div class="ipk"><aside class="ctree" aria-label="الفئات">${ctreeHtml(F)}</aside><div>
-   ${filtersHtml(F,'')}<div class="ipk-f"><span class="sub">المخزن:</span><select data-fsel="wh"><option value="">كل المخازن</option>${stockWh().map(w=>`<option value="${w.id}" ${F.wh==w.id?'selected':''}>${w.name}</option>`).join('')}</select></div>
+   ${filtersHtml(F,'')}${catNote(F)}<div class="ipk-f"><span class="sub">المخزن:</span><select data-fsel="wh"><option value="">كل المخازن</option>${stockWh().map(w=>`<option value="${w.id}" ${F.wh==w.id?'selected':''}>${w.name}</option>`).join('')}</select></div>
    <div class="tablewrap"><table class="stack"><thead><tr><th>الصنف</th><th>الفئة</th><th>البراند</th><th>التتبع</th><th class="n">الرصيد</th></tr></thead><tbody>
    ${list.map(p=>`<tr class="${state.flash==='pr'+p.code?'flash':''}"><td class="first"><div class="pname">${esc(p.name)}</div><div class="sub"><span class="code">${p.code}</span> · <span class="code">${p.bc}</span></div></td>
     <td class="line" data-l="الفئة">${esc(catName(p.cat))} <span class="sub code">${p.cat||''}</span></td><td class="line brand" data-l="البراند">${esc(brandName(p.brand))||'—'}</td><td class="line" data-l="التتبع">${trkChip(p)}</td>
@@ -911,6 +916,8 @@ function ipkMatch(F,wh){const q=F.q.trim();
    &&(!F.trk||p.trk===F.trk||(F.trk==='lot'&&p.trk==='exp'))
    &&(F.stock==='all'||(F.stock==='in'&&onHand(p,wh)>0)||(F.stock==='out'&&onHand(p,wh)===0)||(F.stock==='le'&&onHand(p,wh)<=F.le))
    &&(!q||p.name.includes(q)||p.code.includes(q)||unitsOf(p).some(u=>u.bc===q)))}
+const catPath=code=>{const out=[];for(let i=3;i<=code.length;i+=3)out.push(catName(code.slice(0,i)));return out.join(' › ')};
+const catNote=F=>F.cat?`<div class="sub" style="margin:-2px 0 8px">الفئة: <b>${esc(catPath(F.cat))}</b>${CATS.some(c=>c.code!==F.cat&&c.code.startsWith(F.cat))?' ، وكل الفئات التي تحتها':''}</div>`:'';
 const catCount=(code,wh)=>P.filter(p=>(p.cat||'').startsWith(code)).length;
 function ctreeHtml(F){const lvl=c=>c.length/3-1;
   return `<button type="button" class="cn ${F.cat===''?'on':''}" data-fcat="">كل الفئات<span class="c">${P.length}</span></button>`+
@@ -937,7 +944,7 @@ function itemPicker(o){const F=newF(),sel=new Map();let bulk=1;
      <td class="n"><span class="${av?'':'diff-neg'}">${av}</span></td>
      ${o.qty?`<td class="n"><input class="qty" type="number" min="1" value="${on?sel.get(p.code):bulk}" data-kq="${p.code}" aria-label="الكمية"></td>`:''}</tr>`}).join('')||`<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--muted)">لا أصناف بهذه الفلاتر.</td></tr>`}</tbody></table>`;
    $('dlgLeft').textContent=sel.size?`سيُدرج ${sel.size} ${sel.size>2&&sel.size<11?'أصناف':'صنفاً'}`:''};
-  const all=()=>{$('ipkTree').innerHTML=ctreeHtml(F);$('ipkF').innerHTML=filtersHtml(F,o.whLabel);res()};
+  const all=()=>{$('ipkTree').innerHTML=ctreeHtml(F);$('ipkF').innerHTML=filtersHtml(F,o.whLabel)+catNote(F);res()};
   dlg({title:o.title||'اختيار عدة أصناف',sub:o.sub||'',go:o.go||'إدراج المحدد',wide:true,
    body:`<div class="ipk"><aside class="ctree" id="ipkTree" aria-label="الفئات"></aside><div><div id="ipkF"></div><div class="ipk-bar" id="ipkBar"></div><div class="ipk-res" id="ipkRes"></div></div></div>`,
    onOpen:()=>{all();const B=$('dlgBody');
