@@ -214,18 +214,19 @@ test('K7 التركيبة بلا دورات: مباشرة وغير مباشرة 
   no500(app);
 });
 
-test('K8 التصنيف: ثلاثة مستويات، والاسم فريد تحت أبيه بعد التطبيع', async () => {
+test('K8 التصنيف: أربعة مستويات (R6-2B)، والاسم فريد تحت أبيه بعد التطبيع', async () => {
   const { app, boss } = await shop();
   const cat = (name, parent) => boss.run('catalog.create_category', { name, parent });
   const root = must(await cat('ملابس'), 200).body.result.id;
   const mid = must(await cat('رجالي', root), 200).body.result.id;
   const leaf = must(await cat('قمصان', mid), 200).body.result.id;
-  assert.equal(must(await cat('أكمام قصيرة', leaf), 422).body.error, 'VALIDATION');
+  const l4 = must(await cat('أكمام قصيرة', leaf), 200).body.result.id; // R6-2B: الرابع مقبول، والخامس مرفوض
+  assert.equal(must(await cat('قطن', l4), 422).body.error, 'VALIDATION');
   assert.equal(must(await cat('رجالي  ', root), 409).body.error, 'CONFLICT');
   must(await cat('رجالي', mid), 200);
   must(await cat('ملابس'), 409);
   must(await cat('x', uid(3)), 422);
-  assert.deepEqual(must(await boss.get(`${P()}/categories`), 200).body.items.map((x) => x.depth).sort(), [1, 2, 3, 3]);
+  assert.deepEqual(must(await boss.get(`${P()}/categories`), 200).body.items.map((x) => x.depth).sort(), [1, 2, 3, 3, 4]);
   const id = must(await boss.run('catalog.create_product', { kind: 'goods', name: 'قميص', unit: 'قطعة', category: leaf, options: [], variants: [{ values: [] }] }), 200).body.result.id;
   assert.equal((await app.su.query('SELECT category_id FROM app.products WHERE id = $1', [id])).rows[0].category_id, leaf);
   no500(app);

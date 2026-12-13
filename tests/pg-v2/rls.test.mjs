@@ -63,6 +63,8 @@ CATALOG.document_types = ['catalog_read'];
 for (const t of ['numbering_schemes', 'code_counters']) LEDGER[t] = ['tenant'];
 // R6-2: مسودات أول المدة جدول شركة
 STOCK.stock_drafts = ['tenant'];
+// R6-2B: البراندات جدول شركة
+KATALOG.brands = ['tenant'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],

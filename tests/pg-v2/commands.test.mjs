@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -117,6 +117,8 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const attr = await run(boss, 'catalog.define_attribute', { key: 'size', name: 'المقاس', values: ['S'] }, { action: 'attribute_defined', entity: 'attribute_definition' });
   await run(boss, 'catalog.add_attribute_values', { definition: attr.id, values: ['M'] }, { action: 'attribute_values_added', entity: 'attribute_definition' });
   const cat = await run(boss, 'catalog.create_category', { name: 'ملابس' }, { action: 'category_created', entity: 'category' });
+  const brand = await run(boss, 'catalog.create_brand', { name: 'براند' }, { action: 'brand_created', entity: 'brand' }); // R6-2B
+  await run(boss, 'catalog.update_brand', { brand: brand.id, name: 'براند أ', status: 'active' }, { action: 'brand_updated', entity: 'brand', expected: 1 });
   const vals = (await app.su.query('SELECT id FROM app.attribute_values WHERE definition_id = $1 ORDER BY position, id', [attr.id])).rows.map((x) => x.id);
   const prod = await run(boss, 'catalog.create_product', { kind: 'goods', name: 'قميص', category: cat.id, unit: 'قطعة', price: 10, options: [attr.id], variants: [{ values: [vals[0]] }] }, { action: 'product_created', entity: 'product' });
   await run(boss, 'catalog.update_product', { product: prod.id, name: 'قميص', category: cat.id, price: 12, status: 'active' }, { action: 'product_updated', entity: 'product', expected: 1 });

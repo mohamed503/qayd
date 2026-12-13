@@ -13,7 +13,7 @@ import { errorBox, fieldErrorFor, unknownOutcomeNotice } from '../components/for
 import { icon } from '../icons.js';
 import { buildTree, filterTree, loadAll } from './accounts.js';
 
-const MAX_LEVEL = 3;
+const MAX_LEVEL = 4; // R6-2B: أربعة مستويات بثلاثة أرقام لكل مستوى (002001001001)
 const kidsLabel = (n) => (n === 1 ? 'فئة واحدة' : n === 2 ? 'فئتان' : n <= 10 ? `${n} فئات` : `${n} فئة`);
 
 registerPage('categories', (container) => {

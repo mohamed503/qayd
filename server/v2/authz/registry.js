@@ -18,7 +18,10 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/categories': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_categories', page: 100 },
   // دفتر المخزون: الكمية بالمخزن ونشاط المنتج، والقيمة لصاحب inventory.adjust (داخل الدالة).
   // تبويب المخزون (R6-2 أ): الأصناف وبطاقتها، والأرصدة، والحركات، وفواتير أول المدة.
-  '/api/v2/companies/{id}/items': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_items', page: 100, query: 'q', filters: [{ name: 'tracking', type: 'text' }] },
+  '/api/v2/companies/{id}/items': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_items', page: 100, query: 'q', filters: [{ name: 'tracking', type: 'text' },
+    { name: 'category', type: 'text', match: /^[0-9]{1,20}$/ },
+    { name: 'brand', type: 'text', match: /^(none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i }, { name: 'warehouse', type: 'uuid' }, { name: 'stock', type: 'text', match: /^(in|out|le)$/ }, { name: 'le', type: 'integer' }] }, // R6-2B
+  '/api/v2/companies/{id}/brands': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_brands', page: 100 },
   '/api/v2/companies/{id}/items/{product}': { permissions: ['catalog.view'], scope: 'any', fn: 'app.read_item', page: 1, param: 'product' },
   '/api/v2/companies/{id}/stock-balances': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_balances', page: 100, query: 'q', filters: [{ name: 'warehouse', type: 'uuid' }] },
   '/api/v2/companies/{id}/stock-movements': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_movements', page: 100,

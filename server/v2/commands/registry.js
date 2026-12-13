@@ -13,6 +13,7 @@ const text = (min, max) => (v, f) => {
   return [...s].length >= min && [...s].length <= max && !/[\p{Cc}\p{Cs}]/u.test(s) ? s : bad(f);
 };
 const optional = (check) => Object.assign((v, f) => (v === undefined || v === null ? undefined : check(v, f)), { optional: true });
+const brandRef = (v, f) => (v === 'none' ? v : uuid(v, f)); // R6-2B: 'none' يزيل البراند
 const list = (check, max) => (v, f) => (Array.isArray(v) && v.length <= max ? v.map((x) => check(x, f)) : bad(f));
 export const object = (schema) => Object.assign((v, f) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) bad(f);
@@ -125,9 +126,11 @@ export const COMMANDS = {
   'catalog.define_attribute': company({ key, name: text(1, 60), values: list(text(1, 60), 200) }),
   'catalog.add_attribute_values': company({ definition: uuid, values: list(text(1, 60), 200) }),
   'catalog.create_category': company({ name, parent: optional(uuid) }),
+  'catalog.create_brand': company({ name: text(1, 60) }), // R6-2B
+  'catalog.update_brand': company({ brand: uuid, name: text(1, 60), status: oneOf('active', 'inactive') }, { needsVersion: true }),
   'catalog.create_product': company({ kind: oneOf('goods', 'material', 'service'), name: text(1, 160), category: optional(uuid), activity: optional(uuid), unit: text(1, 20),
-    price: optional(money), options: list(uuid, 10), variants: list(variant, 200), tracking: optional(trackingObj), units: optional(list(unitIn, 10)) }),
-  'catalog.update_product': company({ product: uuid, name: text(1, 160), category: optional(uuid), price: optional(money), status: oneOf('active', 'inactive'), reason }, { needsVersion: true }),
+    price: optional(money), options: list(uuid, 10), variants: list(variant, 200), tracking: optional(trackingObj), units: optional(list(unitIn, 10)), brand: optional(uuid) }),
+  'catalog.update_product': company({ product: uuid, name: text(1, 160), category: optional(uuid), price: optional(money), status: oneOf('active', 'inactive'), reason, brand: optional(brandRef) }, { needsVersion: true }),
   'catalog.add_variants': company({ product: uuid, variants: list(variant, 200) }),
   'catalog.update_variant': company({ variant: uuid, sku: optional(code), label: optional(text(1, 120)), price: optional(money), status: oneOf('active', 'inactive'), reason }, { needsVersion: true }),
   'catalog.add_barcode': company({ variant: uuid, barcode: code, unit: optional(uuid) }),
