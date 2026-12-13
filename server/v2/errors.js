@@ -90,6 +90,11 @@ export function classify(err, { command = false } = {}) {
     const [reason, keys = ''] = detail.split(':');
     return { code, details: { reason, keys: keys.split(',').filter(Boolean) } };
   }
+  // B3: قطعة الجرد المجهولة أو التي في مخزن آخر تُسمّى ومكانها، ليصححها العادّ.
+  if (code === 'STATE_CONFLICT' && /^SERIAL_(UNKNOWN|ELSEWHERE):/.test(detail)) {
+    const [reason, ...rest] = detail.split(':');
+    return reason === 'SERIAL_UNKNOWN' ? { code, details: { reason, serial: rest.join(':') } } : { code, details: { reason, warehouse: rest[0], serial: rest.slice(1).join(':') } };
+  }
   if (code === 'SOD_CONFLICT') return { code, details: { pairs: String(err.message).replace(/^[^:]*: /, '').split(',') } };
   return { code };
 }

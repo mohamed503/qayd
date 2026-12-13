@@ -1,4 +1,4 @@
-// R6-2 الجزء ب (R6-02B-PLAN B1–B2): قطع التحويل (V5) وسجلها، وفاتورة المناقلة بمسوداتها، وطلب الفرع متعدد السطور.
+// R6-2 الجزء ب (R6-02B-PLAN B1–B4): قطع التحويل (V5) وسجلها، وفاتورة المناقلة بمسوداتها، وطلب الفرع متعدد السطور، وجرد الدفعات والقطع (V4)، والتخفيض بالرمز.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ID, token, uid } from './harness.mjs';
@@ -197,5 +197,71 @@ test('IB4 طلب من فرع: حتى 200 بند، من الفرع بلا نقط�
   const d2 = rid(await clerk.run('request_drafts.save', { ...head, lines: [] }));
   must(await clerk.run('request_drafts.submit', { draft: d2, version: 1 }), 422);
   must(await clerk.run('request_drafts.delete', { draft: d2, version: 1 }), 200);
+  no500(app);
+});
+
+test('IB5 جرد الدفعات والقطع (V4): بالتجميد فقط، دفعة لكل سطر ومسح القطع، أعمى للعادّ، والاعتماد يطبق الفروق', async () => {
+  const { app, boss, make, phone, unit, su } = await shop();
+  const day = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10);
+  const med = await make('دواء جرد ب', { track_lot: true, track_expiry: true, min_shelf_days: 0 });
+  must(await boss.run('stock.open', { warehouse: W1, lines: [{ variant: med, qty: 10, cost: 5, lots: [{ lot_no: 'IB5-A', expiry: day(100), qty: 6 }, { lot_no: 'IB5-B', expiry: day(200), qty: 4 }] }] }), 200);
+  const ph = await phone('هاتف جرد ب', ['IB5A', 'IB5B', 'IB5C']);
+  must(await boss.run('stock.open', { warehouse: W2, lines: [{ variant: ph, qty: 1, cost: 100, serials: [{ sn: 'IB5W' }] }] }), 200);
+  must(await boss.run('stock.dispose', { warehouse: W1, kind: 'loss', lines: [{ variant: ph, qty: 1, serials: ['IB5C'] }], reason: 'فقدت قبل الجرد' }), 200);
+
+  // الجرد الحي لا يقبل المتتبع
+  must(await boss.run('counts.start', { warehouse: W1, policy: 'live', scope: 'lines', variants: [med] }), 409);
+  const live = rid(await boss.run('counts.start', { warehouse: W1, policy: 'live', scope: 'warehouse' }));
+  must(await boss.run('counts.record', { session: live, lines: [{ variant: med, lots: [{ lot_no: 'IB5-A', qty: 6 }] }] }), 409);
+  must(await boss.run('counts.cancel', { session: live, reason: 'تجربة' }), 200);
+
+  const s = rid(await boss.run('counts.start', { warehouse: W1, policy: 'freeze', scope: 'lines', variants: [med, ph] }));
+  const keep = await person(app, 'warehouse_keeper', { scope: { warehouse: W1 }, mfa: true });
+  const rec = (lines) => keep.run('counts.record', { session: s, lines });
+  assert.deepEqual(must(await rec([{ variant: ph, units: ['NOPE1'] }]), 409).body.details, { reason: 'SERIAL_UNKNOWN', serial: 'NOPE1' });
+  assert.deepEqual(must(await rec([{ variant: ph, units: ['IB5W'] }]), 409).body.details, { reason: 'SERIAL_ELSEWHERE', warehouse: W2, serial: 'IB5W' });
+  assert.equal(must(await rec([{ variant: ph, qty: 2 }]), 422).body.field, 'units');
+  assert.equal(must(await rec([{ variant: ph, units: ['IB5A', 'IB5A'] }]), 422).body.field, 'units');
+  assert.equal(must(await rec([{ variant: med, qty: 7 }]), 422).body.field, 'lots');
+  assert.equal(must(await rec([{ variant: med, lots: [{ lot_no: 'IB5-N', qty: 1 }] }]), 422).body.field, 'expiry');
+  assert.equal(must(await rec([{ variant: med, lots: [{ lot_no: 'IB5-A', qty: 1 }, { lot_no: 'ib5-a', qty: 1 }] }]), 422).body.field, 'lots');
+  must(await rec([{ variant: med, lots: [{ lot_no: 'IB5-A', qty: 6 }, { lot_no: 'IB5-B', qty: 1 }, { lot_no: 'IB5-N', expiry: day(300), qty: 2 }] },
+    { variant: ph, units: ['IB5A', 'ib5-c'] }]), 200);
+
+  // العادّ لا يرى المتوقع، والمعتمد يراه
+  const k = must(await keep.get(`${P}/counts/${s}`), 200).body.items.find((x) => x.id === med);
+  assert.equal(k.expected_qty, null);
+  assert.equal(k.expected_lots, null);
+  assert.equal(k.counted_lots.length, 3);
+  const b = must(await boss.get(`${P}/counts/${s}`), 200).body.items;
+  assert.equal(b.find((x) => x.id === med).expected_lots.length, 2);
+  assert.deepEqual(b.find((x) => x.id === ph).expected_units.map((x) => x.code).sort(), ['IB5A', 'IB5B']);
+
+  must(await boss.run('counts.approve', { session: s, reason: 'اعتماد جرد الدفعات' }), 200);
+  const lots = (await su.query(`SELECT lt.lot_no, lb.on_hand::int AS q FROM app.lot_balances lb JOIN app.lots lt ON lt.company_id = lb.company_id AND lt.id = lb.lot_id
+    WHERE lb.warehouse_id = $1 AND lb.variant_id = $2 ORDER BY lt.lot_no`, [W1, med])).rows;
+  assert.deepEqual(lots, [{ lot_no: 'IB5-A', q: 6 }, { lot_no: 'IB5-B', q: 1 }, { lot_no: 'IB5-N', q: 2 }]);
+  const bal = async (v) => Number((await su.query('SELECT on_hand FROM app.stock_balances WHERE warehouse_id = $1 AND variant_id = $2', [W1, v])).rows[0].on_hand);
+  assert.equal(await bal(med), 9);
+  assert.equal(await bal(ph), 2);
+  assert.deepEqual([(await unit('IB5A')).disposition, (await unit('IB5B')).disposition, (await unit('IB5C')).disposition], ['stock', 'lost', 'stock']);
+  assert.equal((await unit('IB5C')).warehouse_id, W1);
+  assert.deepEqual([(await unit('IB5W')).disposition, (await unit('IB5W')).warehouse_id], ['stock', W2]);
+  no500(app);
+});
+
+test('IB6 التخفيض يطلب جلسة بالرمز وإعادة تحقق حديثة، وعكسه كذلك', async () => {
+  const { app, boss, make, su } = await shop();
+  const v = await make('بضاعة هابطة');
+  must(await boss.run('stock.open', { warehouse: W1, lines: [{ variant: v, qty: 10, cost: 10 }] }), 200);
+  const wd = { warehouse: W1, variant: v, amount: 5, reason: 'هبوط السعر' };
+  await su.query("UPDATE app.sessions SET reauth_at = now() - interval '11 minutes' WHERE user_id = $1", [boss.id]);
+  assert.equal(must(await boss.run('stock.writedown', wd), 403).body.error, 'REAUTH_REQUIRED');
+  await su.query('UPDATE app.sessions SET reauth_at = now() WHERE user_id = $1', [boss.id]);
+  must(await boss.run('stock.writedown', wd), 200);
+  await su.query("UPDATE app.sessions SET reauth_at = now() - interval '11 minutes' WHERE user_id = $1", [boss.id]);
+  assert.equal(must(await boss.run('stock.writedown_reverse', { ...wd, amount: 2 }), 403).body.error, 'REAUTH_REQUIRED');
+  await su.query('UPDATE app.sessions SET reauth_at = now(), mfa_at = NULL WHERE user_id = $1', [boss.id]);
+  assert.equal(must(await boss.run('stock.writedown_reverse', { ...wd, amount: 2 }), 403).body.error, 'MFA_REQUIRED');
   no500(app);
 });
