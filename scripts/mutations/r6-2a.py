@@ -29,7 +29,7 @@ MUTATIONS = [
     ('M6 بلا فحص النسخة', M, [("OR (p_version::text)::numeric <> d.version THEN", "OR false THEN")], IA),
     ('M7 المسودة المرحّلة تُعدَّل', M, [("  IF d.status <> 'draft' THEN", "  IF false THEN")], IA),
     ('M8 تاريخ العملية لا يُطابق تاريخ المسودة', M, [("  IF op_date IS DISTINCT FROM d.doc_date THEN", "  IF false THEN")], IA),
-    ('M9 الترحيل بلا تكلفة', M, [("    IF x -> 'cost' = 'null'::jsonb THEN\n      PERFORM app_private.invalid('cost');", "    IF false THEN\n      PERFORM app_private.invalid('cost');")], IA),
+    ('M9 المسودة تُعدَّل خارج نطاق المخزن', M, [("  IF d.id IS NULL OR NOT app_private.can('inventory.adjust', NULL, d.warehouse_id) THEN", "  IF d.id IS NULL THEN")], IA),
     ('M10 الوحدة لا تُحوَّل إلى الأساسية', M, [("    bq := (x ->> 'qty')::numeric * f;", "    bq := (x ->> 'qty')::numeric;")], IA),
     ('M11 القيمة بالتقريب مرة واحدة على المجموع', M, [("'value', (cur ->> 'value')::numeric + round((x ->> 'qty')::numeric * (x ->> 'cost')::numeric, 3),", "'value', (cur ->> 'value')::numeric + round((x ->> 'qty')::numeric * (x ->> 'cost')::numeric, 1),")], IA),
     ('M12 أول المدة مرتين لنفس الصنف والمخزن', M, [("WHERE (r ->> 'seq')::bigint > 1) THEN", "WHERE false) THEN")], IA),
@@ -37,8 +37,7 @@ MUTATIONS = [
        "    WHERE s.company_id = c AND s.variant_id = v.id AND (p_warehouse IS NULL OR s.warehouse_id = p_warehouse)\n      AND true) x")], IA),
     ('M14 ترقيم الحركات بلا شرط after', M, [("    AND (p_after IS NULL OR app_private.movement_key(m.document_id, m.line_no) < p_after)", "    AND true")], IA),
     ('M15 تصفية الحركات بالنوع معطّلة', M, [("AND (p_type IS NULL OR d.type = p_type)", "AND true")], IA),
-    ('M16 الكاشير يرى فواتير أول المدة', 'server/v2/authz/registry.js',
-     [("'/api/v2/companies/{id}/opening-stock': { permissions: ['inventory.adjust']", "'/api/v2/companies/{id}/opening-stock': { permissions: ['catalog.view']")], IA),
+    ('M16 الدفعة بلا توحيد الكتابة', M, [("      lots := jsonb_set(lots, ARRAY[app_private.norm_lot_no(lot ->> 'lot_no')],", "      lots := jsonb_set(lots, ARRAY[lot ->> 'lot_no'],")], IA),
 ]
 
 

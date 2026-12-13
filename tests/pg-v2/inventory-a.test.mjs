@@ -105,7 +105,8 @@ test('IA3 فاتورة أول المدة: مسودة بلا رقم، وتعدي�
   assert.equal(must(await boss.run('opening_stock.post', { draft, version: 1 }, { occurredAt: `${today}T12:00:00Z` }), 422).body.field, 'lots');
   assert.equal((await su.query('SELECT count(*)::int AS n FROM app.stock_movements')).rows[0].n, 0);
   // تعديل بنسخة قديمة مرفوض، وبالصحيحة يكمل الدفعات
-  lines[2].lots.push({ lot_no: 'L-2', qty: 4, expiry: '2032-01-01' });
+  // الدفعة نفسها بكتابة أخرى (مسافة، حرف صغير) تُجمع في دفعة واحدة
+  lines[2].lots.push({ lot_no: 'L-2', qty: 3, expiry: '2032-01-01' }, { lot_no: ' l-2 ', qty: 1, expiry: '2032-01-01' });
   must(await boss.run('opening_stock.save', { draft, version: 1, warehouse: W1, date: today, lines }), 200);
   assert.equal(must(await boss.run('opening_stock.save', { draft, version: 1, warehouse: W1, date: today, lines }), 409).body.error, 'VERSION_CONFLICT');
   // تاريخ العملية غير تاريخ الفاتورة مرفوض
@@ -174,6 +175,9 @@ test('IA4 الأرصدة والحركات: صف لكل متغير بأعمدة �
   const cashier = await person(app, 'cashier', { scope: { branch: ID.branch(1, 2) }, mfa: true });
   const r = await cashier.get(`${P}/stock-movements`);
   assert.ok(r.status === 403 || r.body.items.length === 0, JSON.stringify(r.body));
+  // ولا يرى أرصدة مخزن فرع 1 في الأرصدة
+  const cb = must(await cashier.get(`${P}/stock-balances`), 200).body.items;
+  assert.ok(cb.every((x) => x.warehouses.every((w) => w.warehouse !== W1)), JSON.stringify(cb));
   no500(app);
 });
 
@@ -186,5 +190,10 @@ test('IA5 الصلاحية: أول المدة لمن يعدّل المخزن، �
   must(await cashier.get(`${P}/opening-stock/${draft}`), 403);
   assert.equal(must(await cashier.run('opening_stock.save', { warehouse: W1, date: today, lines: [] }), 403).body.error, 'FORBIDDEN');
   assert.equal(must(await cashier.run('opening_stock.delete', { draft, version: 1 }), 403).body.error, 'FORBIDDEN');
+  // مدير فرع 2 يعدّل مخازن فرعه فقط: مسودة مخزن فرع 1 غير موجودة عنده
+  const keeper = await person(app, 'branch_manager', { scope: { branch: ID.branch(1, 2) }, mfa: true });
+  must(await keeper.get(`${P}/opening-stock/${draft}`), 404);
+  must(await keeper.run('opening_stock.delete', { draft, version: 1 }), 404);
+  must(await keeper.run('opening_stock.post', { draft, version: 1 }, { occurredAt: `${today}T12:00:00Z` }), 404);
   no500(app);
 });
