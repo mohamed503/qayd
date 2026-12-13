@@ -406,3 +406,25 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
   .qd-inv-lines td { border: 0; padding: 2px 4px; }
   .qd-inv-lines td:nth-child(2), .qd-inv-entry td:last-child { grid-column: 1 / -1; }
 }
+
+/* R6-2 الجزء ب: مكوّن اختيار الأصناف، والمناقلة، والطلب من فرع، والجرد، والدفعات والسيريال (النموذج R6-2B-inventory.html) */
+.qd-pick-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--ds-space-2); margin-bottom: var(--ds-space-3); align-items: end; }
+.qd-pick-q { grid-column: 1 / -1; }
+.qd-pick-stock { display: flex; gap: var(--ds-space-2); align-items: end; }
+.qd-pick-stock .qd-inv-num { width: 72px; }
+.qd-pick-bulk { display: flex; gap: var(--ds-space-3); align-items: center; flex-wrap: wrap; margin-bottom: var(--ds-space-2); }
+.qd-pick-allq .qd-inv-num { width: 72px; margin-inline-start: 4px; }
+.qd-pick-list { display: flex; flex-direction: column; max-height: min(52vh, 460px); overflow: auto; border: 1px solid var(--ds-border); border-radius: var(--ds-radius-sm); min-width: min(640px, 86vw); }
+.qd-pick-row { display: flex; gap: var(--ds-space-2); align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--ds-divider); cursor: pointer; }
+.qd-pick-row:hover { background: var(--ds-surface-subtle); }
+.qd-pick-row .qd-inv-num { width: 80px; }
+.qd-pick-oh { font-variant-numeric: tabular-nums; color: var(--ds-text-secondary); font-size: var(--ds-text-sm); white-space: nowrap; }
+.qd-inv-log { margin: 0; padding: var(--ds-space-3) var(--ds-space-4); display: flex; flex-direction: column; gap: var(--ds-space-2); }
+.qd-inv-fs { border: 1px solid var(--ds-border); border-radius: var(--ds-radius-sm); padding: var(--ds-space-2) var(--ds-space-3); margin: var(--ds-space-3) 0; display: flex; flex-direction: column; gap: var(--ds-space-2); }
+.qd-inv-fs legend { padding: 0 4px; font-size: var(--ds-text-sm); color: var(--ds-text-secondary); }
+.qd-inv-radio { display: flex; gap: 6px; align-items: flex-start; font-size: var(--ds-text-sm); }
+.qd-neg { color: var(--ds-danger); }
+@media (max-width: 640px) {
+  .qd-pick-list { min-width: 0; }
+  .qd-pick-row { flex-wrap: wrap; }
+}

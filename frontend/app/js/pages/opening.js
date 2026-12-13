@@ -13,6 +13,7 @@ import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { icon } from '../icons.js';
 import { money, dateOnly } from '../format.js';
 import { base, loadWarehouses, sellable, today, qty, num, trackingChip } from './inventory-common.js';
+import { pickItems } from '../components/item-picker.js';
 
 const STATUS = { draft: ['مسودة', 'qd-chip-warn'], posted: ['مُرحَّلة', 'qd-chip-success'] };
 const statusChip = (s) => h(`span.qd-chip.${STATUS[s]?.[1] || ''}`, {}, STATUS[s]?.[0] || s);
@@ -291,7 +292,19 @@ registerPage('opening', (container) => {
     });
     nameIn.addEventListener('blur', () => setTimeout(() => { suggest = []; drawMenu(); }, 150));
     return h('tr.qd-inv-entry', {}, h('td.qd-muted', {}, '+'), h('td', { colspan: 7 },
-      h('div.qd-inv-acwrap', {}, codeIn, nameIn, icon('search', { size: 16 }), menu)));
+      h('div.qd-inv-acwrap', {}, codeIn, nameIn, icon('search', { size: 16 }), menu,
+        // B6: مكوّن الاختيار الموحّد لإدراج عدة أصناف بكمياتها دفعة واحدة
+        h('button.qd-btn-secondary.qd-inv-mini', { type: 'button', on: { click: fromPicker } }, 'اختيار من القائمة'))));
+  }
+
+  async function fromPicker() {
+    const got = await pickItems({ title: 'أصناف أول المدة' });
+    for (const g of got) {
+      const line = newLine(g.item, g.variant, null);
+      line.qty = g.qty;
+      doc.lines.push(line);
+    }
+    if (got.length) { touch(); paint(); toast(`أُضيف ${got.length} صنفاً`); }
   }
 
   function newLine(p, v, unitId) {

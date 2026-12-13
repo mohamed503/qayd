@@ -194,6 +194,8 @@ test('IB4 طلب من فرع: حتى 200 بند، من الفرع بلا نقط�
   assert.equal((await su.query('SELECT count(*)::int AS n FROM app.stock_drafts WHERE id = $1', [d])).rows[0].n, 0);
   const req = must(await clerk.get(`${P}/stock-requests/${r2}`), 200).body;
   assert.deepEqual([req.kind, req.note, req.lines.map((l) => Number(l.qty))], ['ship_here', 'للمعرض', [27]]);
+  // 0067: سطر الطلب يحمل اسم الصنف ووحدته لتعرضه الواجهة
+  assert.deepEqual(req.lines.map((l) => [l.name, l.baseUnit, l.tracking]), [['عصير طلب', 'قطعة', 'none']]);
   const d2 = rid(await clerk.run('request_drafts.save', { ...head, lines: [] }));
   must(await clerk.run('request_drafts.submit', { draft: d2, version: 1 }), 422);
   must(await clerk.run('request_drafts.delete', { draft: d2, version: 1 }), 200);
@@ -210,7 +212,7 @@ test('IB5 جرد الدفعات والقطع (V4): بالتجميد فقط، د�
   must(await boss.run('stock.dispose', { warehouse: W1, kind: 'loss', lines: [{ variant: ph, qty: 1, serials: ['IB5C'] }], reason: 'فقدت قبل الجرد' }), 200);
 
   // الجرد الحي لا يقبل المتتبع
-  must(await boss.run('counts.start', { warehouse: W1, policy: 'live', scope: 'lines', variants: [med] }), 409);
+  assert.deepEqual(must(await boss.run('counts.start', { warehouse: W1, policy: 'live', scope: 'lines', variants: [med] }), 409).body.details, { reason: 'TRACKED_COUNT_NEEDS_FREEZE' });
   const live = rid(await boss.run('counts.start', { warehouse: W1, policy: 'live', scope: 'warehouse' }));
   must(await boss.run('counts.record', { session: live, lines: [{ variant: med, lots: [{ lot_no: 'IB5-A', qty: 6 }] }] }), 409);
   must(await boss.run('counts.cancel', { session: live, reason: 'تجربة' }), 200);
@@ -233,6 +235,7 @@ test('IB5 جرد الدفعات والقطع (V4): بالتجميد فقط، د�
   assert.equal(k.expected_qty, null);
   assert.equal(k.expected_lots, null);
   assert.equal(k.counted_lots.length, 3);
+  assert.equal(k.item.name, (await su.query('SELECT p.name FROM app.products p JOIN app.product_variants v ON v.product_id = p.id WHERE v.id = $1', [med])).rows[0].name);
   const b = must(await boss.get(`${P}/counts/${s}`), 200).body.items;
   assert.equal(b.find((x) => x.id === med).expected_lots.length, 2);
   assert.deepEqual(b.find((x) => x.id === ph).expected_units.map((x) => x.code).sort(), ['IB5A', 'IB5B']);

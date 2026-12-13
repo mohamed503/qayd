@@ -11,7 +11,7 @@ import { base, loadWarehouses, qty } from './inventory-common.js';
 /** يمرّر صنفاً من بطاقة الصنف إلى هذا القسم (زر «حركة الصنف»). */
 export const handoff = { product: null };
 
-const TYPES = [['opening', 'بضاعة أول المدة'], ['purchase_receipt', 'استلام مشتريات'], ['purchase_return', 'مرتجع مشتريات'], ['sale', 'بيع'],
+export const TYPES = [['opening', 'بضاعة أول المدة'], ['purchase_receipt', 'استلام مشتريات'], ['purchase_return', 'مرتجع مشتريات'], ['sale', 'بيع'],
   ['sale_return', 'مرتجع بيع'], ['adjustment', 'تسوية'], ['count_adjust', 'فرق جرد'], ['damage', 'تلف'], ['loss', 'فقد'],
   ['transfer_out', 'تحويل صادر'], ['transfer_in', 'تحويل وارد'], ['transfer_dispatch', 'إرسال تحويل'], ['transfer_receive', 'استلام تحويل']];
 

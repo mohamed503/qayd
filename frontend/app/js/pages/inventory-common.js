@@ -47,3 +47,22 @@ export function num(value) {
   const s = String(value ?? '').trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/٫/g, '.').replace(/,/g, '');
   return s === '' ? NaN : Number(s);
 }
+
+/** كل صفحات قراءة مرقّمة حتى النهاية (الفئات، البراندات، المخازن...). */
+export async function loadAll(path) {
+  let out = [];
+  let after = null;
+  do {
+    // eslint-disable-next-line no-await-in-loop
+    const page = await list(`${base()}${path}`, { after });
+    out = out.concat(page.items || []);
+    after = page.next || null;
+  } while (after);
+  return out;
+}
+
+/** أسماء الحالات المشتركة بين المناقلة والطلبات والجرد. */
+export const STATUS_WORDS = {
+  draft: 'مسودة', pending: 'بانتظار الاعتماد', approved: 'معتمدة', sent: 'في الطريق', partial: 'مستلمة جزئياً', received: 'مستلمة',
+  closed: 'مُقفلة', cancelled: 'ملغاة', open: 'مفتوح', accepted: 'مقبول', rejected: 'مرفوض', shipped: 'مشحون', released: 'محرَّر', expired: 'منتهٍ',
+};

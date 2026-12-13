@@ -95,6 +95,8 @@ export function classify(err, { command = false } = {}) {
     const [reason, ...rest] = detail.split(':');
     return reason === 'SERIAL_UNKNOWN' ? { code, details: { reason, serial: rest.join(':') } } : { code, details: { reason, warehouse: rest[0], serial: rest.slice(1).join(':') } };
   }
+  // B6: سببان تعرضهما الواجهة برسالة واضحة (رمز ثابت بلا بيانات): الجرد المتتبع يلزمه التجميد، وحد الطلبات المفتوحة للفرع.
+  if (code === 'STATE_CONFLICT' && (detail === 'TRACKED_COUNT_NEEDS_FREEZE' || detail === 'REQUEST_LIMIT')) return { code, details: { reason: detail } };
   if (code === 'SOD_CONFLICT') return { code, details: { pairs: String(err.message).replace(/^[^:]*: /, '').split(',') } };
   return { code };
 }

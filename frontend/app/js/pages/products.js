@@ -14,6 +14,9 @@ import { icon } from '../icons.js';
 import { money, int } from '../format.js';
 import { base, trackingChip, qty, num } from './inventory-common.js';
 import { handoff } from './movements.js';
+import { itemFilters, itemsQuery, forgetLookups } from '../components/item-picker.js';
+import { loadWarehouses } from './inventory-common.js';
+
 
 const FILTERS = [['', 'الكل'], ['serial', 'سيريال'], ['lot', 'دفعة']];
 
@@ -23,7 +26,7 @@ const barcodeCell = (code) => (code
   : h('span.qd-muted', {}, '—'));
 
 const COLUMNS = [
-  { key: 'name', label: 'الصنف', render: (p) => h('div', {}, h('div.qd-inv-name', {}, p.name), p.category ? h('div.qd-muted.qd-inv-sub', {}, p.category) : null) },
+  { key: 'name', label: 'الصنف', render: (p) => h('div', {}, h('div.qd-inv-name', {}, p.name), (p.category || p.brand) ? h('div.qd-muted.qd-inv-sub', {}, [p.category, p.brand].filter(Boolean).join(' · ')) : null) },
   { key: 'code', label: 'الرقم', render: (p) => h('span.qd-code', { dir: 'ltr' }, p.code || '') },
   { key: 'barcode', label: 'الباركود', render: (p) => barcodeCell(p.barcode) },
   { key: 'tracking', label: 'التتبع', render: (p) => trackingChip(p.tracking, { service: p.kind === 'service' }) },
@@ -35,33 +38,33 @@ const COLUMNS = [
 
 registerPage('products', (container) => {
   const canManage = hasAny(['catalog.manage']);
-  let q = '';
-  let tracking = '';
+  // B6: شريط الفلاتر المشترك مع مكوّن الاختيار (الفئة شجرياً، البراند، المخزن ورصيده، التتبع)، والبحث في الخادم
+  const f = { q: '', category: '', brand: '', tracking: '', warehouse: '', stock: '', le: 5 };
   let table = null;
+  let warehouses = null;
   const listBox = h('div');
-  const chips = h('div.qd-inv-filters');
+  const chips = h('div');
   const page = h('div.qd-page');
+  const filtered = () => Boolean(f.q || f.category || f.brand || f.tracking || f.warehouse);
 
-  function url() {
-    const params = new URLSearchParams();
-    if (q) params.set('q', q);
-    if (tracking) params.set('tracking', tracking);
-    const s = params.toString();
-    return `${base()}/items${s ? `?${s}` : ''}`;
-  }
+  const url = () => itemsQuery(f);
 
-  function paintChips() {
-    mount(chips, FILTERS.map(([k, label]) => h(`button.qd-inv-fchip${tracking === k ? '.qd-on' : ''}`, {
-      type: 'button', 'aria-pressed': tracking === k ? 'true' : 'false', on: { click: () => { tracking = k; paintChips(); load(); } },
-    }, label)));
+  async function paintChips() {
+    if (!warehouses) warehouses = (await loadWarehouses().catch(() => [])).filter((w) => w.status === 'active');
+    mount(chips, [
+      h('div.qd-inv-filters', {}, ...FILTERS.map(([k, label]) => h(`button.qd-inv-fchip${f.tracking === k ? '.qd-on' : ''}`, {
+        type: 'button', 'aria-pressed': f.tracking === k ? 'true' : 'false', on: { click: () => { f.tracking = k; paintChips(); load(); } },
+      }, label))),
+      itemFilters(f, (nf) => { Object.assign(f, nf); paintChips(); load(); }, { warehouses, withSearch: false, withTracking: false }),
+    ]);
   }
 
   function load() {
     table = renderTable(listBox, {
       columns: COLUMNS,
       fetchPage: (after) => list(url(), { after }),
-      emptyTitle: q || tracking ? 'لا نتائج' : 'لا أصناف بعد',
-      emptyMessage: q ? 'البحث بالاسم، أو برقم الصنف، أو بالباركود الكامل.' : (canManage ? 'أضف أول صنف من «+ صنف جديد».' : undefined),
+      emptyTitle: filtered() ? 'لا نتائج' : 'لا أصناف بعد',
+      emptyMessage: f.q ? 'البحث بالاسم، أو برقم الصنف، أو بالباركود الكامل.' : (canManage ? 'أضف أول صنف من «+ صنف جديد».' : undefined),
     });
     // الصف كله يفتح البطاقة (تفويض حدث واحد، فلا تتغير بنية الجدول المشترك)
   }
@@ -78,7 +81,7 @@ registerPage('products', (container) => {
     mount(page, [
       h('div.qd-inv-head', {}, h('h1', {}, 'الأصناف'),
         canManage ? h('button.qd-btn-primary', { type: 'button', on: { click: openAdd } }, '+ صنف جديد') : null),
-      h('div.qd-toolbar', {}, searchInput({ placeholder: 'ابحث بالاسم أو امسح الباركود...', onQuery: (v) => { q = v.trim(); load(); } })),
+      h('div.qd-toolbar', {}, searchInput({ placeholder: 'ابحث بالاسم أو امسح الباركود...', onQuery: (v) => { f.q = v.trim(); load(); } })),
       chips,
       listBox,
     ]);
@@ -121,7 +124,7 @@ registerPage('products', (container) => {
       h('div.qd-inv-ph', {},
         h('div.qd-inv-ico', {}, icon('package', { size: 26 })),
         h('div.qd-inv-grow', {}, h('h1', {}, p.name),
-          h('div.qd-inv-meta', {}, h('span.qd-code', { dir: 'ltr' }, p.code || ''), p.category ? h('span', {}, p.category) : null,
+          h('div.qd-inv-meta', {}, h('span.qd-code', { dir: 'ltr' }, p.code || ''), p.category ? h('span', {}, p.category) : null, p.brand ? h('span', {}, p.brand) : null,
             trackingChip(p.tracking?.kind, { expiry: p.tracking?.expiry, service }))),
         service ? null : h('button.qd-btn-secondary', { type: 'button', on: { click: () => { handoff.product = p; navigate('#/inventory/movements'); } } }, 'حركة الصنف')),
       service ? null : h('div.qd-coa-facts.qd-inv-facts', {},
@@ -154,12 +157,31 @@ registerPage('products', (container) => {
         after = pg.next || null;
       } while (after);
     } catch { /* الفئة اختيارية */ }
+    let brands = [];
+    try { const bp = await list(`${base()}/brands`); brands = (bp.items || []).filter((b) => b.status !== 'inactive'); } catch { /* البراند اختياري */ }
     const created = await openDialog((panel, close) => {
       const name = h('input', { name: 'name', required: true, maxlength: 160, autocomplete: 'off' });
       const kind = h('select', { name: 'kind' }, h('option', { value: 'goods' }, 'بضاعة'), h('option', { value: 'material' }, 'خامة'), h('option', { value: 'service' }, 'خدمة'));
       const category = h('select', { name: 'category' }, h('option', { value: '' }, 'بلا فئة'),
         ...categories.filter((c) => c.status === 'active').sort((a, b) => String(a.code).localeCompare(String(b.code)))
           .map((c) => h('option', { value: c.id }, `${c.code} ${c.name}`)));
+      const brand = h('select', { name: 'brand' }, h('option', { value: '' }, 'بلا براند'), ...brands.map((b) => h('option', { value: b.id }, b.name)));
+      const addBrand = h('button.qd-link-btn', { type: 'button', on: { click: async () => {
+        const nm = await openDialog((p2, c2) => {
+          const inp = h('input', { maxlength: 60, 'aria-label': 'اسم البراند' });
+          mount(p2, [h('h2', {}, 'براند جديد'), h('label.qd-inv-field', {}, h('span', {}, 'الاسم'), inp),
+            h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => c2(undefined) } }, 'إلغاء'),
+              h('button.qd-btn-primary', { type: 'button', on: { click: () => c2(inp.value.trim()) } }, 'إضافة'))]);
+          setTimeout(() => inp.focus(), 30);
+        });
+        if (!nm) return;
+        const r = await command(`${base()}/commands/catalog.create_brand`, { name: nm }, { intent: `catalog.create_brand:${nm}` });
+        if (!r.ok) { mount(err, errorBox(r.unknown ? 'لم تتأكد إضافة البراند. أعد فتح النافذة للتحقق.' : (r.error.code === 'CONFLICT' ? 'هذا البراند موجود.' : r.error.message))); return; }
+        const id = (r.result?.result || r.result).id;
+        brand.appendChild(h('option', { value: id, selected: true }, nm));
+        brand.value = id;
+        forgetLookups();
+      } } }, '+ براند');
       const unit = h('input', { name: 'unit', value: 'قطعة', required: true, maxlength: 20 });
       const price = h('input', { name: 'price', inputmode: 'decimal', dir: 'ltr', placeholder: '0.000' });
       const barcode = h('input', { name: 'barcode', dir: 'ltr', placeholder: 'فارغ = باركود داخلي يبدأ بـ 200', maxlength: 40 });
@@ -188,6 +210,7 @@ registerPage('products', (container) => {
           kind: kind.value, name: name.value.trim(), unit: unit.value.trim(), options: [],
           variants: [{ values: [], ...(barcode.value.trim() ? { barcodes: [barcode.value.trim()] } : {}) }],
           ...(category.value ? { category: category.value } : {}),
+          ...(brand.value ? { brand: brand.value } : {}),
           ...(price.value.trim() ? { price: num(price.value) } : {}),
           ...(!isService && t !== 'none' ? { tracking: t === 'serial' ? { track_serial: true, valuation: 'specific' } : { track_lot: true, ...(t === 'expiry' ? { track_expiry: true } : {}) } } : {}),
           ...(extra.length ? { units: extra.map((r) => ({ unit: r.unit.value.trim(), factor: num(r.factor.value), ...(r.price.value.trim() ? { price: num(r.price.value) } : {}) })) } : {}),
@@ -197,7 +220,7 @@ registerPage('products', (container) => {
         busy = false; submit.disabled = false;
         if (r.ok) { close(r.result?.result || r.result); return; }
         if (r.unknown) { mount(err, unknownOutcomeNotice(r.retry, { onSuccess: (res) => close(res?.result || res), onError: (e) => mount(err, errorBox(e.message)) })); return; }
-        const fe = ['name', 'unit', 'price', 'units', 'category', 'barcodes', 'variants'].map((f) => fieldErrorFor(r.error, f)).find(Boolean);
+        const fe = ['name', 'unit', 'price', 'units', 'category', 'brand', 'barcodes', 'variants'].map((f) => fieldErrorFor(r.error, f)).find(Boolean);
         mount(err, errorBox(fe || r.error.message));
       };
       const form = h('form.qd-inv-form', { novalidate: true, on: { submit: (e) => { e.preventDefault(); if (!busy && name.value.trim()) send(); } } },
@@ -205,6 +228,7 @@ registerPage('products', (container) => {
         h('p.qd-muted', {}, 'رقم الصنف والباركود الفارغ يُعطيان تلقائياً عند الحفظ.'),
         field('اسم الصنف *', name),
         h('div.qd-inv-grid', {}, field('النوع', kind), field('الفئة', category), field('الوحدة الأساسية *', unit), field('سعر البيع', price)),
+        h('div.qd-inv-grid', {}, field('البراند', brand, null), h('div.qd-inv-field', {}, h('span', {}, '\u00a0'), addBrand)),
         field('الباركود', barcode),
         field('التتبع', tracking, 'لا يتغير بعد أول حركة إلا بصلاحية خاصة.'),
         h('fieldset.qd-coa-fieldset', {}, h('legend', {}, 'وحدات أكبر'), unitsBox,
