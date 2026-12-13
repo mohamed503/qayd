@@ -38,6 +38,11 @@ export const COMPANY_READS = {
   // التحويلات والجرد (R4-04): فلاتر اختيارية في القائمة، وجرد أعمى في سطور الجلسة.
   '/api/v2/companies/{id}/transfers': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_transfers', page: 100, filters: [{ name: 'warehouse', type: 'uuid' }, { name: 'status', type: 'text' }] },
   '/api/v2/companies/{id}/transfers/{transfer}': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.read_transfer', page: 1, param: 'transfer' },
+  // فاتورة المناقلة (R6-2 ب): المسودات والتحويلات معاً، والفاتورة بأسماء الأصناف وقطعها.
+  '/api/v2/companies/{id}/transfer-docs': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_transfer_docs', page: 100, filters: [{ name: 'status', type: 'text' }] },
+  '/api/v2/companies/{id}/transfer-docs/{transfer}': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.read_transfer_doc', page: 1, param: 'transfer' },
+  '/api/v2/companies/{id}/request-drafts': { permissions: ['stock_requests.create'], scope: 'branch', fn: 'app.list_request_drafts', page: 100 },
+  '/api/v2/companies/{id}/request-drafts/{draft}': { permissions: ['stock_requests.create'], scope: 'branch', fn: 'app.read_request_draft', page: 1, param: 'draft' },
   '/api/v2/companies/{id}/counts': { permissions: ['audit.count', 'audit.approve'], scope: 'warehouse', fn: 'app.list_counts', page: 100, filters: [{ name: 'warehouse', type: 'uuid' }] },
   '/api/v2/companies/{id}/counts/{count}': { permissions: ['audit.count', 'audit.approve'], scope: 'warehouse', fn: 'app.read_count', page: 500, param: 'count', notFoundOnEmpty: true },
   // الدفعات والصلاحية (R4-05A)

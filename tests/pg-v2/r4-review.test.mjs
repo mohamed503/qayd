@@ -93,11 +93,15 @@ test('V4 الجرد بالمتغير يرفض صنفاً بدفعات أو سي�
   no500(app);
 });
 
-test('V5 تحويل صنف بسيريال يُرفض عند الإنشاء (لا تحويل معتمد لا يُرسل)', async () => {
-  const { app, boss, make } = await shop();
+test('V5 تحويل صنف بسيريال: يُنشأ، ولا يُرسل حتى تُختار قطعه (R6-2 ب)', async () => {
+  const { app, boss, make, staff } = await shop();
   const { v } = await make('هاتف تحويل', SER);
   must(await boss.run('stock.open', { warehouse: W1, lines: [{ variant: v, qty: 1, cost: 100, serials: [{ sn: 'TV-1' }] }] }), 200);
-  must(await boss.run('transfers.create', { from: W1, to: W2, transit: TR1, lines: [{ variant: v, qty: 1 }] }), 409);
+  const t = must(await boss.run('transfers.create', { from: W1, to: W2, transit: TR1, lines: [{ variant: v, qty: 1 }] }), 200).body.result.id;
+  must(await (await staff('branch_manager')).run('transfers.approve', { transfer: t }), 200);
+  must(await boss.run('transfers.dispatch', { transfer: t }), 409);
+  must(await boss.run('transfers.pick', { transfer: t, line: 1, units: ['TV-1'] }), 200);
+  must(await boss.run('transfers.dispatch', { transfer: t }), 200);
   no500(app);
 });
 

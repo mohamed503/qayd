@@ -65,6 +65,8 @@ for (const t of ['numbering_schemes', 'code_counters']) LEDGER[t] = ['tenant'];
 STOCK.stock_drafts = ['tenant'];
 // R6-2B: البراندات جدول شركة
 KATALOG.brands = ['tenant'];
+// R6-2B: قطع التحويل جدول شركة
+STOCK.stock_transfer_units = ['tenant'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],

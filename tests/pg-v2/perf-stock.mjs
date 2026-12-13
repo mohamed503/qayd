@@ -17,7 +17,7 @@ test('perf: stock', { timeout: 900000 }, async () => {
   const { name, su } = await database();
   const tok = crypto.createHash('sha256').update('seed-token:u1').digest();
   await su.query(`BEGIN; SET LOCAL session_replication_role = replica;
-    INSERT INTO app.products (company_id, id, kind, name, base_unit) SELECT '${C1}', md5('p' || i)::uuid, 'goods', 'p' || i, 'قطعة' FROM generate_series(1, 20000) i;
+    INSERT INTO app.products (company_id, id, kind, name, base_unit, code) SELECT '${C1}', md5('p' || i)::uuid, 'goods', 'p' || i, 'قطعة', i::text FROM generate_series(1, 20000) i;
     INSERT INTO app.product_variants (company_id, id, product_id, combo_key) SELECT '${C1}', md5('v' || i)::uuid, md5('p' || i)::uuid, '' FROM generate_series(1, 20000) i;
     INSERT INTO app.stock_balances (company_id, warehouse_id, variant_id, on_hand, value, seq)
       SELECT '${C1}', w.id, md5('v' || i)::uuid, 12, 12, 12 FROM app.warehouses w, generate_series(1001, 20000) i WHERE w.company_id = '${C1}';

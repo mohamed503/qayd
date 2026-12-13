@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -172,6 +172,21 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'transfers.receive', { transfer: tr.id, lines: [{ line: 1, qty: 1 }] }, { action: 'stock_transfer_received', entity: 'transfer' });
   const tr2 = await run(boss, 'transfers.create', { from: W, to: ID.warehouse(1, 2), lines: [{ variant: v2, qty: 1 }] }, { action: 'stock_transfer_created', entity: 'transfer' });
   await run(boss, 'transfers.cancel', { transfer: tr2.id, reason: 'إلغاء اختبار' }, { action: 'stock_transfer_cancelled', entity: 'transfer' });
+  // R6-2B: قطع التحويل، ومسودات فاتورة المناقلة والطلب من فرع
+  const pSer = await run(boss, 'catalog.create_product', { kind: 'goods', name: 'هاتف C1', unit: 'قطعة', activity: ID.activity(1), options: [], variants: [{ values: [] }], tracking: { track_serial: true } }, { action: 'product_created', entity: 'product' });
+  const vSer = (await app.su.query('SELECT id FROM app.product_variants WHERE product_id = $1', [pSer.id])).rows[0].id;
+  must(await boss.run('stock.open', { warehouse: W, lines: [{ variant: vSer, qty: 1, cost: 100, serials: [{ sn: 'C1SN1' }] }] }), 200);
+  const tr3 = await run(boss, 'transfers.create', { from: W, to: ID.warehouse(1, 2), lines: [{ variant: vSer, qty: 1 }] }, { action: 'stock_transfer_created', entity: 'transfer' });
+  await run(boss, 'transfers.pick', { transfer: tr3.id, line: 1, units: ['C1SN1'] }, { action: 'stock_transfer_units_picked', entity: 'transfer' });
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Tripoli' });
+  const td = await run(boss, 'transfer_drafts.save', { from: W, to: ID.warehouse(1, 2), date: day, lines: [{ variant: v2, qty: 1 }] }, { action: 'stock_draft_saved', entity: 'stock_draft' });
+  await run(boss, 'transfer_drafts.submit', { draft: td.id, version: 1 }, { action: 'stock_transfer_created', entity: 'transfer' });
+  const td2 = await run(boss, 'transfer_drafts.save', { from: W, to: ID.warehouse(1, 2), date: day, lines: [] }, { action: 'stock_draft_saved', entity: 'stock_draft' });
+  await run(boss, 'transfer_drafts.delete', { draft: td2.id, version: 1 }, { action: 'stock_draft_deleted', entity: 'stock_draft' });
+  const rd = await run(boss, 'request_drafts.save', { branch: ID.branch(1), supplier_branch: ID.branch(1, 2), kind: 'ship_here', date: day, lines: [{ variant: v2, qty: 1 }] }, { action: 'stock_draft_saved', entity: 'stock_draft' });
+  await run(boss, 'request_drafts.submit', { draft: rd.id, version: 1 }, { action: 'stock_request_created', entity: 'stock_request' });
+  const rd2 = await run(boss, 'request_drafts.save', { branch: ID.branch(1), supplier_branch: ID.branch(1, 2), kind: 'ship_here', date: day, lines: [] }, { action: 'stock_draft_saved', entity: 'stock_draft' });
+  await run(boss, 'request_drafts.delete', { draft: rd2.id, version: 1 }, { action: 'stock_draft_deleted', entity: 'stock_draft' });
   const cnt = await run(boss, 'counts.start', { warehouse: W, policy: 'live', scope: 'warehouse' }, { action: 'count_started', entity: 'count' });
   await run(boss, 'counts.record', { session: cnt.id, lines: [{ variant: v2, qty: 4 }] }, { action: 'count_recorded', entity: 'count' });
   await run(boss, 'counts.approve', { session: cnt.id, reason: 'اعتماد جرد' }, { action: 'count_approved', entity: 'count' });

@@ -114,6 +114,8 @@ const FILL = `
   INSERT INTO app.serial_units (company_id, id, variant_id, lot_id, warehouse_id, disposition) VALUES
     ('${ID.company(1)}', '${uid(985001)}', '${uid(981010)}', '${uid(984001)}', '${ID.warehouse(1)}', 'stock'),
     ('${ID.company(2)}', '${uid(985011)}', '${uid(981012)}', '${uid(984011)}', '${ID.warehouse(2)}', 'stock');
+  INSERT INTO app.stock_transfer_units (company_id, transfer_id, line_no, unit_id, state) VALUES
+    ('${ID.company(1)}', '${uid(983001)}', 1, '${uid(985001)}', 'picked'), ('${ID.company(2)}', '${uid(983011)}', 1, '${uid(985011)}', 'picked'); -- R6-2B
   INSERT INTO app.serial_identifiers (company_id, unit_id, kind, value) VALUES
     ('${ID.company(1)}', '${uid(985001)}', 'sn', 'SN985001');
   INSERT INTO app.movement_serials (company_id, warehouse_id, variant_id, seq, unit_id) VALUES
@@ -240,7 +242,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       'writedown', 1, e.id, 'تخفيض', '${ID.user(1)}', '${uid(1)}'
     FROM app.journal_entries e WHERE e.company_id IN ('${ID.company(1)}', '${ID.company(2)}') AND e.source_id IN ('${uid(988201)}', '${uid(988202)}')`);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 372); // R6-2B: ‏2 (البراند: الشركة، والصنف ببراند) · R6-2: ‏3 (مسودة أول المدة: الشركة، المخزن، المستند) · R6-1: ‏4 (العروض 2، العدّاد 1، نوع المستند 1) · R5-7: ‏20 (اللقطة 4، التجميع 3، العلامة 1، الختم 2، القائمة 2، رموز الضريبة 1، أسعارها 2، مجموعاتها 1، قواعدها 2، لقطتها 2) · R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
+  assert.equal(fks.length, 377); // R6-2B: ‏7 (البراند: الشركة، والصنف ببراند؛ قطع التحويل: الشركة، السطر، القطعة؛ مسودة المناقلة: الوجهة؛ مسودة الطلب: الفرع) · R6-2: ‏3 (مسودة أول المدة: الشركة، المخزن، المستند) · R6-1: ‏4 (العروض 2، العدّاد 1، نوع المستند 1) · R5-7: ‏20 (اللقطة 4، التجميع 3، العلامة 1، الختم 2، القائمة 2، رموز الضريبة 1، أسعارها 2، مجموعاتها 1، قواعدها 2، لقطتها 2) · R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
   const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|treasuries_company_id_(fkey|account_id|register_id)|dimension_set_items_company_id_definition_id_value_id|document_taxes_)/;
   // R4-3: claim الحجز بسلة أيضاً يرفضه قيد المصدر الواحد قبل المفتاح
@@ -280,6 +282,9 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.variant_barcodes') row.barcode = `X${k}`;
     if (fk.src === 'app.stock_documents') row.no = 900 + k;
     if (fk.src === 'app.stock_drafts') { row.lines = JSON.stringify(row.lines); if (!fk.cols.includes('document_id')) { row.status = 'draft'; row.document_id = null; } } // R6-2: السطور JSON، والمستند فريد فالنسخة مسودة كي لا يسبق التفردُ المفتاحَ الأجنبي
+    if (fk.src === 'app.stock_drafts' && fk.cols.includes('to_warehouse_id')) row.kind = 'transfer'; // R6-2B: الوجهة لمسودة المناقلة وحدها
+    if (fk.src === 'app.stock_drafts' && fk.cols.includes('branch_id')) Object.assign(row, { kind: 'request', warehouse_id: null, head: '{}' }); // R6-2B: مسودة الطلب بفرع بلا مخزن
+    if (fk.src === 'app.stock_transfer_units') row.state = 'received'; // R6-2B: القطعة المفتوحة فريدة، فالنسخة مستلمة كي لا يسبق التفردُ المفتاحَ الأجنبي
     if (fk.src === 'app.stock_movements') row.seq = 900 + k;
     if (fk.src === 'app.brands') row.name = `B${k}`; // R6-2B: الاسم فريد في الشركة
     if (fk.src === 'app.reservations') row.no = 900 + k;
@@ -344,7 +349,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (err.code !== '23503') throw new Error(`${fk.name}: ${err.code} ${err.message}`);
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 197); // R6-2B: ‏1 مركّب (الصنف ببراند) · R6-2: ‏2 مركّبة (المخزن والمستند) · R5-7: ‏10 مركّبة · R5-6: ‏18 مركّبة · R5-4: ‏24 مركّبة · R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
+  assert.equal(crossed, 201); // R6-2B: ‏5 مركّبة (الصنف ببراند، سطر التحويل، القطعة، وجهة المناقلة، فرع الطلب) · R6-2: ‏2 مركّبة (المخزن والمستند) · R5-7: ‏10 مركّبة · R5-6: ‏18 مركّبة · R5-4: ‏24 مركّبة · R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });
