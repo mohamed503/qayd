@@ -140,7 +140,8 @@ test('A7 تراكم كبير يُختم بخطوات محدودة والعامل
   do { r = await step(); n += 1; } while (r.more && n < 20);
   assert.ok(n > 3 || !r.more);
   await app.su.query('RESET ROLE');
-  await app.su.query("UPDATE app.jobs SET available_at = now() - interval '1 second' WHERE kind = 'audit.seal'");
+  // R6-3: العامل يأخذ أقدم مهمة متاحة؛ مهام القالب أقدم من «الآن - ثانية» في التشغيل الكامل، فمهمة الختم تُقدَّم عليها صراحة
+  await app.su.query("UPDATE app.jobs SET available_at = (SELECT min(available_at) FROM app.jobs) - interval '1 second' WHERE kind = 'audit.seal'");
   await app.worker.jobOnce();
   assert.equal(await app.count('audit_events', "tx < (SELECT sealed_upto FROM app.audit_state)"), await app.count('audit_events', "action = 'bulk'"));
   assert.equal((await verify(app)).ok, true);

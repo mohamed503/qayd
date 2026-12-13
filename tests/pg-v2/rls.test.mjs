@@ -67,6 +67,8 @@ STOCK.stock_drafts = ['tenant'];
 KATALOG.brands = ['tenant'];
 // R6-2B: قطع التحويل جدول شركة
 STOCK.stock_transfer_units = ['tenant'];
+// R6-3: مسودات القيد اليدوي والأرصدة الافتتاحية جداول شركة
+for (const t of ['journal_drafts', 'opening_drafts']) LEDGER[t] = ['tenant'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],

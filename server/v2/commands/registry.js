@@ -88,6 +88,10 @@ const dimsMap = (v, f) => {
   return out;
 };
 const journalLine = object({ account: uuid, debit: optional(amountText), credit: optional(amountText), branch: uuid, cost_center: optional(uuid), dimensions: optional(dimsMap), memo: optional(text(1, 200)) });
+// R6-3: سطر مسودة القيد: كل حقل اختياري (المسودة تُحفظ ناقصة)، والفحص الكامل عند الترحيل.
+const journalDraftLine = object({ account: optional(uuid), debit: optional(amountText), credit: optional(amountText), branch: optional(uuid), cost_center: optional(uuid), dimensions: optional(dimsMap), memo: optional(text(1, 200)) });
+const openingDraftLine = object({ event: optional(key), amount: optional(amountTx), currency: optional(match(/^[A-Z]{3}$/)), treasury_id: optional(uuid), party: optional(uuid),
+  employee: optional(uuid), due_date: optional(dateText), direction: optional(oneOf('debit', 'credit')), advance: optional(flag), description: optional(text(1, 300)) });
 const journalLines = (v, f) => (Array.isArray(v) && v.length >= 2 && v.length <= 200 ? v.map((x) => journalLine(x, f)) : bad(f));
 
 export const COMMANDS = {
@@ -191,6 +195,10 @@ export const COMMANDS = {
   // الأرصدة الافتتاحية (R5-08): بند واحد من ورقة معتمدة؛ المبلغ بعملته حتى 6 منازل
   'opening.post': company({ event: key, branch: uuid, date: dateText, amount: amountTx, currency: optional(match(/^[A-Z]{3}$/)), treasury_id: optional(uuid), party: optional(uuid),
     employee: optional(uuid), due_date: optional(dateText), direction: optional(oneOf('debit', 'credit')), advance: optional(flag), description: optional(text(1, 300)) }),
+  // R6-3 الجزء أ: مستند الافتتاح بمسودة؛ السطر كبند opening.post بلا فرع ولا تاريخ (من الرأس)، وكل حقل اختياري في المسودة
+  'opening.save_draft': company({ draft: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, date: dateText, note: optional(text(1, 300)), lines: list(openingDraftLine, 300) }),
+  'opening.delete_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),
+  'opening.post_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),
   'customers.create': company({ name, phone, branch: uuid }),
   'customers.update': company({ customer: uuid, name, phone, verified: flag, reason }, { needsVersion: true }),
   'reservations.reserve': company({ branch: uuid, warehouse: uuid, customer: uuid, source: oneOf('phone', 'whatsapp', 'facebook', 'walk_in', 'storefront', 'other'),
@@ -243,7 +251,7 @@ export const COMMANDS = {
   'accounts.update': company({ account: uuid, name, reason }, { needsVersion: true }),
   'accounts.set_status': company({ account: uuid, status: oneOf('active', 'inactive'), reason }, { needsVersion: true }),
   'cost_centers.create': company({ name, parent: optional(uuid) }),
-  'dimensions.define': company({ key, name: text(1, 60), values: optional(list(object({ name }), 200)) }),
+  'dimensions.define': company({ key: optional(key), name: text(1, 60), values: optional(list(object({ name }), 200)) }),
   'dimensions.add_value': company({ dimension: uuid, name }),
   'accounting.set_profile': company({ fiscal_start_month: optional(int(1, 12)), rounding_cap: optional(positive), tax_regime: optional(key), reason }, { needsVersion: true }),
   'accounting.map_role': company({ role: key, account: optional(uuid), branch: optional(uuid), activity: optional(uuid), category: optional(uuid),
@@ -258,6 +266,10 @@ export const COMMANDS = {
   'periods.open_year': company({}),
   'periods.lock_branch': company({ branch: uuid, through: dateText }),
   'accounts.require_dimension': company({ account: uuid, dimension: key }),
+  // R6-3 الجزء أ: القيد اليدوي مسودةً (الترحيل بالرمز عبر journal.post)
+  'journal.save_draft': company({ draft: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, date: dateText, description: optional(text(1, 300)), reason: optional(text(1, 300)), lines: list(journalDraftLine, 200) }),
+  'journal.delete_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),
+  'journal.post_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1), reason }),
   'org.create_company': account({ group: optional(uuid), name, currency: match(/^[A-Z]{3}$/), timezone: match(/^[A-Za-z0-9_+/-]{3,60}$/),
     activity: place({ sector: match(/^[a-z][a-z0-9_]{1,39}$/) }), branch: place(), warehouse: place() }),
   'org.group_add_member': account({ group: uuid, user: uuid }),

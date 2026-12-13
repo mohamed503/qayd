@@ -69,6 +69,15 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/journal-sources': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'branch', fn: 'app.list_entries_by_source', page: 100, filters: [{ name: 'type', type: 'text' }, { name: 'source', type: 'uuid' }] },
   '/api/v2/companies/{id}/accounting/why': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.explain_account', page: 1, filters: [{ name: 'role', type: 'text' }, { name: 'date', type: 'date' }, { name: 'branch', type: 'uuid' }, { name: 'activity', type: 'uuid' }, { name: 'category', type: 'uuid' }, { name: 'warehouse_kind', type: 'text' }] },
   '/api/v2/companies/{id}/fiscal-years': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_fiscal_years', page: 100 },
+  // R6-3 الجزء أ: الأبعاد الإلزامية لكل حساب، وأقفال الفروع
+  '/api/v2/companies/{id}/dimension-rules': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_dimension_rules', page: 100 },
+  '/api/v2/companies/{id}/journal-drafts': { permissions: ['journal.post'], scope: 'branch', fn: 'app.list_journal_drafts', page: 100, filters: [{ name: 'status', type: 'text' }] },
+  '/api/v2/companies/{id}/journal-drafts/{draft}': { permissions: ['journal.post'], scope: 'branch', fn: 'app.read_journal_draft', page: 1, param: 'draft' },
+  '/api/v2/companies/{id}/journal-book': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'branch', fn: 'app.list_journal_book', page: 100, filters: [{ name: 'kind', type: 'text' }, { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
+  '/api/v2/companies/{id}/opening-drafts': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_opening_drafts', page: 100, filters: [{ name: 'status', type: 'text' }] },
+  '/api/v2/companies/{id}/opening-drafts/{draft}': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.read_opening_draft', page: 1, param: 'draft' },
+  '/api/v2/companies/{id}/accounting-profile': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.read_accounting_profile', page: 1 },
+  '/api/v2/companies/{id}/branch-locks': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_branch_locks', page: 100 },
   // الأطراف والخزائن والبنود المفتوحة والسندات (R5-04)
   '/api/v2/companies/{id}/parties': { permissions: ['customers.view', 'procurement.view', 'reports.finance'], scope: 'any', fn: 'app.list_parties', page: 100, filters: [{ name: 'role', type: 'text' }] },
   '/api/v2/companies/{id}/parties/{party}/statement': { permissions: ['reports.finance', 'customers.view'], scope: 'branch', fn: 'app.read_party_statement', page: 1, param: 'party', filters: [{ name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },

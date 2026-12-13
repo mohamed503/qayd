@@ -17,7 +17,7 @@ const START = async () => {
 const last = async (app, action = null) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, (action = $1) DESC NULLS LAST, id DESC LIMIT 1', [action])).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -287,6 +287,11 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(keeperX, 'payroll.pay', { run: runX.id, treasury: tX.id, date: dayX }, { action: 'payroll_paid', entity: 'payroll_run' });
   // R5-8: بند افتتاح (عربون حجز: بلا طرف ولا خزينة)
   await run(boss, 'opening.post', { event: 'opening_customer_deposit', branch: ID.branch(1), date: dayX, amount: 5, description: 'عربون افتتاحي C1' }, { action: 'journal_opening_posted', entity: 'journal_entry' });
+  // R6-3: مستند الافتتاح بمسودة (كله أو لا شيء)
+  const odX = await run(boss, 'opening.save_draft', { branch: ID.branch(1), date: dayX, lines: [{ event: 'opening_customer_deposit', amount: 3 }] }, { action: 'opening_draft_saved', entity: 'opening_draft' });
+  await run(boss, 'opening.post_draft', { draft: odX.id, version: 1 }, { action: 'opening_draft_posted', entity: 'opening_draft' });
+  const od2X = await run(boss, 'opening.save_draft', { branch: ID.branch(1), date: dayX, lines: [] }, { action: 'opening_draft_saved', entity: 'opening_draft' });
+  await run(boss, 'opening.delete_draft', { draft: od2X.id, version: 1 }, { action: 'opening_draft_deleted', entity: 'opening_draft' });
   await app.su.query(`INSERT INTO app.accounting_templates (key, version, name, review_kind, reviewed_at) VALUES ('general', 3, 'عام 3', 'claude_professional', now());
     INSERT INTO app.template_accounts SELECT template_key, 3, code, name, type, parent_code, is_posting, control_kind, term FROM app.template_accounts WHERE template_key = 'general' AND version = 2;
     INSERT INTO app.template_role_accounts SELECT template_key, 3, role, code FROM app.template_role_accounts WHERE template_key = 'general' AND version = 2;`); // R6-1: v2 هو الافتراضي
@@ -296,6 +301,12 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const a3101 = (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '3101001'", [ID.company(1)])).rows[0].id;
   const jeX = await run(boss, 'journal.post', { branch: ID.branch(1), date: dayX, description: 'قيد C1', reason: 'إثبات C1', lines: [{ account: a5130, debit: '10.000', branch: ID.branch(1) }, { account: a3101, credit: '10.000', branch: ID.branch(1) }] }, { action: 'journal_posted', entity: 'journal_entry' });
   await run(boss, 'journal.reverse', { entry: jeX.id, date: dayX, reason: 'عكس C1' }, { action: 'journal_reversed', entity: 'journal_entry' });
+  // R6-3: القيد مسودةً (تُحفظ غير متوازنة، ثم تُرحّل بالرمز عبر journal.post)
+  const jdX = await run(boss, 'journal.save_draft', { branch: ID.branch(1), date: dayX, lines: [{ account: a5130, debit: '7.000' }] }, { action: 'journal_draft_saved', entity: 'journal_draft' });
+  await run(boss, 'journal.save_draft', { draft: jdX.id, version: 1, branch: ID.branch(1), date: dayX, reason: 'مسودة C1', lines: [{ account: a5130, debit: '7.000' }, { account: a3101, credit: '7.000' }] }, { action: 'journal_draft_saved', entity: 'journal_draft' });
+  await run(boss, 'journal.post_draft', { draft: jdX.id, version: 2 }, { action: 'journal_draft_posted', entity: 'journal_draft' });
+  const jd2X = await run(boss, 'journal.save_draft', { branch: ID.branch(1), date: dayX, lines: [] }, { action: 'journal_draft_saved', entity: 'journal_draft' });
+  await run(boss, 'journal.delete_draft', { draft: jd2X.id, version: 1 }, { action: 'journal_draft_deleted', entity: 'journal_draft' });
   const yrX = await run(boss, 'periods.open_year', {}, { action: 'fiscal_year_opened', entity: 'fiscal_year' });
   const yestX = (await app.su.query("SELECT ((now() AT TIME ZONE 'Africa/Tripoli')::date - 1)::text AS d")).rows[0].d;
   await run(boss, 'periods.lock_branch', { branch: ID.branch(1), through: yestX }, { action: 'branch_locked', entity: 'branch_lock' });

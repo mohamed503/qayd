@@ -41,6 +41,8 @@ async function world(indexes) {
   const app = await connect(name, 'qayd_app');
   const cutoff = (await su.query("SELECT (date_trunc('month', now() AT TIME ZONE 'Africa/Tripoli') - interval '1 day')::date::text AS d")).rows[0].d;
   const data = fakeV1Opening({ cutoff });
+  // R6-3: تصفية opening_equity عبر journal.post صارت تطلب الرمز؛ مشغّل الأداة يدخل برمز الهاتف
+  await su.query('UPDATE app.sessions SET mfa_at = now(), reauth_at = now() WHERE user_id = $1', [ID.user(1)]);
   const out = [];
   for (const [k, i] of indexes.entries()) {
     const ids = await transferred(su, k + 1);

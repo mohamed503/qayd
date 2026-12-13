@@ -222,6 +222,7 @@ test('A6 (R2-04 §9) إعادة الفحص عند التنفيذ: الفترة �
   must(await boss.run('periods.lock_branch', { branch: B1, through: yest }), 200);
   const before = await entries(su);
   assert.equal(must(await other.run('approvals.decide', { request: res.id, decision: 'approve' }), 409).body.error, 'STATE_CONFLICT');
+  await su.query('UPDATE app.sessions SET mfa_at = now(), reauth_at = now() WHERE user_id = $1', [ID.user(1)]); // R6-3: تنفيذ journal.post يطلب الرمز، فجلسة u1 موثقة ليصل الفحص إلى الفترة
   assert.equal((await fails(directDecide(su, res.id), 'QDSTA')).detail, 'PERIOD_CLOSED');
   const r = await request(su, res.id);
   assert.deepEqual([r.status, r.executing_op], ['pending', null]);

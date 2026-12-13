@@ -69,6 +69,10 @@ const ENGINE = { 23505: 'CONFLICT', 23503: 'VALIDATION' };
 
 const own = (map, key) => (Object.hasOwn(map, key ?? '') ? map[key] : undefined);
 
+const ACCOUNTING_REASONS = new Set(['PERIOD_CLOSED', 'NO_PERIOD', 'LOCK_BACKWARD', 'SOURCE_DOCUMENT', 'ALREADY_REVERSED', 'REVERSAL_OF_REVERSAL',
+  'YEAR_CLOSED', 'YEAR_NOT_READY', 'PREVIOUS_OPEN', 'LATER_CLOSED', 'CLOSE_BLOCKED', 'PERIOD_NOT_OPEN', 'PERIOD_NOT_CLOSED', 'FISCAL_YEAR_EXISTS', 'ALREADY_POSTED',
+  'YEAR_CLOSE_TOO_LARGE', 'NO_ACCOUNT_FOR_ROLE', 'FX_RATE_MISSING', 'FX_RATE_STALE', 'FX_POLICY_MISSING', 'NO_ACCOUNTING_PROFILE']);
+
 /** أي خطأ ⇒ رمز من الجدول وتفاصيل آمنة. غير المعروف INTERNAL بلا تفاصيل. command: أخطاء قيود القاعدة ترد برمزها. */
 export function classify(err, { command = false } = {}) {
   if (err instanceof OutcomeUnknownError) return { code: 'OUTCOME_UNKNOWN' };
@@ -85,7 +89,11 @@ export function classify(err, { command = false } = {}) {
   const detail = String(err.detail ?? '');
   if (code === 'VERSION_CONFLICT') return { code, details: { currentVersion: Number(detail) } };
   if (code === 'OPERATION_TIME_INVALID') return { code, details: { serverTime: Number(detail) } };
-  if (err.code === 'QDVAL') return { code, field: detail };
+  // R6-3: سبب الرفض ورقم السطر (HINT = السبب[:السطر]) لتعرض الواجهة جملة واضحة بدل «بيانات غير صحيحة».
+  if (err.code === 'QDVAL') {
+    const m = /^([A-Z_]+)(?::(\d+))?$/.exec(String(err.hint ?? ''));
+    return m ? { code, field: detail, details: { reason: m[1], ...(m[2] ? { line: Number(m[2]) } : {}) } } : { code, field: detail };
+  }
   if (code === 'GRANT_REFUSED') {
     const [reason, keys = ''] = detail.split(':');
     return { code, details: { reason, keys: keys.split(',').filter(Boolean) } };
@@ -97,6 +105,11 @@ export function classify(err, { command = false } = {}) {
   }
   // B6 و0068: أسباب تعرضها الواجهة برسالة واضحة (رمز ثابت بلا بيانات): الجرد المتتبع يلزمه التجميد، وحد الطلبات المفتوحة، والفرع المورّد لا يشارك التوفر أو بلا مخزن بيع.
   if (code === 'STATE_CONFLICT' && ['TRACKED_COUNT_NEEDS_FREEZE', 'REQUEST_LIMIT', 'BRANCH_NOT_SHARING', 'SUPPLIER_NO_WAREHOUSE'].includes(detail)) return { code, details: { reason: detail } };
+  // R6-3: أسباب الفترات والقيود؛ HINT يميّز ما يجمعه DETAIL (الفترة المقفلة نهائياً أو مبدئياً أو قفل الفرع).
+  if (code === 'STATE_CONFLICT' && ACCOUNTING_REASONS.has(detail)) {
+    const m = /^([A-Z_]+)(?::(\d+))?$/.exec(String(err.hint ?? ''));
+    return { code, details: { reason: m ? m[1] : detail, ...(m?.[2] ? { line: Number(m[2]) } : {}) } };
+  }
   if (code === 'SOD_CONFLICT') return { code, details: { pairs: String(err.message).replace(/^[^:]*: /, '').split(',') } };
   return { code };
 }
