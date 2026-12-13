@@ -470,6 +470,7 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
   .qd-je-bar > div:last-child { flex-basis: 100%; margin-inline-start: 0; }
   .qd-je-lines select.qd-je-acc { min-width: 180px; }
   .qd-per-actions { justify-content: flex-start; }
-  /* R6-3: ورقة الحساب على الجوال فيها زر الإضافة، فالزر العائم (R6-1) لا يظهر كي لا يتداخل معها */
-  .qd-coa-fab { display: none; }
+  /* R6-3: ورقة الحساب على الجوال فيها زر الإضافة، فالزر العائم في دليل الحسابات وحده لا يظهر كي لا يتداخل معها.
+     شجرة الفئات والفروع تبقي زرها العائم (.qd-coa-fab) كما في R6-1. */
+  .qd-coa-fab.qd-acc-fab { display: none; }
 }

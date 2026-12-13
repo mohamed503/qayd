@@ -75,7 +75,7 @@ registerPage('accounts', (container) => {
   const searchBox = h('input.qd-search-input', { type: 'search', placeholder: 'ابحث بالاسم أو الرقم', autocomplete: 'off', 'aria-label': 'بحث في الدليل' });
   const treeBox = h('section.qd-card.qd-coa-tree', { 'aria-label': 'دليل الحسابات' }, h('div.qd-loading', {}, 'تحميل...'));
   const detail = h('aside.qd-card.qd-coa-detail', { 'aria-live': 'polite' });
-  const fab = h('button.qd-btn-primary.qd-coa-fab', { type: 'button', on: { click: () => openAdd(byId.get(selectedId)) } });
+  const fab = h('button.qd-btn-primary.qd-coa-fab.qd-acc-fab', { type: 'button', on: { click: () => openAdd(byId.get(selectedId)) } });
   fab.hidden = true;
 
   mount(container, h('div.qd-page', {},
@@ -123,18 +123,19 @@ registerPage('accounts', (container) => {
     fab.hidden = !canAdd(a);
     if (!a) { mount(detail, h('p.qd-muted', {}, 'اختر حساباً من الشجرة لترى تفاصيله.')); return; }
     fab.textContent = `+ إضافة تحت «${a.name}»`;
-    mount(detail, detailContent(a, () => {}));
+    mount(detail, detailContent(a, (go) => go()));
   }
 
-  /** محتوى التفاصيل: في العمود الجانبي، أو في ورقة الجوال (done يغلق الورقة قبل فتح نافذة أخرى). */
-  function detailContent(a, done) {
+  /** محتوى التفاصيل: في العمود الجانبي، أو في ورقة الجوال. run(go) ينفّذ go فوراً في العمود الجانبي، وفي الورقة
+   *  يُغلقها أولاً ثم ينفّذ go بعد انتهاء الإغلاق فعلاً، فلا تجتمع نافذتان مفتوحتان (R6-3). */
+  function detailContent(a, run) {
     const chain = ancestors(a).slice(0, -1).map((x) => x.name).join(' ‹ ') || 'المستوى الأول';
     const reason = !canManage ? 'لا تملك صلاحية إضافة حسابات.'
       : a.is_posting ? 'هذا حساب ترحيلي، لا تُضاف تحته حسابات.'
         : a.status !== 'active' ? 'الحساب موقوف، لا تُضاف تحته حسابات.'
           : 'المستوى الرابع هو الأخير.';
     const required = rules.get(a.id) || [];
-    const btn = (label, fn, cls = 'qd-btn-secondary') => h(`button.${cls}`, { type: 'button', on: { click: () => { done(); fn(a); } } }, label);
+    const btn = (label, fn, cls = 'qd-btn-secondary') => h(`button.${cls}`, { type: 'button', on: { click: () => run(() => fn(a)) } }, label);
     return [
       h('span.qd-muted', {}, 'الحساب المختار'),
       h('h2', {}, a.name),
@@ -150,7 +151,7 @@ registerPage('accounts', (container) => {
       a.is_posting ? h('div.qd-coa-dims', {}, h('span.qd-muted', {}, 'أبعاد إلزامية: '),
         required.length ? required.map((d) => h('span.qd-chip.qd-chip-info', {}, d.name,
           // R6-3: إلغاء الإلزام بسبب، لبُعد أُضيف بالخطأ
-          canManage ? h('button.qd-chip-x', { type: 'button', 'aria-label': `إلغاء إلزام «${d.name}»`, on: { click: () => { done(); releaseDimension(a, d); } } }, '✕') : null))
+          canManage ? h('button.qd-chip-x', { type: 'button', 'aria-label': `إلغاء إلزام «${d.name}»`, on: { click: () => run(() => releaseDimension(a, d)) } }, '✕') : null))
           : h('span.qd-muted', {}, 'لا شيء')) : null,
       canAdd(a)
         ? [btn(`+ إضافة حساب تحت «${a.name}»`, openAdd, 'qd-btn-primary.qd-btn-block'),
@@ -164,10 +165,11 @@ registerPage('accounts', (container) => {
   }
 
   function openSheet(a) {
+    // الإجراء المختار يُعاد من وعد الورقة، فيُنفَّذ بعد إغلاقها لا قبله
     openDialog((panel, close) => {
-      mount(panel, h('div.qd-coa-sheet', {}, detailContent(a, () => close(undefined)),
+      mount(panel, h('div.qd-coa-sheet', {}, detailContent(a, (go) => close(go)),
         h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(undefined) } }, 'إغلاق'))));
-    });
+    }).then((go) => { if (typeof go === 'function') go(); });
   }
 
   async function act(type, payload, expected, ok) {
