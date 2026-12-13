@@ -368,6 +368,31 @@ tr.sublot td.first{padding-inline-start:28px}
 }
 .qty.bad{border-color:var(--danger);color:var(--danger)}
 
+/* مكوّن اختيار الأصناف المفلتر (موحّد لكل الفواتير) */
+.dialog.wide{width:1060px}
+.ipk{display:grid;grid-template-columns:230px 1fr;gap:14px;min-height:380px}
+.ctree{border:1px solid var(--border);border-radius:var(--r-sm);padding:6px;max-height:440px;overflow:auto;font-size:13.5px}
+.ctree .cn{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;text-align:start;padding:6px 8px;border-radius:8px;cursor:pointer;color:var(--text)}
+.ctree .cn:hover{background:var(--hover,rgba(0,0,0,.04))}
+.ctree .cn.on{background:var(--accent);color:var(--accent-fg)}
+.ctree .cn .k{font-family:var(--mono,monospace);font-size:11.5px;opacity:.7}
+.ctree .cn .c{margin-inline-start:auto;font-size:11.5px;opacity:.75}
+.ipk-f{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.ipk-f input.s{flex:1;min-width:180px}
+.ipk-f select{width:auto}
+.ipk-f .le{width:72px}
+.ipk-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 8px;font-size:13px}
+.ipk-bar .grow{flex:1}
+.ipk-res{max-height:330px;overflow:auto;border:1px solid var(--border);border-radius:var(--r-sm)}
+.ipk-res tr.on td{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.ipk-cat{display:none}
+.brand{font-size:12px;color:var(--text2)}
+@container app (max-width:640px){
+  .ipk{grid-template-columns:1fr}
+  .ctree{display:none}
+  .ipk-cat{display:block;width:100%}
+  .ipk-res{max-height:none}
+}
 </style>
 </head>
 <body>
@@ -416,7 +441,13 @@ tr.sublot td.first{padding-inline-start:28px}
 
 <div class="note">
   <p><b>جرّب:</b> افتح «المناقلة» ثم «+ فاتورة مناقلة» واكتب اسم صنف في السطر الأخير، أو افتح الفاتورة المعتمدة واضغط زر القطع في سطر الآيفون لتمسحها. ابدأ جرداً واكتب في خانة المسح رقماً تسلسلياً مثل <span class="code">356789104123481</span> أو باركود صنف. افتح «الأرقام التسلسلية» وابحث عن قطعة لترى سجلها. كل الأسماء والأرقام أمثلة.</p>
-  <h3>أربعة قرارات أحتاج موافقتك عليها</h3>
+  <h3>ما أُضيف في هذه النسخة بطلبك</h3>
+  <ol>
+    <li><b>البراند (الشركة المصنّعة):</b> حقل اختياري في الصنف، يظهر في «الأصناف» وفي نافذة «صنف جديد» مع زر «+ براند»، وفلتر في كل القوائم. اسم البراند فريد في الشركة.</li>
+    <li><b>مكوّن موحّد لاختيار الأصناف:</b> زر ⊞ في كل فاتورة يفتح النافذة نفسها: شجرة الفئات (اختيار فئة أب يعرض أصناف كل فروعها)، والبراند، والرصيد في مخزن الفاتورة (الكل، متوفر، نفد، حتى عدد معين)، ونوع التتبع، والبحث بالاسم أو الرقم أو الباركود، ثم «تحديد الكل الظاهر» مع «كمية للكل» وتعديل كمية كل صنف قبل الإدراج. يُستعمل في المناقلة وطلب من فرع والجرد وأول المدة، ويصير معياراً لفواتير المبيعات والمشتريات والمرتجعات.</li>
+    <li><b>طلب من فرع صار فاتورة:</b> «+ طلب من فرع» يفتح فاتورة بأصناف كثيرة: الفرع المطلوب منه، وطريقة التسليم، والزبون اختياري، والملاحظة، وجدول بنود بسطر الإدخال السريع وزر ⊞، وعمود «المتوفر» في الفرع المطلوب منه. تُحفظ مسودة بلا رقم، والرقم يُعطى عند الإرسال. اضغط أي طلب لتفتحه بالطراز نفسه.</li>
+  </ol>
+  <h3>القرارات الأربعة المعتمدة سابقاً</h3>
   <ol>
     <li><b>المناقلة فاتورة بطراز باقي الفواتير:</b> سطر إدخال بالاسم أو الباركود، واختيار عدة أصناف، والوحدات، والتنقل بين الفواتير، وإجمالي القيمة. تُحفظ مسودة بلا رقم، والرقم يُعطى عند «حفظ وطلب الاعتماد». القطع تُمسح من زر السطر، ويمكن اختيارها مبكراً، ولا تُرسل الفاتورة قبل اكتمالها. المسودات تُحفظ في جدول مسودات المخزون نفسه الذي بُني لأول المدة.</li>
     <li><b>الجرد أعمى لمن يعدّ:</b> لا يرى الكمية المتوقعة حتى لا يتأثر بها. من يعتمد الجرد يرى المتوقع والفرق.</li>
@@ -458,9 +489,22 @@ const P=[
  {code:'000005',name:'قميص قطني رجالي',trk:'plain',cost:47,bc:'2000000000024',unit:'قطعة',bal:{1:58,2:140}},
  {code:'000006',name:'حليب نيدو 900 غرام',trk:'exp',cost:44,bc:'6294003570012',unit:'علبة',bal:{1:36,2:144,6:24}},
  {code:'000007',name:'عطر عود ملكي 100 مل',trk:'lot',cost:150,bc:'2000000000031',unit:'زجاجة',bal:{2:20}}];
+P.push(
+ {code:'000003',name:'سماعة أيربودز برو 2',trk:'ser',cost:690,bc:'0194253398578',unit:'قطعة',bal:{2:3}},
+ {code:'000008',name:'غطاء آيفون 15 شفاف',trk:'plain',cost:9.5,bc:'2000000000055',unit:'قطعة',bal:{}},
+ {code:'000009',name:'جبنة كيري 24 قطعة',trk:'exp',cost:21,bc:'3073781072553',unit:'علبة',bal:{1:4,2:60}});
 P.forEach(p=>p.units=[{u:p.unit,f:1,bc:p.bc}]);
 P[2].units.push({u:'علبة',f:10,bc:'2000000000048'});P[4].units.push({u:'كرتونة',f:12,bc:'6294003570029'});
 const prod=c=>P.find(p=>p.code===c);
+
+// الفئات شجرية برموزها (رمز الفرع يبدأ برمز أبيه)، والبراند (الشركة المصنّعة) حقل اختياري في الصنف.
+const CATS=[{code:'001',name:'إلكترونيات'},{code:'001001',name:'هواتف'},{code:'001002',name:'إكسسوارات'},{code:'001002001',name:'شواحن'},{code:'001002002',name:'سماعات وأغطية'},
+ {code:'002',name:'ملابس'},{code:'002001',name:'رجالي'},{code:'003',name:'مواد غذائية'},{code:'003001',name:'ألبان وأجبان'},{code:'004',name:'عطور'}];
+let BRANDS=[{id:1,name:'آبل'},{id:2,name:'سامسونج'},{id:3,name:'أنكر'},{id:4,name:'نستله'},{id:5,name:'بل'},{id:6,name:'العربية للعطور'}];
+const brandName=id=>(BRANDS.find(b=>b.id==id)||{}).name||'';
+const catName=c=>(CATS.find(x=>x.code===c)||{}).name||'';
+Object.entries({'000001':['001001',1],'000002':['001001',2],'000003':['001002002',1],'000004':['001002001',3],'000005':['002001',null],'000006':['003001',4],'000007':['004',6],'000008':['001002002',null],'000009':['003001',5]})
+ .forEach(([c,[cat,b]])=>Object.assign(prod(c),{cat,brand:b}));
 
 // القطع: [الرقم، الصنف، الحالة، المخزن]
 const SER=[];
@@ -501,8 +545,12 @@ let RQ=[
  {id:3,dir:'in',from:'بنغازي',to:'طرابلس',kind:'ship_here',st:'new',left:-3,lines:[{c:'000005',q:6}],note:''},
  {id:4,dir:'out',from:'طرابلس',to:'بنغازي',kind:'pickup_there',st:'rejected',why:'بيعت',sugg:'000002',lines:[{c:'000001',q:1}],note:''},
  {id:5,dir:'out',from:'طرابلس',to:'مصراتة',kind:'ship_here',st:'new',left:25,lines:[{c:'000006',q:12}],note:''}];
+const RQW={'طرابلس':1,'بنغازي':6,'مصراتة':7};
+RQ.forEach(r=>{r.no='TRP-RQ-2026-'+String(r.id).padStart(6,'0');r.date=TODAY;r.by=r.dir==='in'?'فرع '+r.from:'محمد';r.lines.forEach(l=>{const p=prod(l.c);l.u=p.unit;l.f=1})});
+RQ.push({id:6,no:null,date:TODAY,dir:'out',from:'طرابلس',to:'بنغازي',kind:'ship_here',st:'draft',by:'محمد',cust:'',note:'نقص في الأكسسوارات',lines:[{c:'000004',u:'قطعة',f:1,q:20},{c:'000003',u:'قطعة',f:1,q:1}]});
+let rqCounter=7;
 const RQK={pickup_there:'الزبون يستلم من عندهم',ship_here:'يُشحن إلينا'};
-const RQS={new:['بانتظار الرد','pending'],accepted:['مقبول ومحجوز','approved'],shipped:['شُحن','transit'],rejected:['مرفوض','rejected'],cancelled:['ملغى','cancelled']};
+const RQS={draft:['مسودة','draft'],new:['بانتظار الرد','pending'],accepted:['مقبول ومحجوز','approved'],shipped:['شُحن','transit'],rejected:['مرفوض','rejected'],cancelled:['ملغى','cancelled']};
 const RJ={sold:'بيعت',damaged:'تالفة',reserved:'محجوزة لزبون آخر',other:'سبب آخر'};
 
 // الجرد
@@ -516,7 +564,7 @@ let cnCounter=3;
 let WD=[{no:'TRP-WD-2026-000001',date:'2026-01-10',c:'000002',wh:2,amt:950,why:'نزول سعر السوق بعد صدور الإصدار الجديد',by:'محمد',rev:false}];
 let wdCounter=2;
 
-let state={sec:'transfers',tf:'open',tr:null,rqf:'in',cn:null,lf:'all',lot:null,sq:'',ser:null,flash:null,showExp:false,trTab:'lines',ac:'',acI:0};
+let state={pf:{q:'',cat:'',brand:'',trk:'',stock:'all',le:5,wh:''},rq:null,sec:'transfers',tf:'open',tr:null,rqf:'in',cn:null,lf:'all',lot:null,sq:'',ser:null,flash:null,showExp:false,trTab:'lines',ac:'',acI:0};
 const canApprove=()=>!$('noperm').checked;
 
 function renderTabs(){$('tabs').innerHTML=SECTIONS.map(([k,l,d])=>`<button class="tab ${state.sec===k?'on':''} ${d?'done':''}" data-s="${k}">${l}${d?'<small>الجزء أ</small>':''}</button>`).join('')}
@@ -619,24 +667,80 @@ function trBench(){
 
 // ───── طلبات الفروع ─────
 function rqList(){
-  const f=state.rqf,list=RQ.filter(r=>r.dir===f);
+  const f=state.rqf,list=RQ.filter(r=>f==='draft'?r.st==='draft':r.dir===f&&r.st!=='draft');
   return head('طلبات الفروع',null,['newRq','+ طلب من فرع'])+
-  chips('rqf',f,[['in','واردة إلينا · '+RQ.filter(r=>r.dir==='in'&&r.st==='new').length+' بانتظار الرد'],['out','صادرة منا']])+
+  chips('rqf',f,[['in','واردة إلينا · '+RQ.filter(r=>r.dir==='in'&&r.st==='new').length+' بانتظار الرد'],['out','صادرة منا'],['draft','المسودات · '+RQ.filter(r=>r.st==='draft').length]])+
   `<div class="reqs">${list.map(r=>{const s=RQS[r.st];
    const clock=r.st==='new'?(r.left<0?`<span class="clock late">تأخر الرد ${-r.left} دقائق</span>`:`<span class="clock">باقٍ ${r.left} دقيقة للرد</span>`):'';
    const acts=[];
    if(r.dir==='in'&&r.st==='new'){acts.push(`<button class="btn primary sm" data-rqa="${r.id}">قبول وحجز</button>`,`<button class="btn ghost sm" data-rqr="${r.id}">رفض</button>`)}
    if(r.dir==='in'&&r.st==='accepted'&&r.kind==='ship_here')acts.push(`<button class="btn primary sm" data-rqs="${r.id}">شحن</button>`);
    if(r.dir==='out'&&r.st==='new')acts.push(`<button class="btn ghost sm" data-rqc="${r.id}">إلغاء الطلب</button>`);
-   return `<div class="card req ${state.flash==='rq'+r.id?'flash':''}">
+   return `<div class="card req click ${state.flash==='rq'+r.id?'flash':''}" data-rqo="${r.id}">
     <div class="t"><b>${r.dir==='in'?'من فرع '+r.from:'إلى فرع '+r.to}</b><span class="status ${s[1]}">${s[0]}</span>${clock}</div>
+    <div class="sub">${r.no?`<span class="code docno">${r.no}</span>`:'مسودة بلا رقم'} · ${r.lines.length} ${r.lines.length>2&&r.lines.length<11?'بنود':'بند'}</div>
     <div class="sub">${RQK[r.kind]}${r.cust?' · الزبون '+esc(r.cust):''}${r.hold?' · محجوز '+r.hold:''}</div>
-    <ul>${r.lines.map(l=>{const p=prod(l.c);return `<li>${esc(p.name)} × ${l.q} ${p.trk==='ser'?'<span class="chip c-ser">سيريال</span>':''}</li>`}).join('')}</ul>
+    <ul>${r.lines.map(l=>{const p=prod(l.c);return `<li>${esc(p.name)} × ${l.q} ${l.f>1?esc(l.u):''} ${p.trk==='ser'?'<span class="chip c-ser">سيريال</span>':''}</li>`}).join('')}</ul>
     ${r.note?`<div class="sub">«${esc(r.note)}»</div>`:''}
     ${r.st==='rejected'?`<div class="callout warn">رُفض: ${r.why}${r.sugg?`. اقترحوا بديلاً: ${esc(prod(r.sugg).name)}`:''}</div>`:''}
     ${acts.length?`<div class="acts">${acts.join('')}</div>`:''}</div>`}).join('')||'<div class="card" style="padding:28px;text-align:center;color:var(--muted)">لا طلبات.</div>'}</div>
   <p class="sub" style="margin-top:10px">القبول يحجز الكمية فوراً. الطلب الذي لا يُرد عليه في وقته يظهر متأخراً لمدير الفرع.</p>`;
 }
+
+// ───── طلب من فرع: فاتورة متعددة الأصناف بطراز المناقلة ─────
+const rqCur=()=>RQ.find(x=>x.id===state.rq);
+function rqBench(){
+  const r=rqCur(),ed=r.st==='draft',w=RQW[r.to],src=r.to,list=RQ.filter(x=>x.dir==='out'||x.st!=='draft'),idx=list.indexOf(r);
+  const acList=state.ac?P.filter(p=>(p.name.includes(state.ac)||p.bc.includes(state.ac)||p.code.includes(state.ac))).slice(0,6):[];
+  const over=r.lines.filter(l=>l.q*l.f>(prod(l.c).bal[w]||0)).length;
+  const tools=[];
+  if(ed)tools.push('<button class="btn ghost sm" data-act="rqDelDraft">حذف المسودة</button>','<button class="btn ghost sm" data-act="rqSaveDraft">حفظ كمسودة</button>',`<button class="btn primary sm" data-act="rqSend" ${r.lines.length?'':'disabled'}>إرسال الطلب (F9)</button>`);
+  if(r.dir==='in'&&r.st==='new')tools.push(`<button class="btn primary sm" data-rqa="${r.id}">قبول وحجز</button>`,`<button class="btn ghost sm" data-rqr="${r.id}">رفض</button>`);
+  if(r.dir==='in'&&r.st==='accepted'&&r.kind==='ship_here')tools.push(`<button class="btn primary sm" data-rqs="${r.id}">شحن</button>`);
+  if(r.dir==='out'&&r.st==='new')tools.push(`<button class="btn ghost sm" data-rqc="${r.id}">إلغاء الطلب</button>`);
+  const lines=`<div class="tablewrap"><table class="stack lines"><thead><tr><th class="hide-p">م</th><th class="hide-t">الباركود</th><th>الصنف</th><th>الوحدة</th><th class="n">الكمية</th><th class="n">المتوفر في ${esc(src)}</th><th></th></tr></thead><tbody>
+  ${r.lines.map((l,i)=>{const p=prod(l.c),av=p.bal[w]||0,bad=l.q*l.f>av;return `<tr><td class="hide-p sub">${i+1}</td><td class="hide-t hide-p"><span class="code">${(unitsOf(p).find(u=>u.u===l.u)||{}).bc||p.code}</span></td>
+   <td class="first"><div class="pname">${esc(p.name)}</div><div class="sub"><span class="code">${p.code}</span> · ${trkChip(p)}${p.brand?' · '+esc(brandName(p.brand)):''}</div></td>
+   <td class="line" data-l="الوحدة">${!ed||unitsOf(p).length<2?esc(l.u):`<select class="mini" data-rlu="${i}">${unitsOf(p).map(u=>`<option ${u.u===l.u?'selected':''}>${esc(u.u)}</option>`).join('')}</select>`}${l.f>1?` <span class="sub">(${l.f} ${p.unit})</span>`:''}</td>
+   <td class="n end">${ed?`<input class="qty ${bad?'bad':''}" type="number" min="1" data-rlq="${i}" value="${l.q}" aria-label="الكمية">`:int(l.q)}</td>
+   <td class="n line" data-l="المتوفر هناك"><span class="${bad?'diff-neg':'sub'}">${av}</span></td>
+   <td class="del">${ed?`<button type="button" class="btn link" data-rldel="${i}" aria-label="حذف السطر">✕</button>`:''}</td></tr>`}).join('')}
+  ${ed?`<tr class="entry"><td class="hide-p plus">+</td><td class="hide-t hide-p"><input id="tCode" class="mini" dir="ltr" placeholder="باركود" aria-label="الباركود"></td>
+   <td colspan="5"><div class="acwrap"><input id="enName" class="mini" value="${esc(state.ac)}" placeholder="اكتب اسم الصنف أو امسح الباركود" autocomplete="off" aria-label="إضافة صنف"><button type="button" class="btn ghost sm" data-act="rqCatalog" title="اختيار عدة أصناف">⊞</button><button type="button" class="btn ghost sm" data-act="cam" title="المسح بالكاميرا">${ic('scan',16)}</button>
+   ${state.ac?`<div class="acmenu">${acList.map((p,k)=>`<div class="aci ${k===state.acI?'on':''}" data-tpick="${p.code}"><div><b>${esc(p.name)}</b><div class="sub"><span class="code">${p.code}</span> · ${p.unit}</div></div><div class="sub">المتوفر هناك ${p.bal[w]||0}</div></div>`).join('')||`<div class="aci on"><span>لا صنف بهذا الاسم</span></div>`}</div>`:''}</div></td></tr>`:''}
+  </tbody></table></div>`;
+  const msg=ed?(r.lines.length?(over?`<div class="warnline">${over===1?'بند يتجاوز':over+' بنود تتجاوز'} المتوفر هناك. يمكنك الإرسال، والفرع يقبل ما عنده.</div>`:'<div class="okline">جاهز للإرسال.</div>'):'<div class="sub">أضف أصنافاً من السطر الأخير، أو اختر عدة أصناف بالفلاتر.</div>')
+   :r.st==='new'?(r.dir==='in'?'<div class="warnline">ينتظر ردكم. القبول يحجز الكمية فوراً.</div>':'<div class="sub">أُرسل، وينتظر رد الفرع.</div>'):`<div class="sub">${RQS[r.st][0]}.</div>`;
+  const hdr=(lbl,val,inp)=>`<div class="field"><label>${lbl}</label>${ed&&inp?inp:`<input value="${esc(val)}" disabled>`}</div>`;
+  return `<button class="back" data-act="rqList">${ic('back',16)} طلبات الفروع</button>
+  <div class="card wb">
+   <div class="wb-top">
+    <div class="wb-title"><b>${r.dir==='in'?'طلب وارد من فرع '+esc(r.from):'طلب من فرع'}</b><span class="status ${RQS[r.st][1]}">${RQS[r.st][0]}</span></div>
+    <div class="wb-nav"><button class="btn ghost sm" data-act="rqPrev" ${idx<=0?'disabled':''} aria-label="الطلب السابق">›</button><span class="code docno">${r.no||'بلا رقم'}</span><button class="btn ghost sm" data-act="rqNext" ${idx>=list.length-1?'disabled':''} aria-label="الطلب التالي">‹</button></div>
+    <div class="wb-tools"><button class="btn ghost sm" data-act="newRq">+ جديد</button><button class="btn ghost sm" data-act="print">طباعة</button>${tools.join('')}</div>
+   </div>
+   <div class="wb-hdr">
+    ${hdr('الفرع المطلوب منه *',r.to,`<select id="rhTo">${['بنغازي','مصراتة'].map(b=>`<option ${b===r.to?'selected':''}>${b}</option>`).join('')}</select>`)}
+    ${hdr('طريقة التسليم *',RQK[r.kind],`<select id="rhK">${Object.entries(RQK).map(([k,v])=>`<option value="${k}" ${k===r.kind?'selected':''}>${v}</option>`).join('')}</select>`)}
+    ${hdr('الزبون (اختياري)',r.cust||'—',`<input id="rhC" value="${esc(r.cust||'')}" placeholder="اسم الزبون أو هاتفه">`)}
+    ${hdr('رقم الطلب',r.no||'يُعطى عند الإرسال')}
+    ${hdr('ملاحظة',r.note||'—',`<input id="rhN" value="${esc(r.note||'')}" placeholder="بيان للفرع الآخر">`)}
+   </div>
+   ${lines}
+   <div class="wb-foot">
+    <div class="sumc"><div><span>عدد البنود</span><b>${r.lines.length}</b></div><div><span>${esc(r.by||'')}</span><b class="sub">${r.date}</b></div></div>
+    <div class="sumc">${msg}</div>
+    <div class="sumc total"><span>إجمالي الكمية</span><b>${int(r.lines.reduce((a,l)=>a+l.q*l.f,0))}</b></div>
+   </div>
+  </div>`;
+}
+function rqAdd(code,u,q){const r=rqCur(),p=prod(code),un=unitsOf(p).find(x=>x.u===u)||unitsOf(p)[0];const ex=r.lines.find(l=>l.c===code&&l.u===un.u);
+  if(ex)ex.q+=q;else r.lines.push({c:code,u:un.u,f:un.f,q});delete r.fresh}
+function rqCatalog(){const r=rqCur(),w=RQW[r.to];
+  itemPicker({sub:'المتوفر يُعرض من فرع '+r.to,wh:w,whLabel:'فرع '+r.to,qty:true,
+   onInsert:list=>{list.forEach(x=>rqAdd(x.code,null,x.q));render();toast(`أُدرج ${list.length} ${list.length>2&&list.length<11?'أصناف':'صنفاً'}`)}})}
+const curAdd=(code,u,q)=>state.rq!=null?rqAdd(code,u,q):trAdd(code,u,q);
+function leaveRq(){const r=state.rq!=null&&rqCur();if(r&&r.fresh&&!r.lines.length)RQ=RQ.filter(x=>x!==r);state.rq=null;state.ac=''}
 
 // ───── الجرد ─────
 function cnList(){
@@ -741,7 +845,7 @@ function wdList(){
   <p class="sub" style="margin-top:10px">التخفيض يُنقص قيمة المخزون دون الكمية، بقيد: مصروف هبوط قيمة المخزون مدين، والمخزون دائن. يحتاج صلاحية مستقلة ورمز التحقق الثنائي.</p>`;
 }
 
-const VIEWS={
+const VIEWS={products:()=>prList(),
  transfers:()=>state.tr==null?trList():trBench(),
  requests:rqList,
  counts:()=>state.cn==null?cnList():cnBench(),
@@ -749,13 +853,37 @@ const VIEWS={
  serials:()=>state.ser==null?serList():serCard(),
  writedown:wdList,
 };
-const doneView=k=>`<div class="head"><h1>${SECTIONS.find(s=>s[0]===k)[1]}</h1><span class="chip c-ok">بُني في الجزء أ</span></div><div class="card" style="padding:28px;text-align:center;color:var(--muted);line-height:1.9">هذا القسم بُني في الجزء أ ونموذجه معتمد. هذا النموذج للجزء ب فقط.</div>`;
+const doneView=k=>k==='opening'?`<div class="head"><h1>بضاعة أول المدة</h1><span class="chip c-ok">بُني في الجزء أ</span></div><div class="card" style="padding:28px;line-height:1.9">بُنيت فاتورة أول المدة في الجزء أ. في هذا الجزء يتغير فيها شيء واحد: زر «اختيار عدة أصناف» يفتح المكوّن الموحّد بالفلاتر نفسها (الفئة بفروعها، البراند، الرصيد، التتبع). جرّبه من فاتورة المناقلة أو من طلب من فرع.</div>`:`<div class="head"><h1>${SECTIONS.find(s=>s[0]===k)[1]}</h1><span class="chip c-ok">بُني في الجزء أ</span></div><div class="card" style="padding:28px;text-align:center;color:var(--muted);line-height:1.9">هذا القسم بُني في الجزء أ ونموذجه معتمد. هذا النموذج للجزء ب فقط.</div>`;
+
+// ───── الأصناف (بُنيت في الجزء أ): يُضاف البراند وشريط الفلاتر الموحّد ─────
+function prList(){const F=state.pf,list=ipkMatch(F,F.wh?+F.wh:0);
+  return head('الأصناف',int(list.length)+' صنفاً',['newItem','+ صنف'])+
+  `<div class="card" style="padding:12px;margin-bottom:12px"><div class="ipk"><aside class="ctree" aria-label="الفئات">${ctreeHtml(F)}</aside><div>
+   ${filtersHtml(F,'')}<div class="ipk-f"><span class="sub">المخزن:</span><select data-fsel="wh"><option value="">كل المخازن</option>${stockWh().map(w=>`<option value="${w.id}" ${F.wh==w.id?'selected':''}>${w.name}</option>`).join('')}</select></div>
+   <div class="tablewrap"><table class="stack"><thead><tr><th>الصنف</th><th>الفئة</th><th>البراند</th><th>التتبع</th><th class="n">الرصيد</th></tr></thead><tbody>
+   ${list.map(p=>`<tr class="${state.flash==='pr'+p.code?'flash':''}"><td class="first"><div class="pname">${esc(p.name)}</div><div class="sub"><span class="code">${p.code}</span> · <span class="code">${p.bc}</span></div></td>
+    <td class="line" data-l="الفئة">${esc(catName(p.cat))} <span class="sub code">${p.cat||''}</span></td><td class="line brand" data-l="البراند">${esc(brandName(p.brand))||'—'}</td><td class="line" data-l="التتبع">${trkChip(p)}</td>
+    <td class="n end">${onHand(p,F.wh?+F.wh:0)} <span class="sub">${p.unit}</span></td></tr>`).join('')||empty(5,'لا أصناف بهذه الفلاتر.')}</tbody></table></div></div></div></div>
+  <p class="sub">الفلاتر نفسها في نافذة «اختيار عدة أصناف» داخل كل فاتورة. اختيار فئة أب يعرض أصناف كل فروعها.</p>`}
+function newItem(){
+  dlg({title:'صنف جديد',sub:'الرقم يُعطى تلقائياً، والباركود الداخلي كذلك إن لم يكن له باركود.',go:'حفظ',
+   body:`<div class="field"><label>اسم الصنف *</label><input id="niN" placeholder="مثلاً: شاحن لاسلكي 15 واط"></div>
+   <div class="g2"><div class="field"><label>الفئة</label><select id="niC">${CATS.map(c=>`<option value="${c.code}">${'— '.repeat(c.code.length/3-1)}${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>البراند (الشركة المصنّعة)</label><div class="g2" style="grid-template-columns:1fr auto"><select id="niB"><option value="">بلا براند</option>${BRANDS.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select><button type="button" class="btn ghost sm" id="niNB">+ براند</button></div><div class="hint" id="niBH"></div></div></div>
+   <div class="g2"><div class="field"><label>الوحدة</label><input id="niU" value="قطعة"></div><div class="field"><label>التتبع</label><select id="niT"><option value="plain">عادي</option><option value="lot">دفعة</option><option value="exp">دفعة وصلاحية</option><option value="ser">سيريال</option></select></div></div>`,
+   onOpen:()=>{$('niNB').onclick=()=>{const n=(prompt('اسم البراند كما يُكتب على المنتج')||'').trim();if(!n)return;
+     if(BRANDS.some(b=>b.name===n)){$('niBH').textContent='هذا البراند موجود، فاخترته.';$('niB').value=BRANDS.find(b=>b.name===n).id;return}
+     const id=Math.max(...BRANDS.map(b=>b.id))+1;BRANDS.push({id,name:n});$('niB').insertAdjacentHTML('beforeend',`<option value="${id}">${esc(n)}</option>`);$('niB').value=id;$('niBH').textContent='أُضيف البراند.'}},
+   submit:()=>{const n=$('niN').value.trim();if(!n){toast('اكتب اسم الصنف');return false}
+    const code=String(Math.max(...P.map(p=>+p.code))+1).padStart(6,'0'),bc='2000000'+String(100+P.length).padStart(5,'0')+'0';
+    P.push({code,name:n,trk:$('niT').value,cost:0,bc,unit:$('niU').value||'قطعة',bal:{},cat:$('niC').value,brand:$('niB').value?+$('niB').value:null,units:[{u:$('niU').value||'قطعة',f:1,bc}]});
+    state.flash='pr'+code;render();toast(`حُفظ الصنف برقم <span class="n">${code}</span>`)}})}
 
 function render(){
   renderTabs();
-  $('view').innerHTML=VIEWS[state.sec]?VIEWS[state.sec]():doneView(state.sec);
-  const fabMap={transfers:['newTr','+ فاتورة مناقلة'],requests:['newRq','+ طلب'],counts:['newCn','+ جرد']};
-  const sub=state.tr!=null||state.cn!=null;const f=!sub&&fabMap[state.sec];
+  $('view').innerHTML=state.sec==='requests'&&state.rq!=null?rqBench():VIEWS[state.sec]?VIEWS[state.sec]():doneView(state.sec);
+  const fabMap={products:['newItem','+ صنف'],transfers:['newTr','+ فاتورة مناقلة'],requests:['newRq','+ طلب'],counts:['newCn','+ جرد']};
+  const sub=state.tr!=null||state.cn!=null||state.rq!=null;const f=!sub&&fabMap[state.sec];
   $('fab').hidden=!f;if(f){$('fab').textContent=f[1];$('fab').dataset.act=f[0]}
   if(state._focus){const el=$(state._focus);el&&el.focus();state._focus=null}
   if(state.flash){const el=$('view').querySelector('.flash');el&&el.scrollIntoView({block:'center',behavior:'smooth'});state.flash=null}
@@ -765,7 +893,7 @@ function toast(html){$('toastText').innerHTML=html;$('toast').classList.add('sho
 // نافذة عامة: dlg({title,sub,body,go,left,small,onOpen,submit})
 let D=null;
 function dlg(o){D=o;$('dlgTitle').textContent=o.title;$('dlgSub').textContent=o.sub||'';$('dlgBody').innerHTML=o.body;$('dlgGo').textContent=o.go||'حفظ';$('dlgLeft').textContent=o.left||'';
-  $('dlg').className='dialog'+(o.small?' small':'');$('dlgScrim').classList.add('show');setTimeout(()=>{o.onOpen&&o.onOpen();const x=$('dlgBody').querySelector('input:not([type=checkbox]),select,textarea');x&&x.focus()},60)}
+  $('dlg').className='dialog'+(o.small?' small':'')+(o.wide?' wide':'');$('dlgScrim').classList.add('show');setTimeout(()=>{o.onOpen&&o.onOpen();const x=$('dlgBody').querySelector('input:not([type=checkbox]),select,textarea');x&&x.focus()},60)}
 const closeDlg=()=>{$('dlgScrim').classList.remove('show');D=null};
 $('dlg').onsubmit=e=>{e.preventDefault();if(D&&D.submit()!==false)closeDlg()};
 $('dlgScrim').addEventListener('click',e=>{if(e.target.closest('[data-close]')||e.target===$('dlgScrim'))closeDlg()});
@@ -773,16 +901,70 @@ const fieldErr=(id,on)=>$(id).classList.toggle('err',on);
 const whSel=(id,list,val)=>`<select id="${id}">${list.map(w=>`<option value="${w.id}" ${w.id==val?'selected':''}>${w.name}</option>`).join('')}</select>`;
 const prodSel=(id,list)=>`<select id="${id}">${list.map(p=>`<option value="${p.code}">${esc(p.name)}</option>`).join('')}</select>`;
 
+// ── مكوّن موحّد: فلترة الأصناف واختيار عدة أصناف. يُستدعى في الأصناف وفي كل فاتورة
+// (أول المدة، المناقلة، طلب من فرع، الجرد، ولاحقاً المبيعات والمشتريات والمرتجعات).
+// الفلاتر نفسها تُرسل إلى الخادم: الفئة ببادئة رمزها، البراند، الرصيد في مخزن الفاتورة، نوع التتبع، والبحث.
+const newF=()=>({q:'',cat:'',brand:'',trk:'',stock:'all',le:5});
+const onHand=(p,wh)=>wh?(p.bal[wh]||0):Object.values(p.bal).reduce((a,b)=>a+b,0);
+function ipkMatch(F,wh){const q=F.q.trim();
+  return P.filter(p=>(!F.cat||(p.cat||'').startsWith(F.cat))&&(!F.brand||(F.brand==='none'?!p.brand:p.brand==F.brand))
+   &&(!F.trk||p.trk===F.trk||(F.trk==='lot'&&p.trk==='exp'))
+   &&(F.stock==='all'||(F.stock==='in'&&onHand(p,wh)>0)||(F.stock==='out'&&onHand(p,wh)===0)||(F.stock==='le'&&onHand(p,wh)<=F.le))
+   &&(!q||p.name.includes(q)||p.code.includes(q)||unitsOf(p).some(u=>u.bc===q)))}
+const catCount=(code,wh)=>P.filter(p=>(p.cat||'').startsWith(code)).length;
+function ctreeHtml(F){const lvl=c=>c.length/3-1;
+  return `<button type="button" class="cn ${F.cat===''?'on':''}" data-fcat="">كل الفئات<span class="c">${P.length}</span></button>`+
+   CATS.map(c=>`<button type="button" class="cn ${F.cat===c.code?'on':''}" data-fcat="${c.code}" style="padding-inline-start:${8+lvl(c.code)*16}px">${lvl(c.code)?'└ ':''}${esc(c.name)} <span class="k">${c.code}</span><span class="c">${catCount(c.code)}</span></button>`).join('')}
+function filtersHtml(F,whLabel){
+  return `<div class="ipk-f">
+   <input class="s" data-fq placeholder="ابحث بالاسم أو الرقم أو امسح الباركود" value="${esc(F.q)}" aria-label="بحث">
+   <select class="ipk-cat" data-fsel="cat" aria-label="الفئة"><option value="">كل الفئات</option>${CATS.map(c=>`<option value="${c.code}" ${F.cat===c.code?'selected':''}>${'— '.repeat(c.code.length/3-1)}${esc(c.name)}</option>`).join('')}</select>
+   <select data-fsel="brand" aria-label="البراند"><option value="">كل البراندات</option>${BRANDS.map(b=>`<option value="${b.id}" ${F.brand==b.id?'selected':''}>${esc(b.name)}</option>`).join('')}<option value="none" ${F.brand==='none'?'selected':''}>بلا براند</option></select>
+   <select data-fsel="trk" aria-label="نوع التتبع"><option value="">كل أنواع التتبع</option>${[['plain','عادي'],['lot','دفعة'],['exp','صلاحية'],['ser','سيريال']].map(([k,l])=>`<option value="${k}" ${F.trk===k?'selected':''}>${l}</option>`).join('')}</select>
+  </div>
+  <div class="ipk-f"><span class="sub">الرصيد${whLabel?' في '+esc(whLabel):''}:</span>${[['all','الكل'],['in','متوفر'],['out','نفد'],['le','حتى']].map(([k,l])=>`<button type="button" class="fchip ${F.stock===k?'on':''}" data-fstock="${k}">${l}</button>`).join('')}
+   <input class="qty le" type="number" min="0" data-fle value="${F.le}" aria-label="حد الكمية" ${F.stock==='le'?'':'disabled'}><span class="sub">${F.stock==='le'?'أو أقل':''}</span></div>`}
+// النافذة: o = {title, wh, whLabel, qty (هل تُطلب كمية), onInsert([{code,q}])}
+function itemPicker(o){const F=newF(),sel=new Map();let bulk=1;
+  const res=()=>{const list=ipkMatch(F,o.wh);
+   $('ipkBar').innerHTML=`<span class="grow"><b>${list.length}</b> صنفاً ظاهراً · <b>${sel.size}</b> محدد</span>
+    ${o.qty?`<label class="sub">كمية للكل <input class="qty" type="number" min="1" value="${bulk}" data-fbulk aria-label="كمية للكل"></label>`:''}
+    <button type="button" class="btn ghost sm" data-fall>تحديد الكل الظاهر</button>${sel.size?'<button type="button" class="btn link" data-fnone>إلغاء التحديد</button>':''}`;
+   $('ipkRes').innerHTML=`<table><thead><tr><th></th><th>الصنف</th><th class="hide-p">الفئة</th><th>البراند</th><th class="n">${o.wh?'المتوفر':'الرصيد'}</th>${o.qty?'<th class="n">الكمية</th>':''}</tr></thead><tbody>
+    ${list.map(p=>{const on=sel.has(p.code),av=onHand(p,o.wh);return `<tr class="${on?'on':''}"><td><input type="checkbox" data-kc="${p.code}" ${on?'checked':''} aria-label="تحديد ${esc(p.name)}"></td>
+     <td><div class="pname">${esc(p.name)}</div><div class="sub"><span class="code">${p.code}</span> · ${trkChip(p)}</div></td>
+     <td class="hide-p sub">${esc(catName(p.cat))}</td><td class="brand">${esc(brandName(p.brand))||'<span class="sub">—</span>'}</td>
+     <td class="n"><span class="${av?'':'diff-neg'}">${av}</span></td>
+     ${o.qty?`<td class="n"><input class="qty" type="number" min="1" value="${on?sel.get(p.code):bulk}" data-kq="${p.code}" aria-label="الكمية"></td>`:''}</tr>`}).join('')||`<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--muted)">لا أصناف بهذه الفلاتر.</td></tr>`}</tbody></table>`;
+   $('dlgLeft').textContent=sel.size?`سيُدرج ${sel.size} ${sel.size>2&&sel.size<11?'أصناف':'صنفاً'}`:''};
+  const all=()=>{$('ipkTree').innerHTML=ctreeHtml(F);$('ipkF').innerHTML=filtersHtml(F,o.whLabel);res()};
+  dlg({title:o.title||'اختيار عدة أصناف',sub:o.sub||'',go:o.go||'إدراج المحدد',wide:true,
+   body:`<div class="ipk"><aside class="ctree" id="ipkTree" aria-label="الفئات"></aside><div><div id="ipkF"></div><div class="ipk-bar" id="ipkBar"></div><div class="ipk-res" id="ipkRes"></div></div></div>`,
+   onOpen:()=>{all();const B=$('dlgBody');
+    B.onclick=e=>{const t=e.target,c=t.closest('[data-fcat]'),st=t.closest('[data-fstock]');
+     if(c){F.cat=c.dataset.fcat;return all()}
+     if(st){F.stock=st.dataset.fstock;return all()}
+     if(t.closest('[data-fall]')){ipkMatch(F,o.wh).forEach(p=>{if(!sel.has(p.code))sel.set(p.code,bulk)});return res()}
+     if(t.closest('[data-fnone]')){sel.clear();return res()}};
+    B.oninput=e=>{const t=e.target;
+     if(t.dataset.fq!=null){F.q=t.value;return res()}
+     if(t.dataset.fle!=null){F.le=Math.max(0,+t.value||0);return res()}
+     if(t.dataset.fbulk!=null){bulk=Math.max(1,+t.value||1);sel.forEach((v,k)=>sel.set(k,bulk));document.querySelectorAll('[data-kq]').forEach(x=>x.value=bulk);return}
+     if(t.dataset.kq!=null&&sel.has(t.dataset.kq))sel.set(t.dataset.kq,Math.max(1,+t.value||1))};
+    B.onchange=e=>{const t=e.target;
+     if(t.dataset.fsel){F[t.dataset.fsel]=t.value;return all()}
+     if(t.dataset.kc){const k=t.dataset.kc;if(t.checked)sel.set(k,o.qty?Math.max(1,+(document.querySelector(`[data-kq="${k}"]`)||{}).value||1):1);else sel.delete(k);return res()}}},
+   submit:()=>{if(!sel.size){toast('حدّد صنفاً واحداً على الأقل');return false}o.onInsert([...sel].map(([code,q])=>({code,q})))}})}
+
 // ── فاتورة مناقلة جديدة: مسودة تُفتح في الشاشة نفسها
 function leaveTr(){const t=state.tr!=null&&trCur();if(t&&t.fresh&&!t.lines.length)TR=TR.filter(x=>x!==t);state.tr=null;state.ac=''}
 function newTr(){leaveTr();const id=Math.max(...TR.map(t=>t.id))+1;TR.push({id,no:null,date:TODAY,from:2,to:1,st:'draft',by:'محمد',at:'الآن',note:'',lines:[],log:[],fresh:true});state.sec='transfers';state.tr=id;state.trTab='lines';render();state._focus='enName';render()}
 function trAdd(code,u,q){const t=trCur(),p=prod(code),un=unitsOf(p).find(x=>x.u===u)||unitsOf(p)[0];const ex=t.lines.find(l=>l.c===code&&l.u===un.u);
   if(ex)ex.q+=q;else t.lines.push({c:code,u:un.u,f:un.f,q,ser:[],lot:''});delete t.fresh}
 function trPick(code){trAdd(code,null,1);state.ac='';state.acI=0;state._focus='enName';render();toast(`أُضيف «${esc(prod(code).name)}»`)}
-function trCatalog(){const t=trCur(),sel=new Map();
-  dlg({title:'اختيار عدة أصناف',sub:'من '+whName(t.from),go:'إدراج المحدد',
-   body:`<div class="tablewrap"><table><thead><tr><th></th><th>الصنف</th><th class="n">المتوفر</th><th class="n">الكمية</th></tr></thead><tbody>${P.map(p=>`<tr><td><input type="checkbox" data-kc="${p.code}"></td><td>${esc(p.name)} ${trkChip(p)}</td><td class="n">${p.bal[t.from]||0}</td><td class="n"><input class="qty" type="number" min="1" value="1" data-kq="${p.code}"></td></tr>`).join('')}</tbody></table></div>`,
-   submit:()=>{let n=0;document.querySelectorAll('[data-kc]:checked').forEach(x=>{trAdd(x.dataset.kc,null,+document.querySelector(`[data-kq="${x.dataset.kc}"]`).value||1);n++});render();if(n)toast(`أُدرج ${n} ${n>2&&n<11?'أصناف':'صنفاً'}`)}})}
+function trCatalog(){const t=trCur();
+  itemPicker({sub:'من '+whName(t.from),wh:t.from,whLabel:whName(t.from),qty:true,
+   onInsert:list=>{list.forEach(x=>trAdd(x.code,null,x.q));render();toast(`أُدرج ${list.length} ${list.length>2&&list.length<11?'أصناف':'صنفاً'}`)}})}
 // القطع أو الدفعة لسطر: مسح القطع التي تخرج فعلاً (V5)
 function trTrk(i){const t=trCur(),l=t.lines[i],p=prod(l.c),ro=!trPickable(t);
   if(p.trk!=='ser'){const lots=LOTS.filter(x=>x.code===l.c&&x.st==='ok'&&(x.bal[t.from]||0)>0).sort((a,b)=>(a.exp||'9').localeCompare(b.exp||'9'));
@@ -832,24 +1014,23 @@ function rqShip(id){const r=RQ.find(x=>x.id===id),ser=r.lines.filter(l=>prod(l.c
   dlg({title:'شحن الطلب',sub:`إلى فرع ${r.to==='طرابلس'?r.from:r.to}. يصير تحويلاً «في الطريق».`,go:'شحن',
    body:ser.length?ser.map(l=>`<div class="sec"><h3>${esc(prod(l.c).name)} <small>اختر ${l.q}</small></h3><div class="picklist">${serIn(l.c,1).map((s,k)=>`<label class="pick"><input type="checkbox" ${k<l.q?'checked':''}><span class="code">${s.sn}</span></label>`).join('')}</div></div>`).join('')+'<div class="callout">كما في التحويل: القطع التي تخرج فعلاً تُمسح أو تُحدد هنا.</div>':'<p>لا أصناف بالسيريال. اضغط «شحن».</p>',
    submit:()=>{r.st='shipped';state.flash='rq'+id;render();toast('شُحن الطلب، وأُنشئ له تحويل في الطريق')}})}
-function newRq(){
-  dlg({title:'طلب من فرع آخر',sub:'يصل للفرع الآخر ليقبله أو يرفضه.',go:'إرسال الطلب',
-   body:`<div class="g2"><div class="field"><label>من فرع</label><select id="rqBr"><option>بنغازي</option><option>مصراتة</option></select></div><div class="field"><label>الطريقة</label><select id="rqK"><option value="pickup_there">الزبون يستلم من عندهم</option><option value="ship_here">يُشحن إلينا</option></select></div></div>
-   <div class="field"><label>الصنف والكمية</label><div class="g2">${prodSel('rqP',P)}<input id="rqQ" class="qty" type="number" min="1" value="1"></div><div class="hint" id="rqAv"></div></div>
-   <div class="field"><label>الزبون (اختياري)</label><input id="rqC" placeholder="اسم الزبون أو رقم هاتفه"></div>`,
-   onOpen:()=>{const av=()=>{const p=prod($('rqP').value),w=$('rqBr').value==='بنغازي'?6:7;$('rqAv').textContent=`المتوفر هناك: ${p.bal[w]||0} ${p.unit}`};av();$('rqP').onchange=av;$('rqBr').onchange=av},
-   submit:()=>{const id=Math.max(...RQ.map(r=>r.id))+1;RQ.push({id,dir:'out',from:'طرابلس',to:$('rqBr').value,kind:$('rqK').value,st:'new',left:30,cust:$('rqC').value,lines:[{c:$('rqP').value,q:+$('rqQ').value||1}],note:''});state.rqf='out';state.flash='rq'+id;render();toast('أُرسل الطلب')}})}
+function newRq(){leaveTr();leaveRq();const id=Math.max(...RQ.map(r=>r.id))+1;
+  RQ.push({id,no:null,date:TODAY,dir:'out',from:'طرابلس',to:'بنغازي',kind:'ship_here',st:'draft',by:'محمد',cust:'',note:'',lines:[],fresh:true});
+  Object.assign(state,{sec:'requests',rq:id,ac:''});render();state._focus='enName';render()}
 // ── الجرد
 function newCn(){
   dlg({title:'جرد جديد',sub:'يأخذ رقمه عند البدء.',go:'بدء الجرد',
    body:`<div class="field"><label>المخزن</label>${whSel('cWh',stockWh(),1)}</div>
    <div class="field"><label>النطاق</label><div class="opts"><label><input type="radio" name="cs" value="warehouse" checked>المخزن كله</label><label><input type="radio" name="cs" value="lines">أصناف مختارة</label></div></div>
-   <div class="field" id="cItemsF" hidden><label>الأصناف</label><div class="picklist">${P.map(p=>`<label class="pick"><input type="checkbox" data-ci="${p.code}">${esc(p.name)} ${trkChip(p)}</label>`).join('')}</div></div>
+   <div class="field" id="cItemsF" hidden><div class="hint">بعد «بدء الجرد» تختار الأصناف بالفلاتر: فئة كاملة بفروعها، أو براند، أو الأصناف التي رصيدها أقل من حد.</div></div>
    <div class="field"><label>أثناء العدّ</label><div class="opts"><label><input type="radio" name="cp" value="freeze" checked>تجميد الحركة<small>لا بيع ولا تحويل لهذه الأصناف حتى الاعتماد. أدق.</small></label><label><input type="radio" name="cp" value="live">جرد حي<small>البيع مستمر، والفرق يُحسب على رصيد لحظة العدّ.</small></label></div></div>`,
    onOpen:()=>{$('dlgBody').onchange=()=>{$('cItemsF').hidden=document.querySelector('[name=cs]:checked').value!=='lines'}},
-   submit:()=>{const scope=document.querySelector('[name=cs]:checked').value,wh=+$('cWh').value;
-    const items=scope==='lines'?[...document.querySelectorAll('[data-ci]:checked')].map(x=>x.dataset.ci):P.filter(p=>(p.bal[wh]||0)>0).map(p=>p.code);
-    if(!items.length){toast('اختر صنفاً واحداً على الأقل');return false}
+   submit:()=>{const scope=document.querySelector('[name=cs]:checked').value,wh=+$('cWh').value,policy=document.querySelector('[name=cp]:checked').value;
+    const start=items=>{const id=cnCounter++;CN.push({id,no:'TRP-CN-2026-'+String(id).padStart(6,'0'),wh,policy,scope,st:'counting',by:'محمد',at:'الآن',items,cnt:{},ser:{},lots:{}});
+     state.cn=id;render();state._focus='cnScan';render();toast('بدأ الجرد')};
+    if(scope==='lines'){setTimeout(()=>itemPicker({title:'أصناف الجرد',sub:whName(wh),wh,whLabel:whName(wh),qty:false,go:'بدء الجرد',onInsert:l=>start(l.map(x=>x.code))}),20);return}
+    const items=P.filter(p=>(p.bal[wh]||0)>0).map(p=>p.code);
+    if(!items.length){toast('لا أصناف في هذا المخزن');return false}
     const id=cnCounter++;CN.push({id,no:'TRP-CN-2026-'+String(id).padStart(6,'0'),wh,policy:document.querySelector('[name=cp]:checked').value,scope,st:'counting',by:'محمد',at:'الآن',items,cnt:{},ser:{},lots:{}});
     state.cn=id;render();state._focus='cnScan';render();toast('بدأ الجرد')}})}
 function cnScan(v){const c=CN.find(x=>x.id===state.cn);
@@ -902,7 +1083,8 @@ function newWd(rev){
 // ── الأحداث
 document.addEventListener('click',e=>{
   const t=e.target;
-  const tab=t.closest('[data-s]');if(tab){leaveTr();Object.assign(state,{sec:tab.dataset.s,tr:null,cn:null,lot:null,ser:null});return render()}
+  const tab=t.closest('[data-s]');if(tab){leaveTr();leaveRq();Object.assign(state,{sec:tab.dataset.s,tr:null,cn:null,lot:null,ser:null});return render()}
+  if(state.sec==='products'&&!D){const fc=t.closest('[data-fcat]'),fs=t.closest('[data-fstock]');if(fc){state.pf.cat=fc.dataset.fcat;return render()}if(fs){state.pf.stock=fs.dataset.fstock;return render()}}
   const g=(k)=>{const el=t.closest(`[data-${k}]`);return el&&el.dataset[k]};
   let v;
   if((v=g('tf'))){state.tf=v;return render()}
@@ -912,7 +1094,8 @@ document.addEventListener('click',e=>{
   if((v=g('trtab'))){state.trTab=v;return render()}
   if((v=g('trtrk'))!=null)return trTrk(+v);
   if((v=g('tldel'))!=null){trCur().lines.splice(+v,1);return render()}
-  if((v=g('tpick')))return trPick(v);
+  if((v=g('rldel'))!=null){rqCur().lines.splice(+v,1);return render()}
+  if((v=g('tpick'))){if(state.rq!=null){rqAdd(v,null,1);state.ac='';state.acI=0;state._focus='enName';render();return toast(`أُضيف «${esc(prod(v).name)}»`)}return trPick(v)}
   if((v=g('cn'))){state.cn=+v;return render()}
   if((v=g('lot'))){state.lot=+v;return render()}
   if((v=g('ser'))&&t.closest('tr')){state.ser=v;return render()}
@@ -920,12 +1103,19 @@ document.addEventListener('click',e=>{
   if((v=g('rqr')))return rqReject(+v);
   if((v=g('rqs')))return rqShip(+v);
   if((v=g('rqc'))){const r=RQ.find(x=>x.id===+v);r.st='cancelled';return render()}
+  if((v=g('rqo'))){state.rq=+v;state.ac='';return render()}
   if((v=g('wdrev')))return newWd(+v);
   if((v=g('showser'))){const tr=TR.find(x=>x.id===state.tr),l=tr.lines[+v];return dlg({title:'القطع في هذا التحويل',sub:prod(l.c).name,go:'إغلاق',small:true,body:`<div class="sergrid">${l.ser.map(s=>`<span>${s}</span>`).join('')}</div>`,submit:()=>{}})}
   if((v=g('newlot'))){const c=CN.find(x=>x.id===state.cn);const no=prompt('رقم الدفعة كما على العبوة');if(no){(c.lots[v]=c.lots[v]||{})[no.trim().toUpperCase()]=0;render()}return}
   const a=t.closest('[data-act]');if(!a)return;
   const act=a.dataset.act;
-  ({newTr,newRq,newCn,newWd:()=>newWd(),trSend,trRecv,cnApprove,
+  ({newTr,newRq,newCn,newItem,rqCatalog,newWd:()=>newWd(),trSend,trRecv,cnApprove,
+    rqList:()=>{leaveRq();render()},
+    rqPrev:()=>{const L=RQ.filter(x=>x.dir==='out'||x.st!=='draft'),i=L.indexOf(rqCur());leaveRq();state.rq=L[Math.max(i-1,0)].id;render()},
+    rqNext:()=>{const L=RQ.filter(x=>x.dir==='out'||x.st!=='draft'),i=L.indexOf(rqCur());const nx=L[i+1];leaveRq();state.rq=(nx||L[L.length-1]).id;render()},
+    rqSaveDraft:()=>{const r=rqCur();delete r.fresh;state.flash='rq'+r.id;state.rqf='draft';state.rq=null;render();toast('حُفظت المسودة، وتجدها في «المسودات»')},
+    rqDelDraft:()=>{const r=rqCur();RQ=RQ.filter(y=>y!==r);state.rq=null;render();toast('حُذفت المسودة')},
+    rqSend:()=>{const r=rqCur();delete r.fresh;r.no='TRP-RQ-2026-'+String(rqCounter++).padStart(6,'0');r.st='new';r.left=30;state.flash='rq'+r.id;state.rqf='out';state.rq=null;render();toast(`أُرسل الطلب برقم <span class="n">${r.no}</span> إلى فرع ${r.to}`)},
     trList:()=>{leaveTr();render()},
     trPrev:()=>{const i=TR.indexOf(trCur());leaveTr();state.tr=TR[Math.max(i-1,0)].id;render()},
     trNext:()=>{const i=TR.indexOf(trCur());const nx=TR[i+1];leaveTr();state.tr=(nx||TR[TR.length-1]).id;render()},
@@ -943,6 +1133,11 @@ document.addEventListener('click',e=>{
     print:()=>toast('الطباعة في المرحلة القادمة')}[act]||(()=>{}))();
 });
 document.addEventListener('input',e=>{const t=e.target,c=state.cn!=null&&CN.find(x=>x.id===state.cn);
+  if(state.sec==='products'&&!D){if(t.dataset.fq!=null){state.pf.q=t.value;render();const q=document.querySelector('#view [data-fq]');q.focus();q.setSelectionRange(q.value.length,q.value.length);return}if(t.dataset.fle!=null){state.pf.le=Math.max(0,+t.value||0);render();const q=document.querySelector('#view [data-fle]');q.focus();return}}
+  if(t.id==='enName'&&state.rq!=null){state.ac=t.value;state.acI=0;state._focus='enName';return render()}
+  if(t.dataset.rlq!=null){rqCur().lines[+t.dataset.rlq].q=Math.max(1,+t.value||1);return}
+  if(t.id==='rhC'){rqCur().cust=t.value;return}
+  if(t.id==='rhN'){rqCur().note=t.value;return}
   if(t.id==='enName'&&state.tr!=null){state.ac=t.value;state.acI=0;state._focus='enName';return render()}
   if(t.dataset.tlq!=null){trCur().lines[+t.dataset.tlq].q=Math.max(1,+t.value||1);return}
   if(t.dataset.tnote!=null){trCur().note=t.value;return}
@@ -951,16 +1146,21 @@ document.addEventListener('input',e=>{const t=e.target,c=state.cn!=null&&CN.find
   if(c&&t.dataset.lotq){const [code,no]=t.dataset.lotq.split('|');const m=c.lots[code]=c.lots[code]||{};if(t.value==='')delete m[no];else m[no]=+t.value}
 });
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.cq!=null||t.dataset.lotq)render();
+  if(state.sec==='products'&&!D&&t.dataset.fsel){state.pf[t.dataset.fsel]=t.value;return render()}
+  if(t.dataset.rlq!=null)render();
+  if(t.dataset.rlu!=null){const l=rqCur().lines[+t.dataset.rlu],un=unitsOf(prod(l.c)).find(u=>u.u===t.value);l.u=un.u;l.f=un.f;render()}
+  if(t.id==='rhTo'){rqCur().to=t.value;render()}
+  if(t.id==='rhK'){rqCur().kind=t.value;render()}
   if(t.dataset.tlq!=null)render();
   if(t.dataset.tlu!=null){const l=trCur().lines[+t.dataset.tlu],un=unitsOf(prod(l.c)).find(u=>u.u===t.value);l.u=un.u;l.f=un.f;l.ser=[];render()}
   if(t.id==='thFrom'||t.id==='thTo'){const x=trCur();x[t.id==='thFrom'?'from':'to']=+t.value;if(t.id==='thFrom')x.lines.forEach(l=>{l.ser=[];l.lot=''});render()}});
 document.addEventListener('keydown',e=>{
   if(e.target.id==='enName'&&state.ac){const n=document.querySelectorAll('[data-tpick]').length;
    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();state.acI=(state.acI+(e.key==='ArrowDown'?1:n-1))%Math.max(n,1);state._focus='enName';return render()}
-   if(e.key==='Enter'){e.preventDefault();const el=document.querySelectorAll('[data-tpick]')[state.acI];if(el)trPick(el.dataset.tpick);return}
+   if(e.key==='Enter'){e.preventDefault();const el=document.querySelectorAll('[data-tpick]')[state.acI];if(el)el.click();return}
    if(e.key==='Escape'){state.ac='';state._focus='enName';return render()}}
   if(e.target.id==='tCode'&&e.key==='Enter'){e.preventDefault();const v=e.target.value.trim();let hit=null;P.forEach(p=>unitsOf(p).forEach(u=>{if(v&&(u.bc===v||p.code===v)&&!hit)hit=[p,u.u]}));
-   if(!hit)return toast('لا صنف بهذا الباركود');trAdd(hit[0].code,hit[1],1);state._focus='tCode';render();toast(`أُضيف «${esc(hit[0].name)}»`);return}if(e.target.id==='cnScan'&&e.key==='Enter'){const v=e.target.value.trim();e.target.value='';if(v)cnScan(v)}if(e.key==='Escape'&&D)closeDlg()});
+   if(!hit)return toast('لا صنف بهذا الباركود');curAdd(hit[0].code,hit[1],1);state._focus='tCode';render();toast(`أُضيف «${esc(hit[0].name)}»`);return}if(e.target.id==='cnScan'&&e.key==='Enter'){const v=e.target.value.trim();e.target.value='';if(v)cnScan(v)}if(e.key==='Escape'&&D)closeDlg()});
 
 $('dev').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('dev').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('device').className='device '+(b.dataset.d==='desktop'?'':b.dataset.d)};
 $('dark').onchange=()=>document.documentElement.classList.toggle('dark',$('dark').checked);
