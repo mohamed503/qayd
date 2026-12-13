@@ -61,6 +61,11 @@ const lotItem = object({ lot: optional(uuid), lot_no: optional(code), expiry: op
 const serialIn = object({ sn: optional(code), imei1: optional(code), imei2: optional(code), unit_cost: optional(money), imei_override: optional(flag), reason });
 const serialOut = (v, f) => (typeof v === 'string' && v.trim().length >= 1 && v.length <= 64 ? v : serialIn(v, f));
 const gs1Text = (v, f) => (typeof v === 'string' && v.length >= 4 && v.length <= 160 ? v : bad(f));
+// R6-2: وحدة أكبر تُضاف مع الصنف (لكل متغير، برمز داخلي).
+const unitIn = object({ unit: text(1, 20), factor: positive, price: optional(money) });
+// R6-2: سطر فاتورة أول المدة بوحدته؛ الدفعات والتسلسلات بالوحدة الأساسية.
+const openingLine = object({ variant: uuid, unit: optional(uuid), qty, cost: optional(money),
+  lots: optional(list(object({ lot_no: code, expiry: optional(dateText), qty }), 200)), serials: optional(list(code, 1000)) });
 const trackingObj = object({ track_lot: optional(flag), track_expiry: optional(flag), track_serial: optional(flag), valuation: optional(oneOf('wac', 'specific')), condition: optional(oneOf('new', 'used', 'refurbished')), min_shelf_days: optional(int(0, 3650)) });
 const account = (payload) => ({ scope: 'account', version: 1, payload: object(payload), needsVersion: false });
 // الدليل والقواعد (R5-01)
@@ -121,7 +126,7 @@ export const COMMANDS = {
   'catalog.add_attribute_values': company({ definition: uuid, values: list(text(1, 60), 200) }),
   'catalog.create_category': company({ name, parent: optional(uuid) }),
   'catalog.create_product': company({ kind: oneOf('goods', 'material', 'service'), name: text(1, 160), category: optional(uuid), activity: optional(uuid), unit: text(1, 20),
-    price: optional(money), options: list(uuid, 10), variants: list(variant, 200), tracking: optional(trackingObj) }),
+    price: optional(money), options: list(uuid, 10), variants: list(variant, 200), tracking: optional(trackingObj), units: optional(list(unitIn, 10)) }),
   'catalog.update_product': company({ product: uuid, name: text(1, 160), category: optional(uuid), price: optional(money), status: oneOf('active', 'inactive'), reason }, { needsVersion: true }),
   'catalog.add_variants': company({ product: uuid, variants: list(variant, 200) }),
   'catalog.update_variant': company({ variant: uuid, sku: optional(code), label: optional(text(1, 120)), price: optional(money), status: oneOf('active', 'inactive'), reason }, { needsVersion: true }),
@@ -131,6 +136,10 @@ export const COMMANDS = {
   'catalog.set_reference_cost': company({ variant: uuid, cost: money, source: text(3, 120) }),
   'catalog.set_recipe': company({ variant: uuid, components: list(object({ variant: uuid, qty: positive, wastePct: optional((v, f) => (money(v, f) < 100 ? v : bad(f))) }), 200) }),
   'templates.apply': company({ template: key, activity: uuid }),
+  // R6-2: فاتورة أول المدة مسودة بلا رقم، والرقم عند الترحيل.
+  'opening_stock.save': company({ draft: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), warehouse: uuid, date: dateText, note: optional(text(1, 300)), lines: list(openingLine, 500) }),
+  'opening_stock.delete': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),
+  'opening_stock.post': company({ draft: uuid, version: int(1, 2 ** 31 - 1), reason }),
   'stock.open': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty, cost: money, lots: optional(list(lotItem, 200)), serials: optional(list(serialIn, 200)), gs1: optional(gs1Text) }), 500), reason }),
   'stock.adjust': company({ warehouse: uuid, lines: list(object({ variant: uuid, qty: delta, cost: optional(money), lots: optional(list(lotItem, 200)), serials: optional(list(serialOut, 200)), gs1: optional(gs1Text) }), 500), reason: required }),
   'stock.dispose': company({ warehouse: uuid, kind: oneOf('damage', 'loss'), lines: list(object({ variant: uuid, qty, lots: optional(list(lotItem, 200)), serials: optional(list(serialOut, 200)) }), 500), reason: required }),

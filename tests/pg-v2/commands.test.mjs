@@ -16,7 +16,7 @@ const START = async () => {
 const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -132,6 +132,14 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   // R4-2: دفتر المخزون
   const W = ID.warehouse(1);
   await run(boss, 'stock.open', { warehouse: W, lines: [{ variant: v2, qty: 5, cost: 2 }] }, { action: 'stock_opened', entity: 'stock_document' });
+  // R6-2: مسودات أول المدة (حفظ، تعديل، ترحيل، حذف)
+  const W2 = ID.warehouse(1, 2);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Tripoli' });
+  const od = await run(boss, 'opening_stock.save', { warehouse: W2, date: today, lines: [{ variant: v2, qty: 3, cost: 2 }] }, { action: 'stock_draft_saved', entity: 'stock_draft' });
+  await run(boss, 'opening_stock.save', { draft: od.id, version: 1, warehouse: W2, date: today, lines: [{ variant: v2, qty: 4, cost: 2 }] }, { action: 'stock_draft_saved', entity: 'stock_draft' });
+  await run(boss, 'opening_stock.post', { draft: od.id, version: 2, reason: 'جرد البداية' }, { action: 'stock_draft_posted', entity: 'stock_draft' });
+  const od2 = await run(boss, 'opening_stock.save', { warehouse: W2, date: today, lines: [] }, { action: 'stock_draft_saved', entity: 'stock_draft' });
+  await run(boss, 'opening_stock.delete', { draft: od2.id, version: 1 }, { action: 'stock_draft_deleted', entity: 'stock_draft' });
   await run(boss, 'stock.adjust', { warehouse: W, lines: [{ variant: v2, qty: 1 }], reason: 'عدّ الرف' }, { action: 'stock_adjusted', entity: 'stock_document' });
   const sd = await run(boss, 'stock.dispose', { warehouse: W, kind: 'damage', lines: [{ variant: v2, qty: 1 }], reason: 'تلف' }, { action: 'stock_disposed', entity: 'stock_document' });
   await run(boss, 'stock.reverse', { document: sd.id, reason: 'سُجّل خطأ' }, { action: 'stock_reversed', entity: 'stock_document' });

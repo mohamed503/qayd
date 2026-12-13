@@ -61,6 +61,8 @@ CATALOG.stock_posting_rules = ['catalog_read', 'ops_read'];
 CATALOG.numbering_defaults = ['catalog_read'];
 CATALOG.document_types = ['catalog_read'];
 for (const t of ['numbering_schemes', 'code_counters']) LEDGER[t] = ['tenant'];
+// R6-2: مسودات أول المدة جدول شركة
+STOCK.stock_drafts = ['tenant'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],

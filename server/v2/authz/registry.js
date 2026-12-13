@@ -17,6 +17,14 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/attributes': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_attributes', page: 100 },
   '/api/v2/companies/{id}/categories': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_categories', page: 100 },
   // دفتر المخزون: الكمية بالمخزن ونشاط المنتج، والقيمة لصاحب inventory.adjust (داخل الدالة).
+  // تبويب المخزون (R6-2 أ): الأصناف وبطاقتها، والأرصدة، والحركات، وفواتير أول المدة.
+  '/api/v2/companies/{id}/items': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_items', page: 100, query: 'q', filters: [{ name: 'tracking', type: 'text' }] },
+  '/api/v2/companies/{id}/items/{product}': { permissions: ['catalog.view'], scope: 'any', fn: 'app.read_item', page: 1, param: 'product' },
+  '/api/v2/companies/{id}/stock-balances': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_balances', page: 100, query: 'q', filters: [{ name: 'warehouse', type: 'uuid' }] },
+  '/api/v2/companies/{id}/stock-movements': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_movements', page: 100,
+    filters: [{ name: 'variant', type: 'uuid' }, { name: 'warehouse', type: 'uuid' }, { name: 'type', type: 'text' }, { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
+  '/api/v2/companies/{id}/opening-stock': { permissions: ['inventory.adjust'], scope: 'warehouse', fn: 'app.list_opening', page: 100, filters: [{ name: 'status', type: 'text' }] },
+  '/api/v2/companies/{id}/opening-stock/{draft}': { permissions: ['inventory.adjust'], scope: 'warehouse', fn: 'app.read_opening', page: 1, param: 'draft' },
   '/api/v2/companies/{id}/warehouses/{warehouse}/stock': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_stock', page: 100, param: 'warehouse' },
   '/api/v2/companies/{id}/stock-documents/{document}': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.read_stock_document', page: 1, param: 'document' },
   // الزبائن والحجوزات بنطاق الفرع (داخل الدالة).
