@@ -13,6 +13,7 @@ export const accountTypeLabel = pick(ACCOUNT_TYPE);
 // R6-3: أسباب رفض العمليات المحاسبية كما يرجعها الخادم في details.reason (وقد يرافقها رقم السطر details.line).
 const ACCOUNTING_REASON = {
   UNBALANCED: 'القيد غير متوازن: مجموع المدين لا يساوي مجموع الدائن.',
+  DIMENSION_NOT_REQUIRED: 'هذا البُعد ليس إلزامياً على الحساب، فلا شيء يُلغى.',
   LINE_COUNT: 'المستند يحتاج سطوراً (القيد سطرين على الأقل).',
   BOTH_SIDES: 'في السطر مدين ودائن معاً. اكتب أحدهما فقط.',
   NO_AMOUNT: 'السطر بلا مبلغ أكبر من صفر.',

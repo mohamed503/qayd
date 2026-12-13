@@ -266,6 +266,7 @@ export const COMMANDS = {
   'periods.open_year': company({}),
   'periods.lock_branch': company({ branch: uuid, through: dateText }),
   'accounts.require_dimension': company({ account: uuid, dimension: key }),
+  'accounts.release_dimension': company({ account: uuid, dimension: key, reason: required }), // R6-3: إلغاء البُعد الإلزامي بسبب
   // R6-3 الجزء أ: القيد اليدوي مسودةً (الترحيل بالرمز عبر journal.post)
   'journal.save_draft': company({ draft: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, date: dateText, description: optional(text(1, 300)), reason: optional(text(1, 300)), lines: list(journalDraftLine, 200) }),
   'journal.delete_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),

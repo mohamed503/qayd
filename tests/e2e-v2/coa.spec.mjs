@@ -4,7 +4,7 @@ import { test, expect, open } from './fixtures.mjs';
 
 test.use({ role: 'owner' });
 
-// على الجوال تخفى لوحة التفاصيل، فالإضافة من الزر العائم (C2)، وعلى سطح المكتب من زر اللوحة.
+// على الجوال تخفى لوحة التفاصيل، والنقر على الحساب يفتح ورقة من الأسفل فيها زر الإضافة (R6-3، C2)؛ وعلى سطح المكتب من زر اللوحة.
 const isMobile = () => test.info().project.name === 'mobile';
 
 test('C1 إضافة تحت «الأصول»: الاسم مطلوب، المدة تُختار، والرقم يظهر بعد الحفظ', async ({ page }) => {
@@ -12,7 +12,7 @@ test('C1 إضافة تحت «الأصول»: الاسم مطلوب، المدة 
   await page.getByRole('treeitem').first().click();
   if (isMobile()) {
     await expect(page.locator('[role="treeitem"][aria-selected="true"]')).toContainText('الأصول');
-    await page.locator('.qd-coa-fab').click();
+    await page.locator('.qd-coa-sheet').getByRole('button', { name: /إضافة حساب تحت/ }).click(); // R6-3: الزر في الورقة بدل الزر العائم
   } else {
     const detail = page.locator('.qd-coa-detail');
     await expect(detail.getByRole('heading', { name: 'الأصول' })).toBeVisible();
@@ -40,15 +40,18 @@ test('C1 إضافة تحت «الأصول»: الاسم مطلوب، المدة 
   await expect(row).toBeFocused();
 });
 
-test('C2 الجوال: التفاصيل مخفية، والزر العائم يفتح النافذة من الأسفل', async ({ page }) => {
+// R6-3: كان الزر العائم يفتح النافذة؛ صارت التفاصيل وزر الإضافة في ورقة من الأسفل، والزر العائم لا يظهر على الجوال.
+test('C2 الجوال: التفاصيل مخفية، والنقر على الحساب يفتح ورقة من الأسفل فيها زر الإضافة', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await open(page, '#/accounting/accounts');
   await expect(page.locator('.qd-coa-detail')).toBeHidden();
   const fab = page.locator('.qd-coa-fab');
   await expect(fab).toBeHidden();
   await page.getByRole('treeitem').first().click();
-  await expect(fab).toBeVisible();
-  await fab.click();
+  const sheet = page.locator('dialog .qd-coa-sheet');
+  await expect(sheet).toBeVisible();
+  await expect(fab).toBeHidden();
+  await sheet.getByRole('button', { name: /إضافة حساب تحت/ }).click();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'حساب جديد' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();

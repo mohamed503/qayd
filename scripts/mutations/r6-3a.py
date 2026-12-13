@@ -1,4 +1,4 @@
-# طفرات R6-3 الجزء أ: كسر متعمد في قاعدة القيد اليدوي (0041) وأسبابه، والتحقق بالرمز، ومسودات القيد والافتتاح، وتوليد مفتاح البُعد، وتمرير الخادم للأسباب يجب أن يُسقط اختباراً.
+# طفرات R6-3 الجزء أ: كسر متعمد في قاعدة القيد اليدوي (0041) وأسبابه، والتحقق بالرمز، ومسودات القيد والافتتاح، وتوليد مفتاح البُعد وإلغاء إلزامه، وتمرير الخادم للأسباب يجب أن يُسقط اختباراً.
 # التشغيل من جذر المشروع:  python -I -X utf8 scripts/mutations/r6-3a.py [رقم...]
 # QAYD_PG2_CMD (اختياري): أمر يأخذ بادئة ملف الاختبار بدل «npm run test:pg2 --» (مثل qt في بيئة السحابة).
 # الملف يُعاد لأصله بايتاً ببايت في finally، ويُتحقق من ذلك بالبصمة.
@@ -14,6 +14,7 @@ NPM = 'npm.cmd' if os.name == 'nt' else 'npm'
 M70 = 'database/v2/migrations/0070_accounting_a_reasons_mfa.sql'
 M71 = 'database/v2/migrations/0071_accounting_a_journal_drafts.sql'
 M72 = 'database/v2/migrations/0072_accounting_a_opening_drafts.sql'
+M73 = 'database/v2/migrations/0073_accounting_a_release_dimension.sql'
 ERR = 'server/v2/errors.js'
 READS = 'server/v2/authz/registry.js'
 
@@ -43,6 +44,10 @@ MUTATIONS = [
     ('M14 الخادم يسقط السبب المحاسبي', ERR, [('return { code, details: { reason: m ? m[1] : detail, ...(m?.[2] ? { line: Number(m[2]) } : {}) } };', 'return { code, details: { reason: detail } };')], AA),
     ('M15 ميزان المسودة لا يُفحص', M70, [("    PERFORM app_private.invalid_why('lines', 'UNBALANCED', NULL);", '    NULL;')], AA),
     ('M16 مسودة الافتتاح يقرؤها من لا يملك', READS, [("'/api/v2/companies/{id}/opening-drafts': { permissions: ['accounting.rules.manage', 'reports.finance']", "'/api/v2/companies/{id}/opening-drafts': { permissions: ['reports.finance']")], RD),
+    ('M17 حذف قاعدة البُعد مسموح خارج الأمر', M73, [("  IF TG_OP = 'DELETE' AND current_setting('app.releasing_dimension', true) = 'on' THEN", "  IF TG_OP = 'DELETE' THEN")], AA),
+    ('M18 إلغاء ما ليس إلزامياً يمر بصمت', M73, [("    PERFORM app_private.invalid_why('dimension', 'DIMENSION_NOT_REQUIRED', NULL);\n", "")], AA),
+    ('M19 الإلغاء يُسقط كل أبعاد الحساب', M73, [("  DELETE FROM app.account_dimension_rules r WHERE r.company_id = c AND r.account_id = v_acc AND r.definition_id = v_def;", "  DELETE FROM app.account_dimension_rules r WHERE r.company_id = c AND r.account_id = v_acc;")], AA),
+    ('M20 الإلغاء لا يُسجَّل في التدقيق', M73, [("  PERFORM app_private.record_company_event(c, app.user_id(), 'account_dimension_released', v_acc);", "  PERFORM app_private.record_company_event(c, app.user_id(), 'account_dimension_required', v_acc);")], AA),
 ]
 
 

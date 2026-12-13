@@ -214,3 +214,38 @@ test('A5 مسودة الافتتاح: سطر خاطئ لا يرحّل شيئاً
   assert.equal(prof.fiscal_start_month, 1);
   no500(app);
 });
+
+test('A6 إلغاء البُعد الإلزامي: بسبب وتدقيق، ثم يُقبل القيد بلا البُعد؛ والإلغاء الثاني سبب واضح؛ والقاعدة لا تُحذف إلا بالأمر', async () => {
+  const { app, su, company, run, get, acc, one, branch, today, lines } = await fresh('محاسبة أ6');
+  const exp = await acc('5202001');
+  const cap = await acc('3101001');
+  const post = (ls) => run('journal.post', { branch, date: today, reason: 'فحص البعد', lines: ls });
+  must(await run('dimensions.define', { name: 'المشروع' }), 200);
+  must(await run('dimensions.define', { name: 'القسم' }), 200);
+  must(await run('accounts.require_dimension', { account: exp, dimension: 'dim_1' }), 200);
+  must(await run('accounts.require_dimension', { account: exp, dimension: 'dim_2' }), 200);
+  assert.deepEqual(why(await post(lines(cap, exp)), 422, 'VALIDATION'), { reason: 'DIMENSION_REQUIRED', line: 2 });
+
+  // السبب مطلوب
+  assert.equal(must(await run('accounts.release_dimension', { account: exp, dimension: 'dim_1' }), 422).body.field, 'reason');
+  // القاعدة لا تُحذف ولا تُعدَّل خارج الأمر
+  await assert.rejects(su.query('DELETE FROM app.account_dimension_rules WHERE company_id = $1', [company]), /never deleted/);
+  await assert.rejects(su.query('UPDATE app.account_dimension_rules SET created_at = now() WHERE account_id = $1', [exp]), /never deleted/);
+
+  must(await run('accounts.release_dimension', { account: exp, dimension: 'dim_1', reason: 'أُضيف بالخطأ' }), 200);
+  const ev = await one("SELECT entity_type, entity_id, reason FROM app.audit_events WHERE company_id = $1 AND action = 'account_dimension_released' ORDER BY id LIMIT 1");
+  assert.deepEqual(ev, { entity_type: 'account', entity_id: exp, reason: 'أُضيف بالخطأ' });
+  // يُلغى البُعد المذكور وحده
+  assert.deepEqual(must(await get('/dimension-rules'), 200).body.items.find((r) => r.id === exp).dimensions.map((x) => x.key), ['dim_2']);
+  assert.deepEqual(why(await post(lines(cap, exp)), 422, 'VALIDATION'), { reason: 'DIMENSION_REQUIRED', line: 2 });
+  must(await run('accounts.release_dimension', { account: exp, dimension: 'dim_2', reason: 'أُضيف بالخطأ أيضاً' }), 200);
+  assert.equal(must(await get('/dimension-rules'), 200).body.items.find((r) => r.id === exp), undefined);
+  must(await post(lines(cap, exp)), 200);
+
+  // إلغاء ما ليس إلزامياً: سبب واضح لا 404
+  assert.deepEqual(why(await run('accounts.release_dimension', { account: exp, dimension: 'dim_1', reason: 'مرة ثانية' }), 422, 'VALIDATION'), { reason: 'DIMENSION_NOT_REQUIRED' });
+  // إعادة الإلزام بالأمر القديم نفسه
+  must(await run('accounts.require_dimension', { account: exp, dimension: 'dim_1' }), 200);
+  assert.deepEqual(why(await post(lines(cap, exp)), 422, 'VALIDATION'), { reason: 'DIMENSION_REQUIRED', line: 2 });
+  no500(app);
+});

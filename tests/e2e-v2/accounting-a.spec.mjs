@@ -1,18 +1,28 @@
 // R6-3 الجزء أ: اختبارات المتصفح لتبويب المحاسبة حسب النموذج المعتمد (القيد اليدوي، قفل الفرع، الأرصدة الافتتاحية،
 // ورقة الحساب على الجوال، نافذة «+ بُعد»).
-// كل اختبار يبدأ من شركة جديدة فارغة ينشئها «المؤسس» بأمر org.create_company نفسه، فلا يعتمد على بيانات العرض.
-// التحقق بالرمز: جلسة المؤسس تُعلَّم موثقة في القاعدة (كما في اختبارات الخادم)، لأن الرمز نفسه مختبر في auth.spec.
+// كل اختبار يبدأ من شركة جديدة فارغة ينشئها «المالك» بأمر org.create_company نفسه، فلا يعتمد على بيانات العرض.
+// المؤسس يبقى بلا شركات لأن layout.spec وonboarding.spec ينتظران شاشة «أنشئ شركتك». شركات المالك الجديدة
+// معرّفاتها UUIDv7 فتأتي بعد شركة العرض، فتبقى شركة العرض الأولى لباقي المواصفات.
+// التحقق بالرمز: جلسة المالك تُعلَّم موثقة في القاعدة (كما في اختبارات الخادم) ثم تُعاد كما كانت بعد كل اختبار؛
+// الرمز نفسه مختبر في auth.spec. أرقام الحسابات من دليل v2 (0054) الذي ينشئه org.create_company.
 // لم يُشغَّل في بيئة السحابة (لا متصفح فيها)؛ يُشغَّل محلياً بـ npx playwright test tests/e2e-v2/accounting-a.spec.mjs.
-import { test, expect, open, dbQuery } from './fixtures.mjs';
+import { test, expect, open, S, dbQuery } from './fixtures.mjs';
 import { ORIGIN } from './paths.mjs';
 import { newOperationId } from '../../scripts/v2-stack.mjs';
 
-test.use({ role: 'founder' });
+test.use({ role: 'owner' });
 
 const stamp = Date.now();
+let saved = [];
+
+// جلسات المالك تعود كما كانت، فلا يرث باقي المواصفات تحققاً بالرمز لم يجرِ فعلاً
+test.afterEach(async () => {
+  for (const x of saved) await dbQuery('UPDATE app.sessions SET mfa_at = $2, reauth_at = $3 WHERE id = $1', [x.id, x.mfa_at, x.reauth_at]);
+  saved = [];
+});
 const headers = { origin: ORIGIN, 'x-qayd-request': '1' };
 
-/** شركة جديدة فارغة للمؤسس، تُختار في الواجهة، بلا سياسات موافقة، وبجلسة موثقة بالرمز. */
+/** شركة جديدة فارغة للمالك، تُختار في الواجهة، بلا سياسات موافقة، وبجلسة موثقة بالرمز. */
 async function freshCompany(page, info, what) {
   const r = await page.request.post('/api/v2/account/commands/org.create_company', {
     headers,
@@ -23,9 +33,9 @@ async function freshCompany(page, info, what) {
   expect(r.status(), await r.text()).toBe(200);
   const companyId = (await r.json()).result.id;
   await dbQuery("UPDATE app.approval_policies SET status = 'retired' WHERE company_id = $1", [companyId]);
-  await dbQuery(`UPDATE app.sessions SET mfa_at = now(), reauth_at = now()
-    WHERE revoked_at IS NULL AND NOT pending_mfa AND user_id = (SELECT user_id FROM app.user_identities WHERE subject = $1)`,
-  [info.project.name === 'mobile' ? 'founder-mobile@demo.qayd.test' : 'founder-desktop@demo.qayd.test']);
+  saved = await dbQuery(`SELECT id, mfa_at, reauth_at FROM app.sessions
+    WHERE revoked_at IS NULL AND NOT pending_mfa AND user_id = (SELECT user_id FROM app.user_identities WHERE subject = $1)`, [S().users.owner.email]);
+  await dbQuery('UPDATE app.sessions SET mfa_at = now(), reauth_at = now() WHERE id = ANY($1::uuid[])', [saved.map((x) => x.id)]);
   await page.addInitScript((id) => localStorage.setItem('qayd.company', id), companyId);
   const account = async (code) => (await dbQuery('SELECT id FROM app.accounts WHERE company_id = $1 AND code = $2', [companyId, code]))[0].id;
   const branch = (await dbQuery("SELECT id FROM app.branches WHERE company_id = $1 AND name = 'طرابلس'", [companyId]))[0].id;
@@ -41,9 +51,9 @@ const combo = (page, name) => page.getByRole('combobox', { name, exact: true });
 
 test('AA1 القيد اليدوي: شريط التوازن مع الكتابة، الحساب الرقابي معطّل، الترحيل بعد التوازن، ثم العكس', async ({ page }, info) => {
   const co = await freshCompany(page, info, 'قيد');
-  const expense = await co.account('5130');
-  const capital = await co.account('3101');
-  const cash = await co.account('1101');
+  const expense = await co.account('5202001');
+  const capital = await co.account('3101001');
+  const cash = await co.account('1101001');
   await open(page, '#/accounting/journal');
   await expect(page.getByRole('heading', { name: 'القيود' })).toBeVisible();
   await page.getByRole('button', { name: '+ قيد يدوي' }).click();
@@ -86,8 +96,8 @@ test('AA1 القيد اليدوي: شريط التوازن مع الكتابة،
 
 test('AA2 قفل الفرع من صفحة الفترات، ثم الترحيل بتاريخ مقفل يُرفض بسبب واضح', async ({ page }, info) => {
   const co = await freshCompany(page, info, 'قفل');
-  const expense = await co.account('5130');
-  const capital = await co.account('3101');
+  const expense = await co.account('5202001');
+  const capital = await co.account('3101001');
   await open(page, '#/accounting/periods');
   await expect(page.getByRole('heading', { name: 'الفترات والإقفال' })).toBeVisible();
   await page.getByRole('button', { name: '+ قفل فرع' }).click();
@@ -110,7 +120,7 @@ test('AA2 قفل الفرع من صفحة الفترات، ثم الترحيل �
 
 test('AA3 الأرصدة الافتتاحية: الإجماليات وزر الترحيل مع الكتابة، ثم الترحيل يُظهر القيود', async ({ page }, info) => {
   const co = await freshCompany(page, info, 'افتتاح');
-  const treasury = await co.cmd('treasuries.create', { kind: 'safe', name: `خزينة ${stamp}`, branch: co.branch, account: await co.account('1101') });
+  const treasury = await co.cmd('treasuries.create', { kind: 'safe', name: `خزينة ${stamp}`, branch: co.branch, account: await co.account('1101001') });
   await open(page, '#/accounting/opening');
   await expect(page.getByRole('heading', { name: 'الأرصدة الافتتاحية' })).toBeVisible();
   await page.getByRole('button', { name: '+ مستند افتتاح' }).click();

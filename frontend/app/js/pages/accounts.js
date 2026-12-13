@@ -148,7 +148,10 @@ registerPage('accounts', (container) => {
         a.control_kind ? fact('القيد اليدوي', CONTROL[a.control_kind] || 'رقابي') : null,
       ),
       a.is_posting ? h('div.qd-coa-dims', {}, h('span.qd-muted', {}, 'أبعاد إلزامية: '),
-        required.length ? required.map((d) => h('span.qd-chip.qd-chip-info', {}, d.name)) : h('span.qd-muted', {}, 'لا شيء')) : null,
+        required.length ? required.map((d) => h('span.qd-chip.qd-chip-info', {}, d.name,
+          // R6-3: إلغاء الإلزام بسبب، لبُعد أُضيف بالخطأ
+          canManage ? h('button.qd-chip-x', { type: 'button', 'aria-label': `إلغاء إلزام «${d.name}»`, on: { click: () => { done(); releaseDimension(a, d); } } }, '✕') : null))
+          : h('span.qd-muted', {}, 'لا شيء')) : null,
       canAdd(a)
         ? [btn(`+ إضافة حساب تحت «${a.name}»`, openAdd, 'qd-btn-primary.qd-btn-block'),
           h('p.qd-muted.qd-coa-hint', {}, 'الرقم يُعطى تلقائياً عند الحفظ.')]
@@ -219,13 +222,21 @@ registerPage('accounts', (container) => {
       }
       const pick = h('select', { 'aria-label': 'البُعد' }, ...options.map((d) => h('option', { value: d.key }, d.name)));
       mount(panel, [h('h2', {}, `بُعد إلزامي على «${a.name}»`),
-        h('p.qd-muted', {}, 'كل قيد على هذا الحساب يجب أن يحدد قيمة لهذا البُعد. لا يُلغى بعد إضافته.'),
+        h('p.qd-muted', {}, 'كل قيد على هذا الحساب يجب أن يحدد قيمة لهذا البُعد. يمكن إلغاء الإلزام لاحقاً بسبب من بطاقة الحساب.'),
         h('label', {}, 'البُعد', pick),
         h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إلغاء'),
           h('button.qd-btn-primary', { type: 'button', on: { click: async () => {
             if (await act('accounts.require_dimension', { account: a.id, dimension: pick.value }, undefined, 'أصبح البُعد إلزامياً على الحساب.')) close(true);
           } } }, 'إضافة'))]);
     });
+  }
+
+  async function releaseDimension(a, d) {
+    const why = await reasonDialog({ title: `إلغاء إلزام «${d.name}» على «${a.name}»`,
+      message: 'لا تُطلب قيمة لهذا البُعد في القيود الجديدة على الحساب. القيود السابقة تبقى كما هي، والسبب يُسجَّل في التدقيق.',
+      confirmLabel: 'إلغاء الإلزام', danger: true });
+    if (why === undefined) return;
+    await act('accounts.release_dimension', { account: a.id, dimension: d.key, reason: why }, undefined, 'أُلغي إلزام البُعد على الحساب.');
   }
 
   async function load() {

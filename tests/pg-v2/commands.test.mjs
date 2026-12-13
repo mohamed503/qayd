@@ -17,7 +17,7 @@ const START = async () => {
 const last = async (app, action = null) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, (action = $1) DESC NULLS LAST, id DESC LIMIT 1', [action])).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -310,6 +310,9 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const yrX = await run(boss, 'periods.open_year', {}, { action: 'fiscal_year_opened', entity: 'fiscal_year' });
   const yestX = (await app.su.query("SELECT ((now() AT TIME ZONE 'Africa/Tripoli')::date - 1)::text AS d")).rows[0].d;
   await run(boss, 'periods.lock_branch', { branch: ID.branch(1), through: yestX }, { action: 'branch_locked', entity: 'branch_lock' });
+  await run(boss, 'accounts.require_dimension', { account: a5130, dimension: 'truck' }, { action: 'account_dimension_required', entity: 'account' });
+  // R6-3: إلغاء البُعد الإلزامي بسبب (ثم يُعاد ليبقى ما بعده كما كان)
+  await run(boss, 'accounts.release_dimension', { account: a5130, dimension: 'truck', reason: 'أُضيف بالخطأ' }, { action: 'account_dimension_released', entity: 'account' });
   await run(boss, 'accounts.require_dimension', { account: a5130, dimension: 'truck' }, { action: 'account_dimension_required', entity: 'account' });
   // R5-7: الفحص والإقفال الناعم والإقفال وإعادة الفتح على الفترة 1 من السنة الجارية، وإقفال السنة التالية الفارغة
   const perX = (await app.su.query(`SELECT p.id FROM app.periods p JOIN app.fiscal_years y ON y.company_id = p.company_id AND y.id = p.fiscal_year_id
