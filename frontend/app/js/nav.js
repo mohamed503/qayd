@@ -48,7 +48,10 @@ export const TABS = [
     key: 'accounting', label: 'المحاسبة', icon: 'landmark', permissions: ['accounting.rules.manage', 'reports.finance'],
     sections: [
       { key: 'accounting-accounts', label: 'دليل الحسابات', path: '#/accounting/accounts', page: 'accounts', batch: 'R6-0 T7' },
-      { key: 'accounting-journal', label: 'القيود', path: '#/accounting/journal', page: 'placeholder', batch: 'R6-3' },
+      { key: 'accounting-centers', label: 'مراكز التكلفة والأبعاد', path: '#/accounting/centers', page: 'centers', batch: 'R6-3 الجزء أ' },
+      { key: 'accounting-journal', label: 'القيود', path: '#/accounting/journal', page: 'journal', batch: 'R6-3 الجزء أ' },
+      { key: 'accounting-opening', label: 'الأرصدة الافتتاحية', path: '#/accounting/opening', page: 'opening-balances', batch: 'R6-3 الجزء أ' },
+      { key: 'accounting-periods', label: 'الفترات والإقفال', path: '#/accounting/periods', page: 'periods', batch: 'R6-3 الجزء أ' },
       { key: 'accounting-payments', label: 'سندات القبض والصرف', path: '#/accounting/payments', page: 'placeholder', batch: 'R6-3' },
       { key: 'accounting-treasuries', label: 'الخزائن', path: '#/accounting/treasuries', page: 'placeholder', batch: 'R6-3' },
       { key: 'accounting-reports', label: 'التقارير المالية', path: '#/accounting/reports', page: 'placeholder', batch: 'R6-3' },

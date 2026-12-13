@@ -1,6 +1,8 @@
 // المحاسبة ← دليل الحسابات (R6-0 T7، والإضافة في R6-1 T7 حسب النموذج الموافَق عليه qayd-r6-1/chart-of-accounts.html).
 // الشجرة تحتاج كل الحسابات لربط الآباء بالأبناء، فتُقرأ كل صفحات /accounts (100 لكل صفحة) قبل الرسم.
 // الإضافة: بلا خانة رقم؛ الخادم يعطي الرقم التالي تحت الأب، والنتيجة مرجع فقط فيُقرأ الرقم بإعادة تحميل الدليل.
+// R6-3 الجزء أ: تعديل الاسم، والإيقاف والتفعيل بسبب، والبُعد الإلزامي للحساب الترحيلي. على الجوال تفتح التفاصيل
+// في ورقة من الأسفل عند النقر على الحساب (كنافذة الإضافة في R6-1)، وعلى الشاشات الأعرض تبقى في العمود الجانبي.
 import { h, mount } from '../dom.js';
 import { list, command } from '../api.js';
 import { getState, hasAny } from '../state.js';
@@ -11,12 +13,15 @@ import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox, fieldErrorFor, unknownOutcomeNotice } from '../components/form.js';
 import { icon } from '../icons.js';
-import { accountTypeLabel, statusLabel } from '../labels.js';
+import { accountTypeLabel, statusLabel, accountingError } from '../labels.js';
+import { reasonDialog } from '../components/doc-lines.js';
 
 const MAX_PAGES = 50; // 5000 حساب: سقف أمان ضد حلقة لا تنتهي، أكبر بكثير من أي دليل حقيقي
 const MAX_LEVEL = 4; // عروض الأرقام 1،1،2،3: المستوى الرابع آخر مستوى
 const TERM = { current: 'متداول', non_current: 'غير متداول' };
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'TND', 'EGP', 'TRY', 'AED', 'SAR'];
+const CONTROL = { treasury: 'رقابي: خزائن', receivable: 'رقابي: ذمم مدينة', payable: 'رقابي: ذمم دائنة', inventory: 'رقابي: مخزون', custody: 'رقابي: عهدة' };
+const isPhone = () => window.matchMedia('(max-width: 768px)').matches;
 
 export async function loadAll(path) {
   const items = [];
@@ -63,6 +68,8 @@ registerPage('accounts', (container) => {
   let selectedId = null;
   let query = '';
   let tree = null;
+  let rules = new Map(); // معرّف الحساب ← أبعاده الإلزامية
+  let dimensions = [];
 
   const count = h('span.qd-muted');
   const searchBox = h('input.qd-search-input', { type: 'search', placeholder: 'ابحث بالاسم أو الرقم', autocomplete: 'off', 'aria-label': 'بحث في الدليل' });
@@ -89,6 +96,7 @@ registerPage('accounts', (container) => {
       depth === 1 && node.term ? h(`span.qd-chip.qd-chip-${node.term === 'current' ? 'info' : 'warn'}`, {}, TERM[node.term]) : null,
       node.is_posting ? null : h('span.qd-chip', {}, 'تجميعي'),
       node.status === 'active' ? null : h('span.qd-chip.qd-chip-danger', {}, statusLabel(node.status)),
+      node.control_kind ? h('span.qd-chip.qd-chip-info', {}, 'رقابي') : null,
     ];
   }
 
@@ -102,7 +110,7 @@ registerPage('accounts', (container) => {
       isSelected: (a) => a.id === selectedId,
       toggleOnActivate: false,
       expandAll: Boolean(query.trim()),
-      onActivate: (a) => { selectedId = a.id; tree.reload(); paintDetail(); },
+      onActivate: (a) => { selectedId = a.id; tree.reload(); paintDetail(); if (isPhone()) openSheet(a); },
     });
   }
 
@@ -115,12 +123,19 @@ registerPage('accounts', (container) => {
     fab.hidden = !canAdd(a);
     if (!a) { mount(detail, h('p.qd-muted', {}, 'اختر حساباً من الشجرة لترى تفاصيله.')); return; }
     fab.textContent = `+ إضافة تحت «${a.name}»`;
+    mount(detail, detailContent(a, () => {}));
+  }
+
+  /** محتوى التفاصيل: في العمود الجانبي، أو في ورقة الجوال (done يغلق الورقة قبل فتح نافذة أخرى). */
+  function detailContent(a, done) {
     const chain = ancestors(a).slice(0, -1).map((x) => x.name).join(' ‹ ') || 'المستوى الأول';
     const reason = !canManage ? 'لا تملك صلاحية إضافة حسابات.'
       : a.is_posting ? 'هذا حساب ترحيلي، لا تُضاف تحته حسابات.'
         : a.status !== 'active' ? 'الحساب موقوف، لا تُضاف تحته حسابات.'
           : 'المستوى الرابع هو الأخير.';
-    mount(detail, [
+    const required = rules.get(a.id) || [];
+    const btn = (label, fn, cls = 'qd-btn-secondary') => h(`button.${cls}`, { type: 'button', on: { click: () => { done(); fn(a); } } }, label);
+    return [
       h('span.qd-muted', {}, 'الحساب المختار'),
       h('h2', {}, a.name),
       h('p.qd-muted.qd-coa-crumbs', {}, chain),
@@ -129,16 +144,96 @@ registerPage('accounts', (container) => {
         fact('النوع', a.is_posting ? 'ترحيلي' : 'تجميعي'),
         fact('المستوى', `${levelOf(a)} من ${MAX_LEVEL}`),
         fact('التصنيف', a.term ? TERM[a.term] : accountTypeLabel(a.type)),
+        fact('الحالة', statusLabel(a.status)),
+        a.control_kind ? fact('القيد اليدوي', CONTROL[a.control_kind] || 'رقابي') : null,
       ),
+      a.is_posting ? h('div.qd-coa-dims', {}, h('span.qd-muted', {}, 'أبعاد إلزامية: '),
+        required.length ? required.map((d) => h('span.qd-chip.qd-chip-info', {}, d.name)) : h('span.qd-muted', {}, 'لا شيء')) : null,
       canAdd(a)
-        ? [h('button.qd-btn-primary.qd-btn-block', { type: 'button', on: { click: () => openAdd(a) } }, `+ إضافة حساب تحت «${a.name}»`),
+        ? [btn(`+ إضافة حساب تحت «${a.name}»`, openAdd, 'qd-btn-primary.qd-btn-block'),
           h('p.qd-muted.qd-coa-hint', {}, 'الرقم يُعطى تلقائياً عند الحفظ.')]
         : h('p.qd-muted', {}, reason),
-    ]);
+      canManage ? h('div.qd-coa-actions', {},
+        btn('تعديل الاسم', openRename),
+        btn(a.status === 'active' ? 'إيقاف الحساب' : 'تفعيل الحساب', toggleStatus, a.status === 'active' ? 'qd-btn-danger' : 'qd-btn-secondary'),
+        a.is_posting ? btn('+ بُعد إلزامي', openRequire) : null) : null,
+    ];
+  }
+
+  function openSheet(a) {
+    openDialog((panel, close) => {
+      mount(panel, h('div.qd-coa-sheet', {}, detailContent(a, () => close(undefined)),
+        h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(undefined) } }, 'إغلاق'))));
+    });
+  }
+
+  async function act(type, payload, expected, ok) {
+    const r = await command(`/api/v2/companies/${companyId}/commands/${type}`, payload, { intent: `${type}:${payload.account}`, expectedVersion: expected });
+    if (r.ok) { toast(ok, { kind: 'success' }); await refresh(); return true; }
+    toast(r.unknown ? 'لم تتأكد النتيجة. أعد تحميل الدليل قبل الإعادة.' : accountingError(r.error), { kind: 'error' });
+    return false;
+  }
+
+  async function refresh() {
+    await load();
+    paintTree();
+    paintDetail();
+  }
+
+  function openRename(a) {
+    openDialog((panel, close) => {
+      const name = h('input', { value: a.name, maxlength: 120, autocomplete: 'off', 'aria-label': 'الاسم الجديد' });
+      const why = h('input', { maxlength: 300, placeholder: 'سبب التعديل (اختياري)', 'aria-label': 'سبب التعديل' });
+      const save = h('button.qd-btn-primary', { type: 'submit', disabled: true }, 'حفظ');
+      // الزر يتفعّل مع الكتابة نفسها (input)، لا عند مغادرة الحقل
+      name.addEventListener('input', () => { save.disabled = !name.value.trim() || name.value.trim() === a.name; });
+      mount(panel, h('form', { on: { submit: async (e) => {
+        e.preventDefault();
+        save.disabled = true;
+        const payload = { account: a.id, name: name.value.trim(), ...(why.value.trim().length >= 3 ? { reason: why.value.trim() } : {}) };
+        if (await act('accounts.update', payload, a.version, 'عُدّل اسم الحساب.')) close(true); else save.disabled = false;
+      } } }, h('h2', {}, 'تعديل اسم الحساب'), h('p.qd-muted', {}, h('span', { dir: 'ltr' }, a.code), ' · الرقم لا يتغير.'),
+      h('label', {}, 'الاسم', name), h('label', {}, 'السبب', why),
+      h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إلغاء'), save)));
+      requestAnimationFrame(() => name.focus());
+    });
+  }
+
+  async function toggleStatus(a) {
+    const off = a.status === 'active';
+    const why = await reasonDialog({ title: off ? `إيقاف «${a.name}»` : `تفعيل «${a.name}»`,
+      message: off ? 'الحساب الموقوف لا يُقيَّد عليه، ويبقى رصيده وقيوده كما هي.' : 'يعود الحساب متاحاً للقيود.',
+      confirmLabel: off ? 'إيقاف' : 'تفعيل', danger: off });
+    if (why === undefined) return;
+    await act('accounts.set_status', { account: a.id, status: off ? 'inactive' : 'active', reason: why }, a.version, off ? 'أُوقف الحساب.' : 'فُعّل الحساب.');
+  }
+
+  function openRequire(a) {
+    const have = new Set((rules.get(a.id) || []).map((d) => d.id));
+    const options = dimensions.filter((d) => d.status === 'active' && !have.has(d.id));
+    openDialog((panel, close) => {
+      if (!options.length) {
+        mount(panel, [h('h2', {}, 'بُعد إلزامي'), h('p.qd-muted', {}, have.size ? 'كل الأبعاد المعرّفة إلزامية على هذا الحساب.' : 'لا أبعاد معرّفة بعد. عرّفها من «مراكز التكلفة والأبعاد».'),
+          h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إغلاق'))]);
+        return;
+      }
+      const pick = h('select', { 'aria-label': 'البُعد' }, ...options.map((d) => h('option', { value: d.key }, d.name)));
+      mount(panel, [h('h2', {}, `بُعد إلزامي على «${a.name}»`),
+        h('p.qd-muted', {}, 'كل قيد على هذا الحساب يجب أن يحدد قيمة لهذا البُعد. لا يُلغى بعد إضافته.'),
+        h('label', {}, 'البُعد', pick),
+        h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إلغاء'),
+          h('button.qd-btn-primary', { type: 'button', on: { click: async () => {
+            if (await act('accounts.require_dimension', { account: a.id, dimension: pick.value }, undefined, 'أصبح البُعد إلزامياً على الحساب.')) close(true);
+          } } }, 'إضافة'))]);
+    });
   }
 
   async function load() {
-    const accounts = await loadAll(path);
+    // تُجلب في كل تحميل: الدليل وقواعد الأبعاد والأبعاد معاً، بلا نسخة محفوظة من فتح سابق
+    const base = `/api/v2/companies/${companyId}`;
+    const [accounts, ruleRows, dims] = await Promise.all([loadAll(path), loadAll(`${base}/dimension-rules`).catch(() => []), loadAll(`${base}/dimensions`).catch(() => [])]);
+    rules = new Map(ruleRows.map((r) => [r.id, r.dimensions || []]));
+    dimensions = dims;
     byId = new Map();
     roots = buildTree(accounts);
     const index = (nodes) => nodes.forEach((n) => { byId.set(n.id, n); index(n.children); });

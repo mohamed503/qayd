@@ -428,3 +428,44 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
   .qd-pick-list { min-width: 0; }
   .qd-pick-row { flex-wrap: wrap; }
 }
+
+/* R6-3 الجزء أ: المحاسبة — تفاصيل الحساب، المراكز والأبعاد، القيد اليدوي وشريط التوازن، الافتتاح، الفترات */
+.qd-coa-actions { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); margin-top: var(--ds-space-3); }
+.qd-coa-dims { display: flex; flex-wrap: wrap; gap: var(--ds-space-1); }
+.qd-coa-sheet { display: flex; flex-direction: column; gap: var(--ds-space-2); color: var(--ds-text-primary); }
+.qd-acc-block { display: flex; flex-direction: column; gap: var(--ds-space-3); margin-bottom: var(--ds-space-4); color: var(--ds-text-primary); }
+.qd-acc-blockhead { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-3); flex-wrap: wrap; }
+.qd-acc-dims { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--ds-space-3); }
+.qd-acc-dim { border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); padding: var(--ds-space-3); display: flex; flex-direction: column; gap: var(--ds-space-2); }
+.qd-acc-dimhead { display: flex; align-items: center; gap: var(--ds-space-2); flex-wrap: wrap; }
+.qd-acc-dimhead .qd-code { margin-inline-start: auto; }
+.qd-acc-values { display: flex; flex-wrap: wrap; gap: var(--ds-space-1); }
+.qd-cc-depth-1 { padding-inline-start: var(--ds-space-4); }
+.qd-cc-depth-2 { padding-inline-start: calc(var(--ds-space-4) * 2); }
+.qd-cc-depth-3 { padding-inline-start: calc(var(--ds-space-4) * 3); }
+.qd-je-lines select.qd-je-acc { min-width: 240px; max-width: 100%; }
+.qd-je-dims { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); margin-top: var(--ds-space-1); }
+.qd-je-dim { display: flex; align-items: center; gap: var(--ds-space-1); font-size: var(--ds-text-xs); color: var(--ds-text-secondary); }
+.qd-je-badline td { background: var(--ds-warn-bg); }
+.qd-je-badline td:first-child { box-shadow: inset -3px 0 0 var(--ds-danger); }
+.qd-invalid { border-color: var(--ds-danger) !important; }
+.qd-text-warn { color: var(--ds-warn); }
+.qd-je-bar { display: flex; align-items: center; gap: var(--ds-space-4); flex-wrap: wrap; padding: var(--ds-space-3) var(--ds-space-4);
+  border-top: 1px solid var(--ds-divider); position: sticky; bottom: 0; background: var(--ds-surface); font-variant-numeric: tabular-nums; z-index: 1; }
+.qd-je-bar > div:last-child { margin-inline-start: auto; }
+.qd-je-bar.qd-je-balanced { box-shadow: inset 0 3px 0 var(--ds-ok); }
+.qd-je-bar.qd-je-unbalanced { box-shadow: inset 0 3px 0 var(--ds-warn); }
+.qd-ob-bar > div:nth-child(3) { font-size: var(--ds-text-sm); }
+.qd-per-table td { vertical-align: middle; }
+.qd-per-actions { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; justify-content: flex-end; }
+.qd-per-on td { background: var(--ds-accent-subtle); }
+.qd-per-items { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--ds-space-2); }
+.qd-per-items li { padding: var(--ds-space-2) var(--ds-space-3); border-radius: var(--ds-radius-sm); font-size: var(--ds-text-sm); }
+.qd-per-ok { background: var(--ds-ok-bg); color: var(--ds-ok); }
+.qd-per-bad { background: var(--ds-warn-bg); color: var(--ds-warn); }
+@media (max-width: 768px) {
+  .qd-je-bar { gap: var(--ds-space-2); padding: var(--ds-space-2) var(--ds-space-3); }
+  .qd-je-bar > div:last-child { flex-basis: 100%; margin-inline-start: 0; }
+  .qd-je-lines select.qd-je-acc { min-width: 180px; }
+  .qd-per-actions { justify-content: flex-start; }
+}
