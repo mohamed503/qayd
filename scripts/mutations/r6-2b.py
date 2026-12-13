@@ -1,4 +1,4 @@
-# طفرات R6-2 الجزء ب: كسر متعمد في البراند والمستوى الرابع والقطع المختارة في المناقلة وجرد الدفعات والقطع والتخفيض وقراءات 0067 يجب أن يُسقط اختباراً.
+# طفرات R6-2 الجزء ب: كسر متعمد في البراند والمستوى الرابع والقطع المختارة في المناقلة وجرد الدفعات والقطع والتخفيض وقراءات 0067 وإصلاحات 0068 يجب أن يُسقط اختباراً.
 # التشغيل من جذر المشروع:  python -I -X utf8 scripts/mutations/r6-2b.py [رقم...]
 # QAYD_PG2_CMD (اختياري): أمر يأخذ بادئة ملف الاختبار بدل «npm run test:pg2 --» (مثل qt في بيئة السحابة).
 # الملف يُعاد لأصله بايتاً ببايت في finally، ويُتحقق من ذلك بالبصمة.
@@ -15,6 +15,7 @@ M64 = 'database/v2/migrations/0064_brands_filters_category_level4.sql'
 M65 = 'database/v2/migrations/0065_inventory_part_b_transfers.sql'
 M66 = 'database/v2/migrations/0066_inventory_part_b_counts_writedown.sql'
 M67 = 'database/v2/migrations/0067_inventory_part_b_request_read.sql'
+M68 = 'database/v2/migrations/0068_inventory_part_b_browser_fixes.sql'
 ERR = 'server/v2/errors.js'
 
 
@@ -36,11 +37,13 @@ MUTATIONS = [
     ('B7 القطعة في مخزن آخر تُبلَّغ كمجهولة', M66, [("DETAIL = 'SERIAL_ELSEWHERE:' || coalesce(u.warehouse_id::text, 'transit') || ':' || left(se, 64);", "DETAIL = 'SERIAL_UNKNOWN:' || left(se, 64);")], IB),
     ('B8 التخفيض بلا جلسة بالرمز', M66, [("IF NOT app_private.session_mfa(app.session_id()) THEN", "IF false THEN")], IB),
     ('B9 التخفيض بلا إعادة تحقق حديثة', M66, [("  END IF;\n  PERFORM app_private.require_fresh();\nEND $$;", "  END IF;\nEND $$;")], IB),
-    ('B10 الجرد غير أعمى للعادّ', M67, [("CASE WHEN can_see_exp THEN l.expected_qty END", "l.expected_qty")], IB),
-    ('B11 سطر الجرد بلا بطاقة الصنف', M67, [("    app_private.variant_card(l.variant_id, NULL)\n  FROM app.count_lines", "    NULL::jsonb\n  FROM app.count_lines")], IB),
+    ('B10 الجرد غير أعمى للعادّ', M68, [("CASE WHEN can_see_exp THEN l.expected_qty END", "l.expected_qty")], IB),
+    ('B11 سطر الجرد بلا بطاقة الصنف', M68, [("    app_private.variant_card(l.variant_id, NULL)\n  FROM app.count_lines", "    NULL::jsonb\n  FROM app.count_lines")], IB),
     ('B12 سطر الطلب بلا اسم الصنف ووحدته', M67, [(" || app_private.variant_card(l.variant_id, NULL) ORDER BY l.line_no", " ORDER BY l.line_no")], IB),
-    ('B13 سبب «الجرد المتتبع يلزمه التجميد» مخفي عن الواجهة', ERR, [("detail === 'TRACKED_COUNT_NEEDS_FREEZE' || ", "")], IB),
+    ('B13 سبب «الجرد المتتبع يلزمه التجميد» مخفي عن الواجهة', ERR, [("['TRACKED_COUNT_NEEDS_FREEZE', 'REQUEST_LIMIT',", "['REQUEST_LIMIT',")], IB),
     ('B14 مخزن القطعة لا يُعرض للواجهة', ERR, [("{ code, details: { reason, warehouse: rest[0], serial: rest.slice(1).join(':') } }", "{ code, details: { reason, serial: rest.slice(1).join(':') } }")], IB),
+    ('B15 جلسة جرد مجهولة تُقرأ قائمة فارغة بدل 404', M68, [("    RAISE EXCEPTION 'not found' USING ERRCODE = 'P0002';\n  END IF;\n  can_see_exp", "    RETURN;\n  END IF;\n  can_see_exp")], IB),
+    ('B16 الفرع الذي لا يشارك يرجع 404 غامضاً', M68, [("USING ERRCODE = 'QDSTA', DETAIL = 'BRANCH_NOT_SHARING';", "USING ERRCODE = 'P0002';")], IB),
 ]
 
 

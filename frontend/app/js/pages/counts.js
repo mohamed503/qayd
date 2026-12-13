@@ -11,8 +11,8 @@ import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { pickItems } from '../components/item-picker.js';
-import { scanDialog, reasonDialog } from '../components/doc-lines.js';
-import { base, loadWarehouses, qty, num, trackingChip, STATUS_WORDS } from './inventory-common.js';
+import { scanDialog, reasonDialog, fromItem } from '../components/doc-lines.js';
+import { base, loadAll, loadWarehouses, qty, num, trackingChip, STATUS_WORDS } from './inventory-common.js';
 
 const POLICY = { freeze: 'بالتجميد', live: 'حيّ' };
 const SCOPE = { warehouse: 'كل المخزن', lines: 'أصناف مختارة' };
@@ -110,8 +110,11 @@ registerPage('counts', (container) => {
         rows = rows.concat(p.items || []);
         after = p.next || null;
       } while (after);
+      // جلسة بلا سطور (مخزن فارغ): بياناتها من قائمة الجلسات، فالقراءة ترجع قائمة فارغة لا 404.
+      if (!rows.length && !head) head = (await loadAll('/counts')).find((x) => x.id === id) || null;
       const f = rows[0] || {};
-      ses = { id, head, warehouse: f.warehouse_id, policy: f.policy, scope: f.scope, status: f.status,
+      const hd = head || {};
+      ses = { id, head, warehouse: f.warehouse_id || hd.warehouse_id, policy: f.policy || hd.policy, scope: f.scope || hd.scope, status: f.status || hd.status,
         blind: rows.every((r) => r.expected_qty == null && r.snapshot_qty == null),
         lines: rows.map((r) => {
           const it = r.item || {};
@@ -144,10 +147,14 @@ registerPage('counts', (container) => {
           h('div.qd-inv-wbtitle', {}, h('b', {}, `جرد ${whName(ses.warehouse)}`), chip(ses.status), ses.head ? h('span.qd-code', { dir: 'ltr' }, number(ses.head)) : null),
           h('div.qd-inv-wbtools', {}, ...(open ? [
             canCount ? b(`حفظ العدّ${edits.length ? ` (${edits.length})` : ''}`, record, { disabled: !edits.length }) : null,
+            canCount && ses.scope === 'warehouse' ? b('+ صنف وجدته', addFound) : null,
             canCount ? b('إلغاء الجرد', cancel, { danger: true }) : null,
             canApprove ? b('اعتماد الجرد', approve, { primary: true, disabled: edits.length > 0 }) : null] : []))),
         h('div.qd-inv-wbhdr', {}, ...[['الطريقة', POLICY[ses.policy]], ['النطاق', SCOPE[ses.scope]], ['المعدود', `${counted} من ${ses.lines.length}`]].map(([k, v]) => h('label.qd-inv-field', {}, h('span', {}, k), h('input', { value: v || '—', disabled: true })))),
         ses.blind && open ? h('p.qd-muted', {}, 'جرد أعمى: اعدد ما تراه فعلاً. الكمية المتوقعة تظهر للمعتمِد فقط.') : null,
+        ses.lines.length ? null : h('p.qd-muted.qd-inv-note', {}, open && ses.scope === 'warehouse' && canCount
+          ? 'لا أصناف برصيد في هذا المخزن الآن. أضف ما تجده فعلاً بزر «+ صنف وجدته» ثم احفظ العدّ، أو ألغِ الجرد.'
+          : 'لا أصناف في هذا الجرد.'),
         h('div.qd-table-wrap', {}, h('table.qd-table.qd-inv-lines', {},
           h('thead', {}, h('tr', {}, ...['م', 'الصنف', 'المعدود', ...(showExp ? ['المتوقع', 'الفرق'] : [])].map((t) => h('th', {}, t)))),
           h('tbody', {}, ...rows))),
@@ -174,6 +181,18 @@ registerPage('counts', (container) => {
     const v = l.edit ? l.edit.qty : l.counted;
     return h('input.qd-inv-num', { inputmode: 'decimal', dir: 'ltr', value: v == null ? '' : String(v), 'aria-label': `المعدود من ${l.name}`,
       on: { change: (e) => { const n = num(e.target.value); l.edit = Number.isFinite(n) && n >= 0 ? { qty: n } : null; paint(); } } });
+  }
+
+  // جرد كل المخزن: صنف وُجد بلا رصيد مسجل يُضاف سطراً، ويُحفظ مع العدّ (الخادم ينشئ سطره بمتوقع صفر).
+  async function addFound() {
+    const got = await pickItems({ title: 'أصناف وجدتها في المخزن', warehouse: ses.warehouse, withQty: false, exclude: [] });
+    for (const { item, variant } of got) {
+      if (ses.lines.some((l) => l.variant === variant.id)) continue;
+      const x = fromItem(item, variant);
+      ses.lines.push({ variant: x.variant, name: x.name, code: x.code, label: x.label, baseUnit: x.baseUnit, tracking: x.tracking, expiry: x.expiry,
+        counted: null, expected: null, delta: null, lots: null, units: null, expLots: null, expUnits: null, edit: null, added: true });
+    }
+    paint();
   }
 
   async function editLots(l) {

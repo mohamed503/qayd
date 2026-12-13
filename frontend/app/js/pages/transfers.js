@@ -69,7 +69,8 @@ registerPage('transfers', (container) => {
     mount(page, h('div.qd-loading', {}, 'تحميل...'));
     mount(msg, []);
     try {
-      if (!warehouses.length) warehouses = (await loadWarehouses()).filter((w) => w.status === 'active' && w.kind !== 'transit');
+      // تُقرأ المخازن عند كل فتح، فيظهر المخزن المضاف حديثاً بلا تحديث الصفحة.
+      warehouses = (await loadWarehouses()).filter((w) => w.status === 'active' && w.kind !== 'transit');
       if (id) {
         const d = await list(`${base()}/transfer-docs/${id}`);
         doc = { id: d.id, kind: d.kind, status: d.status, number: d.number, version: d.version, from: d.from_warehouse_id, to: d.to_warehouse_id,
@@ -98,8 +99,10 @@ registerPage('transfers', (container) => {
   function paint() {
     const ro = !isDraft() || !canCreate;
     const field = (label, input) => h('label.qd-inv-field', {}, h('span', {}, label), input);
+    // خيار فارغ حين لا قيمة، فلا يظهر مخزن واحد في الحقلين وكأنه مختار فيهما.
     const whSel = (value, onSet) => {
-      const s = h('select', { disabled: ro, on: { change: (e) => { onSet(e.target.value); touch(); paint(); } } }, ...warehouses.map((w) => h('option', { value: w.id, selected: value === w.id }, w.name)));
+      const s = h('select', { disabled: ro, on: { change: (e) => { onSet(e.target.value); touch(); paint(); } } },
+        ...(value ? [] : [h('option', { value: '', selected: true }, '— اختر مخزناً —')]), ...warehouses.map((w) => h('option', { value: w.id, selected: value === w.id }, w.name)));
       if (value && !warehouses.some((w) => w.id === value)) s.appendChild(h('option', { value, selected: true }, value === doc.from ? doc.fromName || 'مخزن' : doc.toName || 'مخزن'));
       return s;
     };
@@ -120,7 +123,7 @@ registerPage('transfers', (container) => {
         h('div.qd-inv-wbtop', {},
           h('div.qd-inv-wbtitle', {}, h('b', {}, 'فاتورة مناقلة'), statusChip(doc.status), doc.number ? h('span.qd-code', { dir: 'ltr' }, doc.number) : null),
           h('div.qd-inv-wbtools', {}, ...tools(miss))),
-        header, tabs,
+        header, isDraft() && warehouses.length < 2 ? h('p.qd-muted.qd-inv-note', {}, 'المناقلة تحتاج مخزنين على الأقل. أضف مخزناً ثانياً من الإعدادات، ثم افتح الفاتورة من جديد.') : null, tabs,
         tab === 'log' ? logView() : isDraft() ? draftLines(ro) : docLines(),
         msg,
         h('div.qd-inv-wbfoot', {},
@@ -146,7 +149,7 @@ registerPage('transfers', (container) => {
     if (isDraft()) {
       if (!canCreate) return [];
       return [doc.id ? b('حذف المسودة', removeDraft) : null, b('حفظ كمسودة', () => save()),
-        b('إرسال للاعتماد', submit, { primary: true, disabled: !doc.lines.length || doc.from === doc.to })];
+        b('إرسال للاعتماد', submit, { primary: true, disabled: !doc.lines.length || !doc.from || !doc.to || doc.from === doc.to })];
     }
     const s = doc.status;
     return [

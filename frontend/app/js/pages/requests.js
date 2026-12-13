@@ -32,9 +32,9 @@ registerPage('requests', (container) => {
   const bname = (id) => branches.find((b) => b.id === id)?.name || getState().branches.find((b) => b.id === id)?.name || '—';
   const number = (o) => (o.no ? `${o.year}-${String(o.no).padStart(5, '0')}` : null);
 
+  // تُقرأ الفروع عند كل فتح، فيظهر الفرع المضاف حديثاً بلا تحديث الصفحة.
   async function ensureBranches() {
-    if (branches.length) return;
-    branches = await loadAll('/branches').catch(() => getState().branches || []);
+    branches = await loadAll('/branches').catch(() => (branches.length ? branches : getState().branches || []));
     branches = branches.filter((b) => b.status !== 'inactive');
   }
 
@@ -90,7 +90,8 @@ registerPage('requests', (container) => {
     if (r.unknown) mount(msg, unknownOutcomeNotice(r.retry, { onSuccess: () => { toast('تمّت العملية.'); showList(); }, onError: (e) => mount(msg, errorBox(e.message)) }));
     else {
       const e = r.error;
-      const hints = { VERSION_CONFLICT: 'عدّل أحدٌ هذا الطلب بعد فتحه. أعد فتحه ثم كرّر.', INSUFFICIENT_STOCK: 'الرصيد في المخزن لا يكفي.', REQUEST_LIMIT: 'بلغ فرعك حد الطلبات المفتوحة (10). انتظر رداً على بعضها.' };
+      const hints = { VERSION_CONFLICT: 'عدّل أحدٌ هذا الطلب بعد فتحه. أعد فتحه ثم كرّر.', INSUFFICIENT_STOCK: 'الرصيد في المخزن لا يكفي.', REQUEST_LIMIT: 'بلغ فرعك حد الطلبات المفتوحة (10). انتظر رداً على بعضها.',
+        BRANCH_NOT_SHARING: 'الفرع المورّد لم يفعّل مشاركة التوفر، فلا يُطلب منه.', SUPPLIER_NO_WAREHOUSE: 'الفرع المورّد ليس له مخزن بيع نشط مرتبط به.' };
       mount(msg, errorBox(hints[e.details?.reason || e.code] || hints[e.code] || e.message));
     }
     paint();
@@ -121,7 +122,14 @@ registerPage('requests', (container) => {
     const ro = !canCreate;
     const touch = () => { doc.dirty = true; };
     const field = (label, input) => h('label.qd-inv-field', {}, h('span', {}, label), input);
-    const sel = (value, opts, onSet) => h('select', { disabled: ro, on: { change: (e) => { onSet(e.target.value); touch(); paint(); } } }, ...opts.map(([v, t]) => h('option', { value: v, selected: value === v }, t)));
+    // خيار فارغ حين لا قيمة صالحة، فلا يظهر فرع لم يُختر وكأنه مختار.
+    const sel = (value, opts, onSet, empty = null) => {
+      const ok = opts.some(([v]) => v === value);
+      return h('select', { disabled: ro, on: { change: (e) => { onSet(e.target.value); touch(); paint(); } } },
+        ...(empty && !ok ? [h('option', { value: '', selected: true }, empty)] : []), ...opts.map(([v, t]) => h('option', { value: v, selected: value === v }, t)));
+    };
+    if (doc.supplier === doc.branch) doc.supplier = '';
+    const suppliers = branches.filter((b) => b.id !== doc.branch);
     const myBranches = getState().branches.length ? getState().branches : branches;
     mount(page, [
       back(),
@@ -130,13 +138,14 @@ registerPage('requests', (container) => {
           h('div.qd-inv-wbtools', {}, ...(ro ? [] : [
             doc.id ? h('button.qd-btn-secondary', { type: 'button', disabled: busy, on: { click: removeDraft } }, 'حذف المسودة') : null,
             h('button.qd-btn-secondary', { type: 'button', disabled: busy, on: { click: () => saveDraft() } }, 'حفظ كمسودة'),
-            h('button.qd-btn-primary', { type: 'button', disabled: busy || !doc.lines.length || doc.branch === doc.supplier, on: { click: submit } }, 'إرسال الطلب')]))),
+            h('button.qd-btn-primary', { type: 'button', disabled: busy || !doc.lines.length || !doc.branch || !doc.supplier || doc.branch === doc.supplier, on: { click: submit } }, 'إرسال الطلب')]))),
         h('div.qd-inv-wbhdr', {},
-          field('لفرع *', sel(doc.branch, myBranches.map((b) => [b.id, b.name]), (v) => { doc.branch = v; })),
-          field('من فرع *', sel(doc.supplier, branches.filter((b) => b.id !== doc.branch).map((b) => [b.id, b.name]), (v) => { doc.supplier = v; })),
+          field('لفرع *', sel(doc.branch, myBranches.map((b) => [b.id, b.name]), (v) => { doc.branch = v; }, '— اختر فرعاً —')),
+          field('من فرع *', sel(doc.supplier, suppliers.map((b) => [b.id, b.name]), (v) => { doc.supplier = v; }, '— اختر فرعاً —')),
           field('التسليم', sel(doc.kind, Object.entries(KIND), (v) => { doc.kind = v; })),
           field('التاريخ', h('input', { type: 'date', value: doc.date, disabled: ro, on: { change: (e) => { doc.date = e.target.value; touch(); } } })),
           field('ملاحظة', h('input', { value: doc.note, maxlength: 300, placeholder: 'بيان أو اسم الزبون', disabled: ro, on: { input: (e) => { doc.note = e.target.value; touch(); } } }))),
+        suppliers.length ? null : h('p.qd-muted.qd-inv-note', {}, 'لا فرع آخر تطلب منه. أضف فرعاً ثانياً من الإعدادات، ثم افتح الطلب من جديد.'),
         h('div.qd-section-tabs.qd-inv-wtabs', {}, h('button.qd-section-tab.active', { type: 'button' }, `تفاصيل الطلب (${doc.lines.length})`)),
         linesTable({ lines: doc.lines, ro, warehouse: null, onChange: () => { touch(); paint(); } }),
         msg,

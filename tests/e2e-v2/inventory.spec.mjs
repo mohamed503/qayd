@@ -55,6 +55,8 @@ test('I3 فاتورة أول المدة: مسودة بلا رقم، ثم ترح�
   await expect(draft).toContainText('72.000');
   await draft.click();
 
+  // الفاتورة تُجلب ثم يُرسم زرها؛ F9 قبل ذلك تضيع (R6-2B: كشفه التشغيل المحلي)
+  await expect(page.getByRole('button', { name: 'ترحيل (F9)' })).toBeEnabled();
   await page.keyboard.press('F9');
   await page.getByRole('dialog').getByRole('button', { name: 'ترحيل' }).click();
   await expect(page.getByText('مُرحَّلة. لا تُعدَّل')).toBeVisible();

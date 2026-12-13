@@ -55,7 +55,8 @@ async function unchecked(w, reads) {
     await w.grant(without, await w.role(keys.filter((k) => !r.permissions.includes(k))));
     const only = [];
     for (const k of r.permissions) { const u = await w.user({ 1: 'active' }, { mfa: true }); await w.grant(u, await w.role([k])); only.push(await ask(u)); }
-    if (await ask(without) !== '42501' || await ask(await w.user()) !== '42501' || only.some((x) => x !== 'ok')) bad.push(p);
+    // R6-2B (0068): مسار بمعرّف مجهول قد يرد «غير موجود» (P0002) بعد اجتياز الصلاحية، كجلسة الجرد؛ والرفض بلا الصلاحية يبقى 42501 شرطاً
+    if (await ask(without) !== '42501' || await ask(await w.user()) !== '42501' || only.some((x) => x !== 'ok' && !(r.param && x === 'P0002'))) bad.push(p);
   }
   return bad;
 }

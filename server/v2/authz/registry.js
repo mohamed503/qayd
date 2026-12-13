@@ -44,7 +44,7 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/request-drafts': { permissions: ['stock_requests.create'], scope: 'branch', fn: 'app.list_request_drafts', page: 100 },
   '/api/v2/companies/{id}/request-drafts/{draft}': { permissions: ['stock_requests.create'], scope: 'branch', fn: 'app.read_request_draft', page: 1, param: 'draft' },
   '/api/v2/companies/{id}/counts': { permissions: ['audit.count', 'audit.approve'], scope: 'warehouse', fn: 'app.list_counts', page: 100, filters: [{ name: 'warehouse', type: 'uuid' }] },
-  '/api/v2/companies/{id}/counts/{count}': { permissions: ['audit.count', 'audit.approve'], scope: 'warehouse', fn: 'app.read_count', page: 500, param: 'count', notFoundOnEmpty: true },
+  '/api/v2/companies/{id}/counts/{count}': { permissions: ['audit.count', 'audit.approve'], scope: 'warehouse', fn: 'app.read_count', page: 500, param: 'count' }, // 0068: الجلسة الفارغة قائمة فارغة، وغير الموجودة 404 من الدالة
   // الدفعات والصلاحية (R4-05A)
   '/api/v2/companies/{id}/lots': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_lots', page: 100, filters: [{ name: 'variant', type: 'uuid' }] },
   '/api/v2/companies/{id}/lots/{lot}/trace': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.read_lot_trace', page: 1, param: 'lot' },

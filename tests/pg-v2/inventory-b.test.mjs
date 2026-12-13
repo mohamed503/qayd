@@ -271,3 +271,23 @@ test('IB6 التخفيض يطلب جلسة بالرمز وإعادة تحقق ح
   assert.equal(must(await boss.run('stock.writedown_reverse', { ...wd, amount: 2 }), 403).body.error, 'MFA_REQUIRED');
   no500(app);
 });
+
+test('IB7 (0068) جرد مخزن فارغ يُقرأ قائمة فارغة لا 404، والطلب من فرع لا يشارك أو بلا مخزن بيع يرجع سبباً واضحاً', async () => {
+  const { app, boss, make, su } = await shop();
+  // مخزن بلا رصيد: الجلسة تُنشأ وتُقرأ بلا سطور، والجلسة المجهولة 404
+  const s = rid(await boss.run('counts.start', { warehouse: W2, policy: 'freeze', scope: 'warehouse' }));
+  assert.deepEqual(must(await boss.get(`${P}/counts/${s}`), 200).body, { items: [], next: null });
+  must(await boss.get(`${P}/counts/${uid(99901)}`), 404);
+  // صنف وُجد في المخزن الفارغ يُضاف بالعدّ
+  const v = await make('صنف وجدته');
+  must(await boss.run('counts.record', { session: s, lines: [{ variant: v, qty: 2 }] }), 200);
+  assert.equal(Number(must(await boss.get(`${P}/counts/${s}`), 200).body.items[0].counted_qty), 2);
+  // الفرع المورّد بلا مخزن بيع، ثم لا يشارك التوفر
+  const B2 = ID.branch(1, 2);
+  const lines = [{ variant: v, qty: 1 }];
+  await su.query("UPDATE app.warehouses SET status = 'inactive' WHERE id IN (SELECT warehouse_id FROM app.branch_warehouses WHERE branch_id = $1)", [B2]);
+  assert.deepEqual(must(await boss.run('stock_requests.create', { branch: B1, supplier_branch: B2, kind: 'ship_here', lines }), 409).body.details, { reason: 'SUPPLIER_NO_WAREHOUSE' });
+  must(await boss.run('stock_requests.set_settings', { branch: B2, shares: false }), 200);
+  assert.deepEqual(must(await boss.run('stock_requests.create', { branch: B1, supplier_branch: B2, kind: 'ship_here', lines }), 409).body.details, { reason: 'BRANCH_NOT_SHARING' });
+  no500(app);
+});

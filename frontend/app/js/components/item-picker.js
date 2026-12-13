@@ -34,7 +34,8 @@ export function itemsQuery(f) {
 }
 
 /** شريط الفلاتر. withStock: يظهر فلتر الرصيد حين يُعرف مخزن (الفاتورة أو المختار). */
-export function itemFilters(f, onChange, { warehouses = null, withSearch = true, withTracking = true } = {}) {
+// onPending: يُستدعى فور الكتابة في البحث (قبل انتهاء المهلة)، لتعطّل النافذة ما يعتمد على النتائج القديمة.
+export function itemFilters(f, onChange, { warehouses = null, withSearch = true, withTracking = true, onPending = null } = {}) {
   const bar = h('div.qd-pick-filters');
   const fire = () => onChange({ ...f });
   let timer = null;
@@ -47,7 +48,7 @@ export function itemFilters(f, onChange, { warehouses = null, withSearch = true,
     mount(bar, [
       withSearch ? h('label.qd-inv-field.qd-pick-q', {}, h('span', {}, 'بحث'),
         h('input', { value: f.q || '', placeholder: 'الاسم أو الرقم أو الباركود', autocomplete: 'off',
-          on: { input: (e) => { clearTimeout(timer); timer = setTimeout(() => { f.q = e.target.value.trim(); fire(); }, 250); } } })) : null,
+          on: { input: (e) => { onPending?.(); clearTimeout(timer); timer = setTimeout(() => { f.q = e.target.value.trim(); fire(); }, 250); } } })) : null,
       // الفئة الأب تعرض أصنافها وأصناف كل فروعها (بادئة الرمز)
       sel('الفئة', f.category || '', [['', 'كل الفئات'], ...categories.map((c) => [c.code, `${'· '.repeat(Math.max(0, (c.depth || 1) - 1))}${c.name}`])], (v) => { f.category = v; }),
       sel('البراند', f.brand || '', [['', 'كل البراندات'], ['none', 'بلا براند'], ...brands.map((b) => [b.id, b.name])], (v) => { f.brand = v; }),
@@ -82,6 +83,10 @@ export async function pickItems({ title = 'اختيار أصناف', warehouse =
     let rows = [];
     let next = null;
     let ctl = null;
+    let seq = 0; // رقم آخر طلب: الاستجابة الأقدم تُهمل
+    // «تحديد الكل الظاهر» معطّل من أول حرف في البحث أو تغيير فلتر حتى تصل النتائج الجديدة وتُرسم.
+    const allBtn = h('button.qd-btn-secondary', { type: 'button', disabled: true, on: { click: () => selectAll() } }, 'تحديد الكل الظاهر');
+    const pending = () => { allBtn.disabled = true; };
     const paintCount = () => { count.textContent = `${chosen.size} مختار`; };
     const rowEl = (r) => {
       const on = chosen.has(r.id);
@@ -99,23 +104,28 @@ export async function pickItems({ title = 'اختيار أصناف', warehouse =
       : h('p.qd-muted', {}, 'لا أصناف بهذه الفلاتر.'));
     const load = async (more = false) => {
       ctl?.abort(); ctl = new AbortController();
+      const my = ++seq;
+      pending();
       try {
         const res = await list(itemsQuery(f), { after: more ? next : null, signal: ctl.signal });
+        if (my !== seq) return;
         const got = (res.items || []).filter((x) => x.kind !== 'service' && x.status === 'active' && !exclude.includes(x.id));
         rows = more ? rows.concat(got) : got;
         next = res.next || null;
         paint();
-      } catch (err) { if (err.name !== 'AbortError') mount(listBox, h('p.qd-muted', {}, err.message)); }
+        allBtn.disabled = !rows.length;
+      } catch (err) { if (err.name !== 'AbortError' && my === seq) mount(listBox, h('p.qd-muted', {}, err.message)); }
     };
     const selectAll = () => {
+      if (allBtn.disabled) return;
       const v = num(allQty.value) || 1;
       for (const r of rows) chosen.set(r.id, { row: r, qty: v });
       paint(); paintCount();
     };
     mount(panel, [
       h('h2', {}, title),
-      itemFilters(f, (nf) => { Object.assign(f, nf); load(); }),
-      h('div.qd-pick-bulk', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: selectAll } }, 'تحديد الكل الظاهر'),
+      itemFilters(f, (nf) => { Object.assign(f, nf); load(); }, { onPending: pending }),
+      h('div.qd-pick-bulk', {}, allBtn,
         withQty ? h('label.qd-pick-allq', {}, 'كمية للكل ', allQty) : null, count),
       listBox,
       h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close([]) } }, 'إلغاء'),

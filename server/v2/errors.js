@@ -95,8 +95,8 @@ export function classify(err, { command = false } = {}) {
     const [reason, ...rest] = detail.split(':');
     return reason === 'SERIAL_UNKNOWN' ? { code, details: { reason, serial: rest.join(':') } } : { code, details: { reason, warehouse: rest[0], serial: rest.slice(1).join(':') } };
   }
-  // B6: سببان تعرضهما الواجهة برسالة واضحة (رمز ثابت بلا بيانات): الجرد المتتبع يلزمه التجميد، وحد الطلبات المفتوحة للفرع.
-  if (code === 'STATE_CONFLICT' && (detail === 'TRACKED_COUNT_NEEDS_FREEZE' || detail === 'REQUEST_LIMIT')) return { code, details: { reason: detail } };
+  // B6 و0068: أسباب تعرضها الواجهة برسالة واضحة (رمز ثابت بلا بيانات): الجرد المتتبع يلزمه التجميد، وحد الطلبات المفتوحة، والفرع المورّد لا يشارك التوفر أو بلا مخزن بيع.
+  if (code === 'STATE_CONFLICT' && ['TRACKED_COUNT_NEEDS_FREEZE', 'REQUEST_LIMIT', 'BRANCH_NOT_SHARING', 'SUPPLIER_NO_WAREHOUSE'].includes(detail)) return { code, details: { reason: detail } };
   if (code === 'SOD_CONFLICT') return { code, details: { pairs: String(err.message).replace(/^[^:]*: /, '').split(',') } };
   return { code };
 }
