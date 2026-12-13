@@ -69,14 +69,13 @@ test('IB1 الاختيار الموحّد في المناقلة: البحث وا
   await open(page, '#/inventory/transfers');
   await page.getByRole('button', { name: '+ فاتورة مناقلة' }).click();
   const send = page.getByRole('button', { name: 'إرسال للاعتماد' });
-  // بلا سطور ولا وجهة: الإرسال معطّل، والخيار الفارغ ظاهر
+  // بلا سطور: الإرسال معطّل (الوجهة تُملأ تلقائياً حين يوجد مخزن ثانٍ، فلا خيار فارغ هنا)
   await page.getByLabel('من مخزن *').selectOption({ label: from });
-  await expect(page.getByLabel('إلى مخزن *').locator('option', { hasText: '— اختر مخزناً —' })).toHaveCount(1);
   await expect(send).toBeDisabled();
   // فلاتر الاختيار ظاهرة (الفئة، البراند، التتبع)، والرصيد لأن مخزن الفاتورة معروف
   await page.getByRole('button', { name: 'اختيار من القائمة' }).click();
   const dlg = page.getByRole('dialog');
-  for (const f of ['الفئة', 'البراند', 'الرصيد', 'التتبع']) await expect(dlg.getByLabel(f, { exact: true })).toBeVisible();
+  for (const f of ['الفئة', 'البراند', 'الرصيد', 'التتبع']) await expect(dlg.getByRole('combobox', { name: f, exact: true })).toBeVisible();
   await pickVisible(page, 'تجريبي 01', 10);
   await expect(page.locator('tbody tr', { hasText: 'صنف تجريبي 01' })).toHaveCount(10);
   // المخزنان متساويان: معطّل؛ ثم وجهة صحيحة: مفعّل
@@ -121,7 +120,7 @@ test('IB3 جرد مخزن فارغ: لا «غير موجود»، بل ملاحظ
   await warehouse(page, name);
   await open(page, '#/inventory/counts');
   await page.getByRole('button', { name: '+ جرد جديد' }).click();
-  await page.getByRole('dialog').getByLabel('المخزن').selectOption({ label: name });
+  await page.getByRole('dialog').getByRole('combobox', { name: 'المخزن', exact: true }).selectOption({ label: name });
   await page.getByRole('dialog').getByRole('button', { name: 'بدء الجرد' }).click();
   await expect(page.getByText(/لا أصناف برصيد في هذا المخزن الآن/)).toBeVisible();
   await expect(page.getByText('غير موجود')).toHaveCount(0);
@@ -143,7 +142,7 @@ test('IB4 جرد مخزن فيه رصيد: السطور تظهر ويُدخل ا
   await warehouse(page, name, [41]);
   await open(page, '#/inventory/counts');
   await page.getByRole('button', { name: '+ جرد جديد' }).click();
-  await page.getByRole('dialog').getByLabel('المخزن').selectOption({ label: name });
+  await page.getByRole('dialog').getByRole('combobox', { name: 'المخزن', exact: true }).selectOption({ label: name });
   await page.getByRole('dialog').getByRole('button', { name: 'بدء الجرد' }).click();
   const qty = page.getByLabel(`المعدود من ${demo(41)}`);
   await expect(qty).toBeVisible();
@@ -163,7 +162,7 @@ test('IB5 الدفعات والسيريال، والتخفيض، وفلتر ال
   await expect(page.getByRole('heading', { name: 'تخفيض قيمة المخزون' })).toBeVisible();
   await open(page, '#/inventory/products');
   await expect(page.getByRole('heading', { name: 'الأصناف' })).toBeVisible();
-  await expect(page.getByLabel('البراند', { exact: true }).locator('option', { hasText: brand })).toHaveCount(1);
-  await expect(page.getByLabel('المخزن', { exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'البراند', exact: true }).locator('option', { hasText: brand })).toHaveCount(1);
+  await expect(page.getByRole('combobox', { name: 'المخزن', exact: true })).toBeVisible();
   expect(bad, 'أخطاء كونسول أو ردود فاشلة').toEqual([]);
 });
