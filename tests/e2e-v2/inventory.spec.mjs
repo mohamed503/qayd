@@ -40,7 +40,7 @@ test('I3 فاتورة أول المدة: مسودة بلا رقم، ثم ترح�
   await expect(page.getByLabel('رقم الفاتورة')).toHaveValue('يُعطى عند الترحيل');
   await page.getByLabel('إضافة صنف').fill(name);
   await page.getByRole('option', { name: new RegExp(name) }).click();
-  await page.getByLabel('الوحدة').selectOption({ label: 'كرتونة' });
+  await page.getByLabel('الوحدة', { exact: true }).selectOption({ label: 'كرتونة' });
   await page.getByLabel('الكمية').fill('2');
   await page.getByLabel('الكمية').press('Tab');
   await page.getByLabel('تكلفة الوحدة').fill('36');
