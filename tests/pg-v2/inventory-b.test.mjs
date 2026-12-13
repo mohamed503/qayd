@@ -84,9 +84,12 @@ test('IB2 القطع المختارة: من المصدر، من الصنف نف�
   must(await boss.run('stock.open', { warehouse: W1, lines: [{ variant: plain, qty: 5, cost: 3 }] }), 200);
   const t1 = rid(await boss.run('transfers.create', { from: W1, to: W2, transit: TR1, lines: [{ variant: v, qty: 1, units: ['IB2A'] }, { variant: plain, qty: 2 }] }));
   // قطعة في تحويل مفتوح آخر، قطعة صنف آخر، قطعة في مخزن آخر، معرّف مجهول، أكثر من الكمية، وسطر بلا سيريال
-  must(await boss.run('transfers.create', { from: W1, to: W2, transit: TR1, lines: [{ variant: v, qty: 1, units: ['IB2A'] }] }), 409);
+  assert.equal(must(await boss.run('transfers.create', { from: W1, to: W2, transit: TR1, lines: [{ variant: v, qty: 1, units: ['IB2A'] }] }), 409).body.error, 'STATE_CONFLICT');
   assert.equal(must(await boss.run('transfers.pick', { transfer: t1, line: 1, units: ['IB2X'] }), 422).body.field, 'units');
   must(await boss.run('transfers.create', { from: W1, to: W2, transit: TR1, lines: [{ variant: other, qty: 1, units: ['IB2Z'] }] }), 422);
+  // قطعة من الصنف نفسه لكنها في مخزن الوجهة
+  must(await boss.run('stock.open', { warehouse: W2, lines: [{ variant: v, qty: 1, cost: 100, serials: [{ sn: 'IB2V' }] }] }), 200);
+  assert.equal(must(await boss.run('transfers.pick', { transfer: t1, line: 1, units: ['IB2V'] }), 409).body.error, 'STATE_CONFLICT');
   assert.equal(must(await boss.run('transfers.pick', { transfer: t1, line: 1, units: ['NO-SUCH'] }), 422).body.field, 'units');
   assert.equal(must(await boss.run('transfers.pick', { transfer: t1, line: 1, units: ['IB2A', 'IB2B'] }), 422).body.field, 'units');
   assert.equal(must(await boss.run('transfers.pick', { transfer: t1, line: 2, units: [] }), 422).body.field, 'units');
