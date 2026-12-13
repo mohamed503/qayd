@@ -45,7 +45,7 @@ test('S1 القائمة تُرجع المدة، والإضافة تأخذ الر
   assert.equal(must(await run('accounts.create', { name: 'تحت ترحيلي', parent: id, posting: true }), 422).body.field, 'parent');
 });
 
-test('S2 الفئات بثلاثة أرقام لكل مستوى: 001 ثم 001001 ثم 001001001، ولا مستوى رابع', async () => {
+test('S2 الفئات بثلاثة أرقام لكل مستوى: 001 ثم 001001 ثم 001001001، ثم رابع 001001001001 (R6-2B)، ولا خامس', async () => {
   const app = await startApp();
   const founder = await person(app, null, { n: 0, mfa: true });
   const spec = { name: 'شاشة الفئات', currency: 'LYD', timezone: 'Africa/Tripoli', activity: { name: 'عام', sector: 'general' }, branch: { name: 'الرئيسي' }, warehouse: { name: 'المحل' } };
@@ -55,10 +55,11 @@ test('S2 الفئات بثلاثة أرقام لكل مستوى: 001 ثم 001001
   rid(await run({ name: 'ملابس نسائية' }));
   const l2 = rid(await run({ name: 'قمصان', parent: l1 }));
   const l3 = rid(await run({ name: 'قمصان رسمية', parent: l2 }));
-  const r4 = await run({ name: 'رابع', parent: l3 });
-  assert.equal(r4.status, 422, JSON.stringify(r4.body));
+  const l4 = rid(await run({ name: 'رابع', parent: l3 })); // R6-2B: المستوى الرابع مقبول، والخامس مرفوض
+  const r5 = await run({ name: 'خامس', parent: l4 });
+  assert.equal(r5.status, 422, JSON.stringify(r5.body));
   const items = must(await founder.get(`/companies/${company}/categories`), 200).body.items;
-  assert.deepEqual(items.map((c) => c.code).sort(), ['001', '001001', '001001001', '002']);
+  assert.deepEqual(items.map((c) => c.code).sort(), ['001', '001001', '001001001', '001001001001', '002']);
   assert.deepEqual(items.find((c) => c.id === l3).depth, 3);
 });
 
@@ -71,7 +72,7 @@ test('S3 إعدادات الترقيم: العروض لكل كيان وأنوا�
   assert.equal(next, null);
   const widths = (e) => items.filter((r) => r.kind === 'scheme' && r.key === e).map((r) => r.width);
   assert.deepEqual(widths('account'), [1, 1, 2, 3]);
-  assert.deepEqual(widths('category'), [3, 3, 3]);
+  assert.deepEqual(widths('category'), [3, 3, 3, 3]); // R6-2B: المستوى الرابع
   const si = items.find((r) => r.kind === 'document' && r.key === 'invoice');
   assert.deepEqual([si.prefix, si.name], ['SI', 'فاتورة مبيعات']);
   const branches = must(await founder.get(`/companies/${company}/branches`), 200).body.items;

@@ -82,7 +82,11 @@ test('T3 كل دالة: search_path بـ pg_temp أخيراً وبلا PUBLIC، 
     // R5-4: ثابت مجموع أجزاء السند المؤجل يعمل عند COMMIT بهوية المالك
     'check_payment_splits',
     // R5-7: الضريبة معطّلة: القادح يقرأ الملف المحاسبي أياً كان المُدرِج
-    'check_document_tax'];
+    'check_document_tax',
+    // R6-2B: ثابت «لا قطعة تبقى في حالة النقل» المؤجل يعمل عند COMMIT بهوية المالك
+    'check_serial_moving',
+    // R6-2B: التخفيض يسأل qayd_authz هل دخلت الجلسة بالرمز (مثل session_fresh)
+    'session_mfa'];
   for (const r of definer.rows) assert.equal(r.d, r.x || HELPERS.includes(r.f), r.f);
   // مخالفات متعمدة
   await su.query("CREATE FUNCTION app.bad1() RETURNS int LANGUAGE sql SET search_path = pg_catalog, app AS 'SELECT 1'; REVOKE ALL ON FUNCTION app.bad1() FROM PUBLIC");

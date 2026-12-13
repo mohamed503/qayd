@@ -13,7 +13,8 @@ const START = async () => {
   await app.su.query('CREATE SCHEMA test_domain');
   return app;
 };
-const last = async (app) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, id DESC LIMIT 1')).rows[0];
+// R6-2B: أمر يكتب حدثين في معاملة واحدة (opening_stock.post) يُختار منهما المطلوب؛ المعرّف v7 لا يرتب حدثين في الملّي ثانية نفسها
+const last = async (app, action = null) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, (action = $1) DESC NULLS LAST, id DESC LIMIT 1', [action])).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
 test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
@@ -27,7 +28,7 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
     assert.deepEqual([r.operationId, r.status, r.replayed, r.warnings], [op, 'committed', false, []], type);
     assert.match(r.result.id, /^[0-9a-f-]{36}$/);
     if (action) {
-      const e = await last(app);
+      const e = await last(app, action);
       assert.deepEqual([e.action, e.operation_id, e.actor_id, e.entity_type], [action, op, who.id, entity], type);
       assert.ok(e.session_id);
     } else {
