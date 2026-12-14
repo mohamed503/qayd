@@ -76,6 +76,17 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/journal-book': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'branch', fn: 'app.list_journal_book', page: 100, filters: [{ name: 'kind', type: 'text' }, { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
   '/api/v2/companies/{id}/opening-drafts': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_opening_drafts', page: 100, filters: [{ name: 'status', type: 'text' }] },
   '/api/v2/companies/{id}/opening-drafts/{draft}': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.read_opening_draft', page: 1, param: 'draft' },
+  // R6-4 الجزء أ: فواتير الشراء (كل فاتورة لمن يستلم في مخزنها)، وملخص المورد، وفحص رقمه، وآخر سعر، وتفضيلات الشاشة وإعداداتها
+  '/api/v2/companies/{id}/purchase-invoices': { permissions: ['inventory.receive'], scope: 'warehouse', fn: 'app.list_purchase_invoices', page: 100, query: 'q',
+    filters: [{ name: 'status', type: 'text' }, { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
+  '/api/v2/companies/{id}/purchase-invoices/{invoice}': { permissions: ['inventory.receive'], scope: 'warehouse', fn: 'app.read_purchase_invoice', page: 1, param: 'invoice' },
+  '/api/v2/companies/{id}/suppliers/{supplier}/summary': { permissions: ['inventory.receive', 'procurement.view', 'payments.disburse'], scope: 'any', fn: 'app.read_supplier_summary', page: 1, param: 'supplier' },
+  '/api/v2/companies/{id}/suppliers/{supplier}/invoice-no-check': { permissions: ['inventory.receive'], scope: 'warehouse', fn: 'app.check_supplier_invoice_no', page: 1, param: 'supplier',
+    filters: [{ name: 'no', type: 'text' }, { name: 'date', type: 'date' }, { name: 'invoice', type: 'uuid' }] },
+  '/api/v2/companies/{id}/suppliers/{supplier}/last-price': { permissions: ['inventory.receive'], scope: 'warehouse', fn: 'app.read_last_purchase_price', page: 1, param: 'supplier',
+    filters: [{ name: 'variant', type: 'uuid' }] },
+  '/api/v2/companies/{id}/ui-prefs': { permissions: [MEMBERSHIP], scope: 'company', fn: 'app.read_ui_prefs', page: 1, filters: [{ name: 'screen', type: 'text', match: /^[a-z][a-z0-9_.]{2,39}$/ }] },
+  '/api/v2/companies/{id}/invoice-settings': { permissions: [MEMBERSHIP], scope: 'company', fn: 'app.read_invoice_settings', page: 1, filters: [{ name: 'kind', type: 'text', match: /^[a-z_]{3,40}$/ }] },
   '/api/v2/companies/{id}/accounting-profile': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.read_accounting_profile', page: 1 },
   '/api/v2/companies/{id}/branch-locks': { permissions: ['accounting.rules.manage', 'reports.finance'], scope: 'any', fn: 'app.list_branch_locks', page: 100 },
   // الأطراف والخزائن والبنود المفتوحة والسندات (R5-04)

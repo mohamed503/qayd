@@ -73,6 +73,8 @@ for (const t of ['journal_drafts', 'opening_drafts']) LEDGER[t] = ['tenant'];
 for (const t of ['payment_reversals', 'account_vouchers', 'treasury_exchanges', 'advance_repayments', 'finance_drafts']) LEDGER[t] = ['tenant'];
 // R6-3C: تسوية المصرف (الرأس والمطابقات وسطور الكشف وسطور الدفتر المطابَقة) جداول شركة
 for (const t of ['bank_reconciliations', 'bank_matches', 'bank_statement_lines', 'bank_match_lines']) LEDGER[t] = ['tenant'];
+// R6-4A: فواتير الشراء وملفات الموردين وتخصيص الأعمدة
+for (const t of ['supplier_profiles', 'purchase_invoices', 'purchase_invoice_lines', 'user_ui_prefs', 'document_ui_settings']) LEDGER[t] = ['tenant'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],

@@ -70,6 +70,17 @@ const unitIn = object({ unit: text(1, 20), factor: positive, price: optional(mon
 // R6-2: سطر فاتورة أول المدة بوحدته؛ الدفعات والتسلسلات بالوحدة الأساسية.
 const openingLine = object({ variant: uuid, unit: optional(uuid), qty, cost: optional(money),
   lots: optional(list(object({ lot_no: code, expiry: optional(dateText), qty }), 200)), serials: optional(list(code, 1000)) });
+// R6-4: سطر فاتورة الشراء (كل حقل عدا الصنف اختياري في المسودة)، وسعر الصرف الفعلي، وعروض الأعمدة
+const purchaseLine = object({ variant: uuid, unit: optional(uuid), qty: optional(qty), bonus: optional(money), price: optional(money), discount: optional(money),
+  tax: optional(money), warehouse: optional(uuid), note: optional(text(1, 200)), lots: optional(list(object({ lot_no: code, expiry: optional(dateText), qty }), 200)),
+  serials: optional(list(code, 1000)) });
+const fxRate = (v, f) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e10 && Math.abs(Math.round(v * 1e10) - v * 1e10) < 1e-3 ? v : bad(f));
+const colKey = match(/^[a-z][a-z0-9_]{0,29}$/);
+const widthsMap = (v, f) => {
+  if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).length > 40) bad(f);
+  for (const [k, w] of Object.entries(v)) if (!/^[a-z][a-z0-9_]{0,29}$/.test(k) || !Number.isInteger(w) || w < 30 || w > 600) bad(f);
+  return v;
+};
 const trackingObj = object({ track_lot: optional(flag), track_expiry: optional(flag), track_serial: optional(flag), valuation: optional(oneOf('wac', 'specific')), condition: optional(oneOf('new', 'used', 'refurbished')), min_shelf_days: optional(int(0, 3650)) });
 const account = (payload) => ({ scope: 'account', version: 1, payload: object(payload), needsVersion: false });
 // الدليل والقواعد (R5-01)
@@ -221,6 +232,20 @@ export const COMMANDS = {
   'opening.save_draft': company({ draft: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, date: dateText, note: optional(text(1, 300)), lines: list(openingDraftLine, 300) }),
   'opening.delete_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),
   'opening.post_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),
+  // R6-4 الجزء أ: فاتورة الشراء بمسودة؛ سطر المسودة ناقص مسموح، والترحيل يطلب الكمية والسعر. السعر الفعلي حتى 10 منازل.
+  'suppliers.set_profile': company({ party: uuid, version: optional(int(1, 2 ** 31 - 1)), payment_terms_days: optional(int(0, 365)), currency: optional(match(/^[A-Z]{3}$/)),
+    rate_basis: optional(oneOf('official', 'market', 'actual')), renumbers_yearly: optional(flag), note: optional(text(1, 300)) }),
+  'purchases.save': company({ invoice: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, warehouse: uuid, supplier: optional(uuid), date: dateText,
+    due_date: optional(dateText), currency: optional(match(/^[A-Z]{3}$/)), rate_basis: optional(oneOf('official', 'market', 'actual')), rate: optional(fxRate),
+    rate_reference: optional(text(1, 120)), supplier_no: optional(text(1, 40)), settlement: optional(oneOf('credit', 'cash')), treasury: optional(uuid),
+    advances: optional(list(object({ item: uuid, amount: amountTx }), 10)), note: optional(text(1, 300)), lines: list(purchaseLine, 500) }),
+  'purchases.delete': company({ invoice: uuid, version: int(1, 2 ** 31 - 1) }),
+  'purchases.post': company({ invoice: uuid, version: int(1, 2 ** 31 - 1), reason }),
+  'purchases.reverse': company({ invoice: uuid, version: int(1, 2 ** 31 - 1), reason: required, date: optional(dateText) }),
+  'ui.set_prefs': company({ screen: match(/^[a-z][a-z0-9_.]{2,39}$/), prefs: object({ columns: optional(list(colKey, 40)), widths: optional(widthsMap), density: optional(oneOf('compact', 'normal')) }) }),
+  'invoice_settings.set': company({ kind: oneOf('purchase_invoice'), version: optional(int(1, 2 ** 31 - 1)), settings: object({ required_columns: optional(list(colKey, 40)),
+    hidden_columns: optional(list(colKey, 40)), require_supplier_no: optional(flag), default_settlement: optional(oneOf('credit', 'cash')),
+    default_rate_basis: optional(oneOf('official', 'market', 'actual')), print_format: optional(oneOf('a4', 'receipt80')), show_last_price: optional(flag) }) }),
   'customers.create': company({ name, phone, branch: uuid }),
   'customers.update': company({ customer: uuid, name, phone, verified: flag, reason }, { needsVersion: true }),
   'reservations.reserve': company({ branch: uuid, warehouse: uuid, customer: uuid, source: oneOf('phone', 'whatsapp', 'facebook', 'walk_in', 'storefront', 'other'),

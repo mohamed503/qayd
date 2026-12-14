@@ -17,7 +17,7 @@ const START = async () => {
 const last = async (app, action = null) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, (action = $1) DESC NULLS LAST, id DESC LIMIT 1', [action])).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي + 12 للجزء ب من المحاسبة + 11 لتسوية المصرف) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي + 12 للجزء ب من المحاسبة + 11 لتسوية المصرف + 7 لفاتورة الشراء) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -148,6 +148,18 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'stock.reverse', { document: sd.id, reason: 'سُجّل خطأ' }, { action: 'stock_reversed', entity: 'stock_document' });
   // R5-3: التخفيض إلى صافي القيمة وعكسه
   await run(boss, 'stock.writedown', { warehouse: W, variant: v2, amount: 1, reason: 'هبوط السعر' }, { action: 'stock_writedown_recorded', entity: 'stock_writedown' });
+  // R6-4A: ملف المورد، وفاتورة الشراء (حفظ، ترحيل، عكس بالرمز، حذف مسودة)، وتفضيلات الأعمدة وإعدادات الفاتورة
+  const supX = await run(boss, 'parties.create', { kind: 'organization', name: 'مورد C1', roles: ['supplier'] }, { action: 'party_created', entity: 'party' });
+  await run(boss, 'suppliers.set_profile', { party: supX.id, payment_terms_days: 30 }, { action: 'supplier_profile_set', entity: 'supplier_profile' });
+  const piX = await run(boss, 'purchases.save', { branch: ID.branch(1), warehouse: W, supplier: supX.id, date: today, supplier_no: 'C1-PI', lines: [{ variant: v2, qty: 2, price: 3 }] },
+    { action: 'purchase_draft_saved', entity: 'purchase_invoice' });
+  await run(boss, 'purchases.post', { invoice: piX.id, version: 1 }, { action: 'purchase_invoice_posted', entity: 'purchase_invoice' });
+  await run(boss, 'purchases.reverse', { invoice: piX.id, version: 2, reason: 'فاتورة مكررة' }, { action: 'purchase_invoice_reversed', entity: 'purchase_invoice' });
+  const pi2X = await run(boss, 'purchases.save', { branch: ID.branch(1), warehouse: W, date: today, lines: [] }, { action: 'purchase_draft_saved', entity: 'purchase_invoice' });
+  await run(boss, 'purchases.delete', { invoice: pi2X.id, version: 1 }, { action: 'purchase_draft_deleted', entity: 'purchase_invoice' });
+  await run(boss, 'ui.set_prefs', { screen: 'purchase_invoice', prefs: { columns: ['item', 'qty', 'price'], density: 'compact' } }, { action: 'ui_prefs_saved', entity: 'user_ui_prefs' });
+  await run(boss, 'invoice_settings.set', { kind: 'purchase_invoice', settings: { required_columns: ['item', 'qty', 'price'], require_supplier_no: true } },
+    { action: 'invoice_settings_set', entity: 'document_ui_settings' });
   await run(boss, 'stock.writedown_reverse', { warehouse: W, variant: v2, amount: 1, reason: 'تعافى السعر' }, { action: 'stock_writedown_reversed', entity: 'stock_writedown' });
   // R4-3: الزبائن والحجوزات
   const cus = await run(boss, 'customers.create', { name: 'زبون', phone: '0911111111', branch: ID.branch(1) }, { action: 'customer_created', entity: 'customer' });
