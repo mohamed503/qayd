@@ -195,3 +195,133 @@ test('CR4 أعمار الذمم كما في تاريخ سابق: غير المس
   assert.ok(d35);
   no500(app);
 });
+
+/** خزينة مصرفية بحركات: افتتاح قبل بداية التسوية، ثم قبض وصرف بالتحويل. */
+async function bankSetup(name) {
+  const f = await fresh(name);
+  const { run, branch, day, party } = f;
+  const d = {};
+  for (const k of [-30, -25, -20, -19, -15, -14, -10, -7, -5, -4, -3, -2, -1, 0]) d[k] = await day(k);
+  const bank = rid(await run('treasuries.create', { kind: 'bank', name: 'مصرف الجمهورية', branch }));
+  must(await run('opening.post', { event: 'opening_treasury', branch, date: d[-30], amount: 1000, treasury_id: bank }), 200);
+  const cust = await party('زبون المصرف', ['customer']);
+  const vend = await party('مورد المصرف', ['supplier']);
+  const recv = (date, amount) => run('payments.receive', { party: cust, branch, date, splits: [{ treasury: bank, amount, channel: 'transfer' }] });
+  const pay = (date, amount) => run('payments.disburse', { party: vend, branch, date, splits: [{ treasury: bank, amount, channel: 'transfer' }], reason: 'سداد مورد' });
+  const rec = (id) => f.get(`/bank-reconciliations/${id}`).then((r) => must(r, 200).body);
+  const cmd = async (type, id, payload = {}) => { const v = (await rec(id)).version; return run(type, { reconciliation: id, version: v, ...payload }); };
+  return { ...f, d, bank, cust, vend, recv, pay, rec, cmd };
+}
+
+test('CB1 تسوية المصرف: استيراد بلا تكرار، ومطابقة تلقائية ويدوية، والإنهاء بالرمز حين الفرق صفر، والمعلّق ينتقل للكشف التالي', async () => {
+  const { app, run, get, d, bank, recv, pay, rec, cmd, mfa, branch } = await bankSetup('محاسبة ج-مصرف');
+  const r200 = rid(await recv(d[-20], 200));
+  rid(await pay(d[-15], 150));
+  rid(await pay(d[-10], 12.5)); // عمولة سُجّلت بعد وصول الكشف
+  rid(await pay(d[-7], 40)); // صك لم يُصرف بعد
+  rid(await recv(d[-2], 300)); // إيداع بعد نهاية الكشف الأول
+
+  // الخزينة غير المصرفية مرفوضة بسبب واضح
+  const safe = rid(await run('treasuries.create', { kind: 'safe', name: 'خزينة نقدية', branch }));
+  assert.equal(why(await run('bank.start', { treasury: safe, statement_from: d[-25], statement_to: d[-5] }), 422, 'VALIDATION').reason, 'BANK_NOT_BANK');
+
+  const r1 = rid(await run('bank.start', { treasury: bank, statement_from: d[-25], statement_to: d[-5], opening_balance: 1000, closing_balance: 1037.5 }));
+  assert.equal(why(await run('bank.start', { treasury: bank, statement_from: d[-4], statement_to: d[0] }), 409, 'STATE_CONFLICT').reason, 'BANK_DRAFT_EXISTS');
+  const lines = [
+    { date: d[-19], description: 'حوالة واردة', reference: 'TRX1', amount: 200 },
+    { date: d[-14], description: 'حوالة صادرة', amount: -150 },
+    { date: d[-10], description: 'عمولة مصرفية', amount: -12.5 },
+  ];
+  must(await cmd('bank.add_lines', r1, { source: 'import', lines }), 200);
+  assert.deepEqual([(await rec(r1)).statement_lines.length, (await rec(r1)).statement_lines.filter((x) => x.possible_duplicate).length], [3, 0]);
+  // إعادة الاستيراد: ذو المرجع يُتجاهل، والمتطابقان بلا مرجع يُدرجان «محتمل مكرر» خارج الحساب
+  must(await cmd('bank.add_lines', r1, { source: 'import', lines }), 200);
+  assert.deepEqual([(await rec(r1)).statement_lines.length, (await rec(r1)).statement_lines.filter((x) => x.possible_duplicate).length], [5, 2]); // أُضيف 2 وتُجوهل 1
+  let r = await rec(r1);
+  assert.equal(num(r.statement_total), 37.5);
+  assert.equal(r.statement_lines.filter((x) => x.possible_duplicate && !x.included).length, 2);
+  const dupe = r.statement_lines.find((x) => x.possible_duplicate);
+  must(await cmd('bank.set_line', r1, { line: dupe.id, included: true }), 200);
+  assert.equal(num((await rec(r1)).statement_total), -112.5);
+  must(await cmd('bank.set_line', r1, { line: dupe.id, included: false }), 200);
+  for (const x of (await rec(r1)).statement_lines.filter((y) => y.possible_duplicate)) must(await cmd('bank.delete_line', r1, { line: x.id }), 200);
+
+  // حركات الدفتر: من بداية التسوية حتى نهاية الكشف فقط (لا الافتتاح قبلها، ولا إيداع ما بعد النهاية)
+  r = await rec(r1);
+  assert.deepEqual(r.book_lines.map((x) => num(x.amount)), [200, -150, -12.5, -40]);
+  assert.equal(num(r.opening_book), 1000);
+
+  // التلقائية: المبلغ نفسه وفرق ≤ 3 أيام ومرشح وحيد
+  must(await cmd('bank.auto_match', r1), 200);
+  assert.equal((await rec(r1)).statement_lines.filter((x) => x.match).length, 3);
+  r = await rec(r1);
+  assert.deepEqual([num(r.book_balance), num(r.outstanding_payments), num(r.adjusted_bank), num(r.diff), r.unrecorded_count], [997.5, -40, 997.5, 0, 0]);
+
+  // الإنهاء بالرمز
+  await mfa(false);
+  assert.equal(must(await cmd('bank.finish', r1), 403).body.error, 'MFA_REQUIRED');
+  await mfa(true);
+  must(await cmd('bank.finish', r1), 200);
+  assert.equal((await rec(r1)).status, 'finished');
+  assert.equal(why(await cmd('bank.auto_match', r1), 409, 'STATE_CONFLICT').reason, 'BANK_FINISHED');
+
+  // القيد المطابَق في تسوية منتهية لا يُعكس
+  assert.equal(why(await run('payments.reverse', { document: r200, reason: 'خطأ' }), 409, 'STATE_CONFLICT').reason, 'BANK_RECONCILED');
+
+  // الكشف الثاني: الرصيد الافتتاحي من الختام، والصك المعلّق ينتقل، ولا تداخل في التواريخ
+  assert.equal(why(await run('bank.start', { treasury: bank, statement_from: d[-5], statement_to: d[0] }), 422, 'VALIDATION').reason, 'BANK_OVERLAP');
+  const r2 = rid(await run('bank.start', { treasury: bank, statement_from: d[-4], statement_to: d[0], opening_balance: 5, closing_balance: 1297.5 }));
+  r = await rec(r2);
+  assert.equal(num(r.opening_balance), 1037.5);
+  assert.equal(r.opening_editable, false);
+  assert.equal(why(await cmd('bank.update', r2, { opening_balance: 9 }), 422, 'VALIDATION').reason, 'BANK_OPENING_LOCKED');
+  assert.deepEqual(r.book_lines.map((x) => num(x.amount)), [-40, 300]);
+  must(await cmd('bank.add_lines', r2, { source: 'manual', lines: [{ date: d[-3], description: 'صرف الصك', amount: -40 }, { date: d[-1], description: 'إيداع', amount: 300 }] }), 200);
+  const before2 = (await rec(r2)).statement_lines.filter((x) => x.match).length;
+  must(await cmd('bank.auto_match', r2), 200);
+  assert.equal((await rec(r2)).statement_lines.filter((x) => x.match).length - before2, 1); // الصك فرقه 4 أيام
+  r = await rec(r2);
+  assert.equal(why(await cmd('bank.finish', r2), 409, 'STATE_CONFLICT').reason, 'BANK_UNMATCHED_LINES');
+  const sLine = r.statement_lines.find((x) => !x.match);
+  const bLine = r.book_lines.find((x) => !x.match);
+  // مجموع غير متساوٍ مرفوض، ثم المطابقة اليدوية
+  const other = r.statement_lines.find((x) => x.match);
+  must(await cmd('bank.unmatch', r2, { match: other.match }), 200);
+  assert.equal(why(await cmd('bank.match', r2, { statement_lines: [sLine.id, other.id], book_lines: [bLine.id] }), 422, 'VALIDATION').reason, 'BANK_MATCH_SUM');
+  must(await cmd('bank.match', r2, { statement_lines: [sLine.id, other.id], book_lines: r.book_lines.map((x) => x.id) }), 200);
+  r = await rec(r2);
+  assert.deepEqual([num(r.diff), r.unrecorded_count, num(r.statement_gap)], [0, 0, 0]);
+  must(await cmd('bank.finish', r2), 200);
+
+  // إعادة الفتح: الأخيرة فقط، بالرمز وسبب
+  assert.equal(why(await cmd('bank.reopen', r1, { reason: 'مراجعة' }), 409, 'STATE_CONFLICT').reason, 'BANK_NOT_LATEST');
+  must(await cmd('bank.reopen', r2, { reason: 'مراجعة الصك' }), 200);
+  assert.equal((await rec(r2)).status, 'draft');
+  assert.equal(why(await cmd('bank.delete', r2), 409, 'STATE_CONFLICT').reason, 'BANK_WAS_FINISHED');
+
+  const list = items(await get(`/bank-reconciliations?treasury=${bank}`));
+  assert.deepEqual(list.map((x) => [x.id, x.status]), [[r2, 'draft'], [r1, 'finished']]);
+  no500(app);
+});
+
+test('CB2 تسوية المصرف: المطابَق في مسودة يمنع العكس حتى يُفك، والخزينة بعملة أجنبية مرفوضة، ومن لا يملك التسوية لا يراها', async () => {
+  const { app, run, d, bank, recv, rec, cmd, member, branch } = await bankSetup('محاسبة ج-مصرف2');
+  const p = rid(await recv(d[-3], 70));
+  const r1 = rid(await run('bank.start', { treasury: bank, statement_from: d[-5], statement_to: d[0], opening_balance: 1000, closing_balance: 1070 }));
+  must(await cmd('bank.add_lines', r1, { lines: [{ date: d[-2], amount: 70, reference: 'R-70' }] }), 200);
+  must(await cmd('bank.auto_match', r1), 200);
+  assert.equal(why(await run('payments.reverse', { document: p, reason: 'خطأ' }), 409, 'STATE_CONFLICT').reason, 'BANK_MATCHED');
+  const m = (await rec(r1)).statement_lines[0].match;
+  must(await cmd('bank.unmatch', r1, { match: m }), 200);
+  must(await run('payments.reverse', { document: p, reason: 'خطأ' }), 200);
+  must(await cmd('bank.delete', r1), 200);
+
+  const usd = await run('treasuries.create', { kind: 'bank', name: 'حساب بالدولار', branch, currency: 'USD' });
+  if (usd.status === 200) {
+    assert.equal(why(await run('bank.start', { treasury: usd.body.result.id, statement_from: d[-5], statement_to: d[0] }), 422, 'VALIDATION').reason, 'BANK_FOREIGN_CURRENCY');
+  }
+  const cashier = await member('cashier');
+  must(await cashier.get('/bank-reconciliations'), 403);
+  assert.equal(must(await cashier.run('bank.start', { treasury: bank, statement_from: d[-5], statement_to: d[0] }), 403).body.error, 'FORBIDDEN');
+  no500(app);
+});

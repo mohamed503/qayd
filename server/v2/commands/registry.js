@@ -58,6 +58,9 @@ const phone = (v, f) => (typeof v === 'string' && /^[\s+0-9٠-٩۰-۹().-]{7,24}
 const int = (min, max) => (v, f) => (Number.isInteger(v) && v >= min && v <= max ? v : bad(f));
 // تاريخ تقويمي حقيقي: Date.parse يقبل 2031-02-30 (يرحّله إلى مارس)، والقاعدة ترفضه ⇒ نقارن الرحلة ذهاباً وإياباً.
 const dateText = (v, f) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z')) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v ? v : bad(f));
+// R6-3C: رصيد موقّع (قد يكون صفراً أو سالباً) وسطر كشف المصرف بمبلغ موقّع غير صفري
+const signedMoney = (v, f) => (typeof v === 'number' && Number.isFinite(v) && money(Math.abs(v), f) !== undefined ? v : bad(f));
+const bankLine = object({ date: dateText, description: optional(text(1, 200)), reference: optional(text(1, 60)), amount: (v, f) => delta(v, f) });
 const lotItem = object({ lot: optional(uuid), lot_no: optional(code), expiry: optional(dateText), qty });
 const serialIn = object({ sn: optional(code), imei1: optional(code), imei2: optional(code), unit_cost: optional(money), imei_override: optional(flag), reason });
 const serialOut = (v, f) => (typeof v === 'string' && v.trim().length >= 1 && v.length <= 64 ? v : serialIn(v, f));
@@ -290,6 +293,20 @@ export const COMMANDS = {
   'journal.save_draft': company({ draft: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, date: dateText, description: optional(text(1, 300)), reason: optional(text(1, 300)), lines: list(journalDraftLine, 200) }),
   'journal.delete_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),
   'journal.post_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1), reason }),
+  // R6-3 الجزء ج: تسوية المصرف (الإنهاء وإعادة الفتح بالرمز)
+  'bank.start': company({ treasury: uuid, statement_from: dateText, statement_to: dateText, opening_balance: optional(signedMoney), closing_balance: optional(signedMoney) }),
+  'bank.update': company({ reconciliation: uuid, version: int(1, 2 ** 31 - 1), statement_to: optional(dateText), opening_balance: optional(signedMoney), closing_balance: optional(signedMoney) }),
+  'bank.add_lines': company({ reconciliation: uuid, version: int(1, 2 ** 31 - 1), source: optional(oneOf('import', 'manual')),
+    lines: (v, f) => (Array.isArray(v) && v.length >= 1 && v.length <= 500 ? v.map((x) => bankLine(x, f)) : bad(f)) }),
+  'bank.set_line': company({ reconciliation: uuid, version: int(1, 2 ** 31 - 1), line: uuid, included: flag }),
+  'bank.delete_line': company({ reconciliation: uuid, version: int(1, 2 ** 31 - 1), line: uuid }),
+  'bank.match': company({ reconciliation: uuid, version: int(1, 2 ** 31 - 1), statement_lines: (v, f) => (Array.isArray(v) && v.length >= 1 ? list(uuid, 200)(v, f) : bad(f)),
+    book_lines: (v, f) => (Array.isArray(v) && v.length >= 1 ? list(uuid, 200)(v, f) : bad(f)) }),
+  'bank.unmatch': company({ reconciliation: uuid, version: int(1, 2 ** 31 - 1), match: uuid }),
+  'bank.auto_match': company({ reconciliation: uuid, version: int(1, 2 ** 31 - 1) }),
+  'bank.finish': company({ reconciliation: uuid, version: int(1, 2 ** 31 - 1) }),
+  'bank.reopen': company({ reconciliation: uuid, version: int(1, 2 ** 31 - 1), reason: required }),
+  'bank.delete': company({ reconciliation: uuid, version: int(1, 2 ** 31 - 1) }),
   'finance.save_draft': company({ draft: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), kind: oneOf('receipt', 'disbursement', 'account_receipt', 'account_disbursement', 'expense'), branch: uuid, date: dateText, body: optional(draftBody) }),
   'finance.delete_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),
   'finance.post_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),

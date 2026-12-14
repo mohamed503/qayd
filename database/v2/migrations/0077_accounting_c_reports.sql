@@ -264,8 +264,9 @@ DECLARE
   v_ledger numeric(18,3);
 BEGIN
   PERFORM app_private.require_any('reports.finance');
-  IF p_kind IS NULL OR p_kind NOT IN ('receivable', 'payable') THEN
-    PERFORM app_private.invalid('kind');
+  p_kind := coalesce(p_kind, 'receivable'); -- بلا نوع ⇒ الذمم المدينة (المسار يرفض غير النوعين)
+  IF p_kind NOT IN ('receivable', 'payable') THEN
+    RETURN;
   END IF;
   v_sign := CASE p_kind WHEN 'receivable' THEN 1 ELSE -1 END;
   SELECT * INTO s FROM app_private.read_scope('{reports.finance}');

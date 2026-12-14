@@ -71,6 +71,8 @@ STOCK.stock_transfer_units = ['tenant'];
 for (const t of ['journal_drafts', 'opening_drafts']) LEDGER[t] = ['tenant'];
 // R6-3B: عكس السندات وسندات الحساب العام وصرف العملة وسداد السلف ومسودات السندات والمصروفات جداول شركة
 for (const t of ['payment_reversals', 'account_vouchers', 'treasury_exchanges', 'advance_repayments', 'finance_drafts']) LEDGER[t] = ['tenant'];
+// R6-3C: تسوية المصرف (الرأس والمطابقات وسطور الكشف وسطور الدفتر المطابَقة) جداول شركة
+for (const t of ['bank_reconciliations', 'bank_matches', 'bank_statement_lines', 'bank_match_lines']) LEDGER[t] = ['tenant'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],
