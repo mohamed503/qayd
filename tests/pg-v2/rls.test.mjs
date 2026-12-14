@@ -69,6 +69,8 @@ KATALOG.brands = ['tenant'];
 STOCK.stock_transfer_units = ['tenant'];
 // R6-3: مسودات القيد اليدوي والأرصدة الافتتاحية جداول شركة
 for (const t of ['journal_drafts', 'opening_drafts']) LEDGER[t] = ['tenant'];
+// R6-3B: عكس السندات وسندات الحساب العام وصرف العملة وسداد السلف ومسودات السندات والمصروفات جداول شركة
+for (const t of ['payment_reversals', 'account_vouchers', 'treasury_exchanges', 'advance_repayments', 'finance_drafts']) LEDGER[t] = ['tenant'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],

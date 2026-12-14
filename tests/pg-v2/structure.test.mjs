@@ -232,6 +232,19 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       INSERT INTO app.payroll_lines (company_id, run_id, employee_id, month, base, payable, net) VALUES ($1, $4, $8, $11, 1, 1, 1);
       INSERT INTO app.employee_advances (company_id, id, employee_id, amount, granted_at, treasury_id, entry_id) VALUES ($1, $5, $8, 1, '2026-01-15', $9, $10);`
       .replace(/\$(\d+)/g, (m, d) => `'${[c, uid(988490 + n), uid(988500 + n), uid(988510 + n), uid(988520 + n), ID.user(1), br, pa, t1, cash, `2026-0${n}-01`][d - 1]}'`));
+    // R6-3B: عكس السند، وسند حساب عام معكوس، وصرف عملة، وسداد سلفة، ومسودة سند بانتظار الموافقة
+    await su.query(`INSERT INTO app.payment_reversals (company_id, payment_id, reversal_date, reason, actor_id, operation_id) VALUES ($1, $2, '2026-01-15', 'عكس T7', $6, $6);
+      INSERT INTO app.account_vouchers (company_id, id, direction, branch_id, voucher_date, treasury_id, account_id, amount, currency, channel, description, year, no, entry_id,
+          status, reversed_by, reversed_at, reversal_reason, reversal_entry_id, created_by, operation_id)
+        SELECT $1, $3, 'receive', $7, '2026-01-15', $9, (SELECT id FROM app.accounts WHERE company_id = $1 AND code = '3101001'), 1, base_currency, 'cash', 'T7', 2026, 1, $10,
+          'reversed', $6, now(), 'عكس T7', $11, $6, $6 FROM app.companies WHERE id = $1;
+      INSERT INTO app.treasury_exchanges (company_id, id, branch_id, exchange_date, from_treasury_id, to_treasury_id, amount_from, amount_to, base_from, base_to, year, no,
+          out_entry_id, in_entry_id, diff_entry_id, created_by, operation_id) VALUES ($1, $4, $7, '2026-01-15', $9, $12, 1, 1, 1, 1, 2026, 1, $10, $11, $10, $6, $6);
+      INSERT INTO app.advance_repayments (company_id, id, employee_id, branch_id, treasury_id, amount, repaid_at, year, no, entry_id, created_by, operation_id)
+        VALUES ($1, $5, $8, $7, $9, 1, '2026-01-15', 2026, 1, $10, $6, $6);
+      INSERT INTO app.finance_drafts (company_id, id, kind, status, branch_id, doc_date, party_id, body, approval_id, created_by, updated_by)
+        VALUES ($1, $13, 'receipt', 'submitted', $7, '2000-01-01', $8, '{}', $14, $6, $6);`
+      .replace(/\$(\d+)/g, (m, d) => `'${[c, uid(988430 + n), uid(988530 + n), uid(988540 + n), uid(988550 + n), ID.user(1), br, pa, t1, cash, sale, t2, uid(988560 + n), uid(988490 + n)][d - 1]}'`));
     await su.query('COMMIT');
   }
   // R5-3: تخفيض مخزون لكل شركة على قيدها
@@ -249,7 +262,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       ('${ID.company(1)}', '${uid(981222)}', 'draft', '${ID.branch(1)}', '2000-01-01', '[]', '${ID.user(1)}', '${ID.user(1)}'),
       ('${ID.company(2)}', '${uid(981223)}', 'draft', '${ID.branch(2)}', '2000-01-01', '[]', '${ID.user(1)}', '${ID.user(1)}');`);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 383); // R6-3: ‏6 (مسودة القيد: الشركة، الفرع، القيد، طلب الموافقة؛ مسودة الافتتاح: الشركة، الفرع) · R6-2B: ‏7 (البراند: الشركة، والصنف ببراند؛ قطع التحويل: الشركة، السطر، القطعة؛ مسودة المناقلة: الوجهة؛ مسودة الطلب: الفرع) · R6-2: ‏3 (مسودة أول المدة: الشركة، المخزن، المستند) · R6-1: ‏4 (العروض 2، العدّاد 1، نوع المستند 1) · R5-7: ‏20 (اللقطة 4، التجميع 3، العلامة 1، الختم 2، القائمة 2، رموز الضريبة 1، أسعارها 2، مجموعاتها 1، قواعدها 2، لقطتها 2) · R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
+  assert.equal(fks.length, 422); // R6-3B: ‏39 (عكس السند، سند الحساب العام، سطر التسوية، إقفال التحويل وصرف العملة، حساب المصروف وعكسه، سداد السلف وإلغاء المسير، مسودات السندات) · R6-3: ‏6 (مسودة القيد: الشركة، الفرع، القيد، طلب الموافقة؛ مسودة الافتتاح: الشركة، الفرع) · R6-2B: ‏7 (البراند: الشركة، والصنف ببراند؛ قطع التحويل: الشركة، السطر، القطعة؛ مسودة المناقلة: الوجهة؛ مسودة الطلب: الفرع) · R6-2: ‏3 (مسودة أول المدة: الشركة، المخزن، المستند) · R6-1: ‏4 (العروض 2، العدّاد 1، نوع المستند 1) · R5-7: ‏20 (اللقطة 4، التجميع 3، العلامة 1، الختم 2، القائمة 2، رموز الضريبة 1، أسعارها 2، مجموعاتها 1، قواعدها 2، لقطتها 2) · R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
   const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|treasuries_company_id_(fkey|account_id|register_id)|dimension_set_items_company_id_definition_id_value_id|document_taxes_)/;
   // R4-3: claim الحجز بسلة أيضاً يرفضه قيد المصدر الواحد قبل المفتاح
@@ -323,6 +336,15 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.journal_lines') row.line_no = 100 + k;
     // R5-4: رقم السند وسطر جزئه جديدان، ودور الطرف آخر حين لا يُعبر الطرف، كي لا يسبق التفردُ المفتاحَ الأجنبي
     if (fk.src === 'app.payments') row.no = 900 + k;
+    // R6-3B: أرقام السند العام وصرف العملة وسداد السلفة جديدة كي لا يسبق التفردُ المفتاحَ الأجنبي
+    if (['app.account_vouchers', 'app.treasury_exchanges', 'app.advance_repayments'].includes(fk.src)) row.no = 900 + k;
+    if (fk.src === 'app.finance_drafts') row.body = JSON.stringify(row.body);
+    if (fk.src === 'app.allocations' && fk.cols.includes('undoes_id')) row.kind = 'unreconcile'; // R6-3B: فكّ التخصيص وحده يشير إلى ما يفكّه
+    // R6-3B: أعمدة الإقفال والعكس والتسوية لا تُملأ إلا مع حالتها (قيد الحالة يسبق المفتاح)
+    if (fk.src === 'app.payments' && fk.cols.includes('adjustment_entry_id')) Object.assign(row, { adjustment_kind: 'discount', adjustment_amount: 1 });
+    if (fk.src === 'app.treasury_transfers' && (fk.cols.includes('closed_by') || fk.cols.includes('close_entry_id'))) Object.assign(row, { status: 'cancelled', closed_by: ID.user(1), close_reason: 'إلغاء', close_entry_id: row.sent_entry_id, closed_at: new Date() });
+    if (fk.src === 'app.expenses' && (fk.cols.includes('reversed_by') || fk.cols.includes('reversal_entry_id'))) Object.assign(row, { status: 'reversed', reversed_by: ID.user(1), reversal_reason: 'عكس', reversal_entry_id: row.entry_id, reversed_at: new Date() });
+    if (fk.src === 'app.payroll_runs' && fk.cols.includes('cancelled_by')) Object.assign(row, { status: 'cancelled', cancel_reason: 'إلغاء', paid_by: null, treasury_id: null, payment_entry_id: null });
     // R5-7: رقم الختم جديد كي لا يسبق التفردُ المفتاحَ الأجنبي
     if (fk.src === 'app.ledger_seals') row.seq = 900 + k;
     // R5-6: رقم المصروف جديد، والطرف يُعبر بمصروف آجل (قيد التسوية يسبق المفتاح)، والسياسة المنسوخة متقاعدة بإصدار جديد
@@ -354,12 +376,17 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       crossed += 1;
     }
     for (const c of ['branch_id', 'warehouse_id', 'register_id']) if (fk.cols.length > 1 && c in row && !fk.cols.includes(c) && /exceptions|grants/.test(fk.src)) row[c] = null;
+    const inCtx = fk.src === 'app.payroll_runs'; // R6-3B: رقم المسير من عدّاد الشركة في سياقها
+    if (inCtx) { await su.query('BEGIN'); await su.query('SELECT * FROM app.begin_context($1, $2)', [token('u1'), ID.company(1)]); }
     const err = await fails(insertCopy(su, fk.src, row));
+    if (inCtx) await su.query('ROLLBACK');
     if (SHADOWED.test(fk.name)) { assert.ok(['23514', '42501', '23503', 'QDSTA'].includes(err.code), fk.name); continue; }
     if (err.code !== '23503') throw new Error(`${fk.name}: ${err.code} ${err.message}`);
+    // R6-3B: عدّاد رقم المسير يُدرج بفرع المسير قبل الصف، فيرفض مفتاحُه الفرعَ الغريب أولاً
+    if (fk.name === 'payroll_runs_company_id_branch_id_fkey' && err.constraint === 'document_counters_company_id_branch_id_fkey') continue;
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 205); // R6-3: ‏4 مركّبة (مسودة القيد: الفرع والقيد وطلب الموافقة؛ مسودة الافتتاح: الفرع) · R6-2B: ‏5 مركّبة (الصنف ببراند، سطر التحويل، القطعة، وجهة المناقلة، فرع الطلب) · R6-2: ‏2 مركّبة (المخزن والمستند) · R5-7: ‏10 مركّبة · R5-6: ‏18 مركّبة · R5-4: ‏24 مركّبة · R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
+  assert.equal(crossed, 231); // R6-3B: ‏26 مركّبة (الجداول الخمسة الجديدة، وقيد التسوية، وقيد إقفال التحويل، وحساب المصروف ومركز تكلفته وقيد عكسه، وفكّ التخصيص...) · R6-3: ‏4 مركّبة (مسودة القيد: الفرع والقيد وطلب الموافقة؛ مسودة الافتتاح: الفرع) · R6-2B: ‏5 مركّبة (الصنف ببراند، سطر التحويل، القطعة، وجهة المناقلة، فرع الطلب) · R6-2: ‏2 مركّبة (المخزن والمستند) · R5-7: ‏10 مركّبة · R5-6: ‏18 مركّبة · R5-4: ‏24 مركّبة · R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });

@@ -71,7 +71,9 @@ const own = (map, key) => (Object.hasOwn(map, key ?? '') ? map[key] : undefined)
 
 const ACCOUNTING_REASONS = new Set(['PERIOD_CLOSED', 'NO_PERIOD', 'LOCK_BACKWARD', 'SOURCE_DOCUMENT', 'ALREADY_REVERSED', 'REVERSAL_OF_REVERSAL',
   'YEAR_CLOSED', 'YEAR_NOT_READY', 'PREVIOUS_OPEN', 'LATER_CLOSED', 'CLOSE_BLOCKED', 'PERIOD_NOT_OPEN', 'PERIOD_NOT_CLOSED', 'FISCAL_YEAR_EXISTS', 'ALREADY_POSTED',
-  'YEAR_CLOSE_TOO_LARGE', 'NO_ACCOUNT_FOR_ROLE', 'FX_RATE_MISSING', 'FX_RATE_STALE', 'FX_POLICY_MISSING', 'NO_ACCOUNTING_PROFILE']);
+  'YEAR_CLOSE_TOO_LARGE', 'NO_ACCOUNT_FOR_ROLE', 'FX_RATE_MISSING', 'FX_RATE_STALE', 'FX_POLICY_MISSING', 'NO_ACCOUNTING_PROFILE',
+  // R6-3B: التحويل في الطريق والمصروف والمسير
+  'TRANSFER_RECEIVED', 'TRANSFER_CLOSED', 'EXPENSE_NOT_POSTED', 'EXPENSE_POSTED', 'RUN_PAID', 'RUN_NOT_APPROVED', 'RUN_NOT_DRAFT', 'NO_CAPABLE_APPROVER', 'DRAWER_EXISTS']);
 
 /** أي خطأ ⇒ رمز من الجدول وتفاصيل آمنة. غير المعروف INTERNAL بلا تفاصيل. command: أخطاء قيود القاعدة ترد برمزها. */
 export function classify(err, { command = false } = {}) {

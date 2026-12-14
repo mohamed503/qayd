@@ -165,7 +165,7 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['treasury_exchanges', 'advance_repayments'] LOOP
     EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY', t);
-    EXECUTE format('CREATE POLICY tenant ON app.%I FOR ALL TO qayd_app, qayd_owner USING (company_id = app.company_id()) WITH CHECK (company_id = app.company_id())', t);
+    EXECUTE format('CREATE POLICY tenant ON app.%I FOR ALL TO qayd_app, qayd_owner USING (company_id = (SELECT app.company_id())) WITH CHECK (company_id = (SELECT app.company_id()))', t);
   END LOOP;
 END $$;
 
