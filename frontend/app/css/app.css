@@ -474,3 +474,10 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
      شجرة الفئات والفروع تبقي زرها العائم (.qd-coa-fab) كما في R6-1. */
   .qd-coa-fab.qd-acc-fab { display: none; }
 }
+/* R6-3 الجزء ب: شريط البحث بتاريخين، وأزرار الصف، وعناوين أقسام السند */
+.qd-fin-search { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; align-items: end; margin: var(--ds-space-2) 0; }
+.qd-fin-search .qd-search { flex: 1 1 240px; }
+.qd-fin-date { display: flex; flex-direction: column; gap: 2px; font-size: var(--ds-text-xs); }
+.qd-inv-actions { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; align-items: center; }
+.qd-fin-h { font-size: var(--ds-text-sm); margin: var(--ds-space-3) 0 var(--ds-space-2); color: var(--ds-text-secondary); }
+.qd-fin-adj { display: flex; gap: var(--ds-space-3); flex-wrap: wrap; align-items: end; margin-top: var(--ds-space-3); }

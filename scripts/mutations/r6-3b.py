@@ -42,7 +42,7 @@ MUTATIONS = [
     ('M13 سداد السلفة يتجاوز رصيدها', M75, [('  IF v_amt > app_private.advance_available(v_emp) THEN', '  IF false THEN')], AB),
     ('M14 إلغاء اعتماد المسير بلا رمز', M75, [('BEGIN\n  PERFORM app_private.require_second_factor();\n  RETURN app_private.do_payroll_unapprove(', 'BEGIN\n  RETURN app_private.do_payroll_unapprove(')], AB),
     ('M15 المسودة المرحّلة تُعدّل', M76, [("  IF d.status <> 'draft' THEN", '  IF false THEN')], AB),
-    ('M16 جسم المسودة يقبل الاتجاه', M76, [(" OR k IN ('branch', 'date', 'direction')", '')], AB),
+    ('M16 جسم المسودة يقبل الفرع أو الاتجاه', M76, [(" OR k IN ('branch', 'date', 'direction')", '')], AB),
     ('M17 البحث يتجاهل النص', M76, [("  SELECT p_q IS NULL OR btrim(p_q) = '' OR EXISTS", '  SELECT true OR EXISTS')], AB),
     ('M18 المسودة المرحّلة تبقى في القائمة', M76, [(" AND d.status <> 'posted' AND ar.status", ' AND ar.status')], AB),
     ('M19 الخادم يسقط سبب التحويل المقفل', ERR, [("'TRANSFER_RECEIVED', 'TRANSFER_CLOSED', ", "'TRANSFER_RECEIVED', ")], AB),

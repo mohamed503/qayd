@@ -119,6 +119,8 @@ test('B2 سند على حساب عام، والمسودات: تُحفظ ناقص
 
   // مفتاح غريب في الجسم مرفوض، والنسخة القديمة تعارض
   assert.equal(must(await run('finance.save_draft', { draft: d, version: 1, kind: 'receipt', branch, date: today, body: { party: cust, direction: 'disburse' } }), 422).body.field, 'body');
+  // الفرع من مفاتيح أمر القبض، لكنه في رأس المسودة لا في جسمها
+  assert.equal(must(await run('finance.save_draft', { draft: d, version: 1, kind: 'receipt', branch, date: today, body: { party: cust, branch } }), 422).body.field, 'body');
   must(await run('finance.save_draft', { draft: d, version: 1, kind: 'receipt', branch, date: today, body: { party: cust, splits: [{ treasury: safe, amount: '20', channel: 'cash', reference: 'DR-77' }] } }), 200);
   must(await run('finance.post_draft', { draft: d, version: 1 }), 409);
 
