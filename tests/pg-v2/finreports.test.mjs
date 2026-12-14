@@ -161,10 +161,9 @@ test('تجميع الفرع (طفرة 8) ونطاق الفرع (طفرة 12): م
   assert.deepEqual(await get(acc1, `/reports/profit-loss?from=${from}&to=${d}&branch=${B2}`), []);
   assert.deepEqual(await get(acc1, `/reports/cash?treasury=${safe2}`), []);
   assert.ok((await get(acc1, `/reports/cash?treasury=${safe}`)).length > 0);
-  // المركز المالي بالنطاق: سطور فرع 1 فقط
-  const bs1 = await get(acc1, `/reports/balance-sheet?as_of=${d}`);
-  const ref1 = await linesBy(su, { to: d, branch: B1 });
-  assert.equal(num(bs1.find((x) => x.code === '3101001').balance), r3(ref1['3101001'].c - ref1['3101001'].d));
+  // المركز المالي للشركة كلها فقط (R6-3 ج، تعديل المالك 2): مستخدم بنطاق فرع يُرفض في الخادم بسبب واضح
+  const bs1 = must(await acc1.get(`${P()}/reports/balance-sheet?as_of=${d}`), 403).body;
+  assert.deepEqual([bs1.error, bs1.details?.reason], ['FORBIDDEN', 'COMPANY_SCOPE_REQUIRED']);
   // الكاشير بلا reports.finance
   const cashier = await person(app, 'cashier', { mfa: true });
   must(await cashier.get(`${P()}/reports/trial-balance`), 403);

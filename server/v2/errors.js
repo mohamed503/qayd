@@ -112,6 +112,8 @@ export function classify(err, { command = false } = {}) {
     const m = /^([A-Z_]+)(?::(\d+))?$/.exec(String(err.hint ?? ''));
     return { code, details: { reason: m ? m[1] : detail, ...(m?.[2] ? { line: Number(m[2]) } : {}) } };
   }
+  // R6-3C: المركز المالي للشركة كلها فقط (نطاق الفرع يُرفض بسبب مسمّى)
+  if (code === 'FORBIDDEN' && detail === 'COMPANY_SCOPE_REQUIRED') return { code, details: { reason: detail } };
   if (code === 'SOD_CONFLICT') return { code, details: { pairs: String(err.message).replace(/^[^:]*: /, '').split(',') } };
   return { code };
 }
