@@ -85,6 +85,16 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/aging': { permissions: ['reports.finance'], scope: 'any', fn: 'app.list_aging', page: 100, filters: [{ name: 'account', type: 'uuid' }, { name: 'as_of', type: 'date' }] },
   '/api/v2/companies/{id}/treasuries': { permissions: ['reports.finance', 'treasury.count'], scope: 'branch', fn: 'app.list_treasuries', page: 100 },
   '/api/v2/companies/{id}/payments/{payment}': { permissions: ['payments.collect', 'payments.disburse', 'reports.finance'], scope: 'branch', fn: 'app.read_payment', page: 1, param: 'payment' },
+  // الجزء ب من المحاسبة (R6-3B): قوائم بالبحث تشمل المسودات، والتخصيص اللاحق، والرواتب والسلف والسياسات
+  '/api/v2/companies/{id}/vouchers': { permissions: ['payments.collect', 'payments.disburse', 'reports.finance'], scope: 'branch', fn: 'app.list_vouchers', page: 100, query: 'q', filters: [{ name: 'kind', type: 'text' }, { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
+  '/api/v2/companies/{id}/expenses': { permissions: ['expenses.create', 'reports.finance'], scope: 'branch', fn: 'app.list_expenses', page: 100, query: 'q', filters: [{ name: 'status', type: 'text' }, { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
+  '/api/v2/companies/{id}/treasury-moves': { permissions: ['treasury.transfer', 'treasury.count', 'reports.finance'], scope: 'branch', fn: 'app.list_treasury_moves', page: 100, query: 'q', filters: [{ name: 'kind', type: 'text' }, { name: 'status', type: 'text' }, { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
+  '/api/v2/companies/{id}/unallocated-parties': { permissions: ['reports.finance', 'payments.collect', 'payments.disburse'], scope: 'branch', fn: 'app.list_unallocated_parties', page: 100 },
+  '/api/v2/companies/{id}/finance-drafts/{draft}': { permissions: ['payments.collect', 'payments.disburse', 'expenses.create'], scope: 'branch', fn: 'app.read_finance_draft', page: 1, param: 'draft' },
+  '/api/v2/companies/{id}/payroll-runs': { permissions: ['payroll.view', 'payroll.approve', 'reports.finance'], scope: 'branch', fn: 'app.list_payroll_runs', page: 100, filters: [{ name: 'status', type: 'text' }] },
+  '/api/v2/companies/{id}/payroll-runs/{run}': { permissions: ['payroll.view', 'payroll.approve', 'reports.finance'], scope: 'branch', fn: 'app.read_payroll_run', page: 1, param: 'run' },
+  '/api/v2/companies/{id}/advances': { permissions: ['payroll.view', 'payroll.approve', 'reports.finance'], scope: 'branch', fn: 'app.list_advances', page: 100 },
+  '/api/v2/companies/{id}/approval-policies': { permissions: ['approvals.manage', 'reports.finance'], scope: 'any', fn: 'app.list_approval_policies', page: 100 },
   // العملات (R5-05)
   '/api/v2/companies/{id}/fx-rates': { permissions: ['fx.enter', 'fx.approve', 'reports.finance'], scope: 'any', fn: 'app.list_fx_rates', page: 100, filters: [{ name: 'status', type: 'text' }] },
   // الموافقات (R5-06): «موافقاتي»

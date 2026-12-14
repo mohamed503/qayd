@@ -80,6 +80,8 @@ const paymentSplits = (v, f) => (Array.isArray(v) && v.length >= 1 && v.length <
 const paymentAllocations = list(object({ item: uuid, amount: optional(positive) }), 50);
 // R6-3B: سطر تسوية اختياري في السند (عمولة/خصم/تقريب) يُغلق الفاتورة كاملة
 const paymentAdjustment = object({ kind: oneOf('fee', 'discount', 'rounding'), amount: positive });
+// جسم مسودة مالية (R6-3B): كائن ناقص يُحفظ كما هو، ومفاتيحه تفحصها القاعدة من مفاتيح أمره، ويُفحص كاملاً عند الترحيل بمعالج الأمر نفسه.
+const draftBody = (v, f) => (v && typeof v === 'object' && !Array.isArray(v) && JSON.stringify(v).length <= 16000 ? v : bad(f));
 const dimsMap = (v, f) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) bad(f);
   const out = {};
@@ -288,6 +290,9 @@ export const COMMANDS = {
   'journal.save_draft': company({ draft: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, date: dateText, description: optional(text(1, 300)), reason: optional(text(1, 300)), lines: list(journalDraftLine, 200) }),
   'journal.delete_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),
   'journal.post_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1), reason }),
+  'finance.save_draft': company({ draft: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), kind: oneOf('receipt', 'disbursement', 'account_receipt', 'account_disbursement', 'expense'), branch: uuid, date: dateText, body: optional(draftBody) }),
+  'finance.delete_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),
+  'finance.post_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),
   'org.create_company': account({ group: optional(uuid), name, currency: match(/^[A-Z]{3}$/), timezone: match(/^[A-Za-z0-9_+/-]{3,60}$/),
     activity: place({ sector: match(/^[a-z][a-z0-9_]{1,39}$/) }), branch: place(), warehouse: place() }),
   'org.group_add_member': account({ group: uuid, user: uuid }),

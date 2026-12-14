@@ -17,7 +17,7 @@ const START = async () => {
 const last = async (app, action = null) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, (action = $1) DESC NULLS LAST, id DESC LIMIT 1', [action])).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي + 9 للجزء ب من المحاسبة) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي + 12 للجزء ب من المحاسبة) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -269,6 +269,12 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   // R6-3B: سند على حساب عام وعكسه، وإلغاء التحويل ورفضه
   const avX = await run(boss, 'payments.account_voucher', { direction: 'receive', branch: ID.branch(1), date: dayX, treasury: tX.id, account: (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '3101001'", [ID.company(1)])).rows[0].id, amount: 7, description: 'زيادة رأس المال C1' }, { action: 'account_voucher_received', entity: 'account_voucher' });
   await run(boss, 'payments.reverse', { document: avX.id, reason: 'عكس C1' }, { action: 'account_voucher_reversed', entity: 'account_voucher' });
+  // R6-3B: سند مسودةً (يُحفظ ناقصاً، ويُرحّل بمعالج أمره)، ومسودة تُحذف
+  const fdX = await run(boss, 'finance.save_draft', { kind: 'account_receipt', branch: ID.branch(1), date: dayX, body: { treasury: tX.id, amount: '3' } }, { action: 'finance_draft_saved', entity: 'finance_draft' });
+  await run(boss, 'finance.save_draft', { draft: fdX.id, version: 1, kind: 'account_receipt', branch: ID.branch(1), date: dayX, body: { treasury: tX.id, account: avX.account ?? (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '3101001'", [ID.company(1)])).rows[0].id, amount: '3', description: 'مسودة C1' } }, { action: 'finance_draft_saved', entity: 'finance_draft' });
+  await run(boss, 'finance.post_draft', { draft: fdX.id, version: 2 }, { action: 'finance_draft_posted', entity: 'finance_draft' });
+  const fd2X = await run(boss, 'finance.save_draft', { kind: 'expense', branch: ID.branch(1), date: dayX }, { action: 'finance_draft_saved', entity: 'finance_draft' });
+  await run(boss, 'finance.delete_draft', { draft: fd2X.id, version: 1 }, { action: 'finance_draft_deleted', entity: 'finance_draft' });
   const trX2 = must(await boss.run('treasury.transfer', { from: tX.id, to: tY.id, amount: 1, reference: 'C1-2' }), 200).body.result;
   await run(boss, 'treasury.cancel_transfer', { transfer: trX2.id, reason: 'خزينة خاطئة' }, { action: 'treasury_transfer_cancelled', entity: 'treasury_transfer' });
   const trX3 = must(await boss.run('treasury.transfer', { from: tX.id, to: tY.id, amount: 1 }), 200).body.result;
