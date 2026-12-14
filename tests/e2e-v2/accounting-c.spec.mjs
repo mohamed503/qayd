@@ -139,7 +139,7 @@ test('CC2 كشف الحساب من الميزان: رصيد أول المدة و
 
 test('CC3 قائمة الدخل بالمقارنة وتواريخها، والمركز المالي متوازن، وأعمار الذمم تطابق الدفتر، وCSV لكل منها', async ({ page }, info) => {
   const co = await projectCompany(page, info);
-  const t = await co.treasury('safe', `خزنة الدخل ${stamp}`, 0);
+  const t = await co.treasury('safe', `خزنة الدخل ${stamp}`, 100);
   await co.cmd('payments.account_voucher', { direction: 'disburse', branch: co.branch, date: co.today, treasury: t, account: await co.account('5202001'), amount: 12, description: `مصروف للتقرير ${stamp}` });
 
   await open(page, '#/accounting/reports');
@@ -205,6 +205,8 @@ test('CC4 تسوية المصرف: استيراد CSV ومطابقة تلقائ�
   await expect(page.getByText('طوبق 1 سطراً تلقائياً.')).toBeVisible();
   const fee = page.locator('tr[data-line]', { hasText: 'عمولة شهرية' });
   await expect(page.locator('.qd-bank-summary')).toContainText('سطور كشف غير مسجلة (1)');
+  // الفرق صفر هنا لكن سطر العمولة غير مطابَق، فالإنهاء معطل برسالة سببه
+  await expect(page.locator('.qd-bank-diff')).toContainText('الفرق صفر، لكن في الكشف 1 سطراً غير مطابَق');
   await expect(page.getByRole('button', { name: 'إنهاء التسوية' })).toBeDisabled();
 
   // سطر العمولة يصير مسودة مصروف مملوءة من الكشف

@@ -168,8 +168,14 @@ registerPage('bank', (container) => {
             h('td.qd-num', {}, signed(x.amount)), h('td.qd-bank-act', {}, x.match ? matchedChip(x.match) : null))))))
           : h('p.qd-muted', {}, 'لا حركات على هذا الحساب حتى نهاية الكشف.'));
     }
+    // الجاهزية للإنهاء كما يفحصها الخادم: فرق صفر، ومجموع السطور = فرق الرصيدين، ولا سطر كشف بلا مطابقة
+    const ready = zero(r.diff) && zero(r.statement_gap) && Number(r.unrecorded_count || 0) === 0;
     function summary() {
       const ok = zero(r.diff);
+      const why = !ok ? `الفرق ${signed(r.diff)}`
+        : !zero(r.statement_gap) ? 'الفرق صفر، لكن مجموع سطور الكشف لا يساوي الفرق بين رصيديه'
+        : Number(r.unrecorded_count || 0) > 0 ? `الفرق صفر، لكن في الكشف ${r.unrecorded_count} سطراً غير مطابَق. طابِقه أو سجّله في الدفتر أو استبعده.`
+        : 'الفرق صفر، يمكن إنهاء التسوية';
       return h('section.qd-card.qd-bank-summary', {},
         h('div.qd-bank-sumgrid', {},
           info('رصيد أول الكشف', signed(r.opening_balance)), info('رصيد آخر الكشف', signed(r.closing_balance)),
@@ -179,8 +185,8 @@ registerPage('bank', (container) => {
           info('إيداعات في الطريق', money(r.outstanding_deposits)), info('مدفوعات لم تُصرف بعد', money(r.outstanding_payments)),
           info(`سطور كشف غير مسجلة (${r.unrecorded_count})`, signed(r.unrecorded_total)),
           info('رصيد المصرف المعدَّل', signed(r.adjusted_bank)), info('رصيد الدفتر المعدَّل', signed(r.adjusted_book))),
-        h('div.qd-bank-diff', {}, h(`span.qd-chip.${ok ? 'qd-chip-success' : 'qd-chip-danger'}`, {}, ok ? 'الفرق صفر، يمكن إنهاء التسوية' : `الفرق ${signed(r.diff)}`),
-          zero(r.statement_gap) ? null : h('span.qd-muted', {}, ' مجموع سطور الكشف لا يساوي الفرق بين رصيديه. راجع السطور أو الرصيدين.')));
+        h('div.qd-bank-diff', {}, h(`span.qd-chip.${ready ? 'qd-chip-success' : ok ? 'qd-chip-warn' : 'qd-chip-danger'}`, {}, why),
+          ok || zero(r.statement_gap) ? null : h('span.qd-muted', {}, ' مجموع سطور الكشف لا يساوي الفرق بين رصيديه. راجع السطور أو الرصيدين.')));
     }
 
     mount(cols, [statementTable(), bookTable()]);
@@ -203,7 +209,7 @@ registerPage('bank', (container) => {
           toast(after > before ? `طوبق ${after - before} سطراً تلقائياً.` : 'لم يُعثر على مطابقة تلقائية جديدة.', { kind: after > before ? 'success' : 'info' });
           reload();
         } } }, 'مطابقة تلقائية') : null,
-        draft ? h('button.qd-btn-primary', { type: 'button', disabled: !zero(r.diff), on: { click: async () => {
+        draft ? h('button.qd-btn-primary', { type: 'button', disabled: !ready, on: { click: async () => {
           if (await run('bank.finish', {}, { mfa: true })) { toast('أُنهيت التسوية.', { kind: 'success' }); reload(); }
         } } }, 'إنهاء التسوية') : null,
         !draft ? h('button.qd-btn-secondary', { type: 'button', on: { click: async () => {

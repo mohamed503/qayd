@@ -13,9 +13,10 @@ export function companyName() {
   return (s.me?.companies || []).find((c) => c.company_id === s.companyId)?.name || '';
 }
 
-/** هل نطاق الصلاحية الشركة كلها؟ القيمة من my-permissions: { company: true } للكل، وإلا قائمة فروع. */
+/** هل نطاق الصلاحية الشركة كلها؟ القيمة من my-permissions (app_private.my_scopes): { all: true } للكل، أو { company: true, branches: [...] }. */
 export function companyScope(perm) {
-  return getState().permissions?.[perm]?.company === true;
+  const p = getState().permissions?.[perm];
+  return p?.all === true || p?.company === true;
 }
 export function scopeBranches(perm) {
   const p = getState().permissions?.[perm];
