@@ -155,7 +155,8 @@ test('BB2 التحويل في الطريق: الإرسال ثم الاستلام
   } finally {
     await ctx2.close();
   }
-  await open(page, '#/accounting/transfers');
+  // الصفحة على الهاش نفسه، فـ open() لا يعيد التحميل في Chromium؛ إعادة تحميل صريحة تجلب الحالة الجديدة.
+  await page.reload();
   await expect(rowA).toContainText('مُستلَم');
 
   await send('12', `TR-B-${stamp}`);
