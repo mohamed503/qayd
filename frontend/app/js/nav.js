@@ -45,7 +45,7 @@ export const TABS = [
     ],
   },
   {
-    key: 'accounting', label: 'المحاسبة', icon: 'landmark', permissions: ['accounting.rules.manage', 'reports.finance'],
+    key: 'accounting', label: 'المحاسبة', icon: 'landmark', permissions: ['accounting.rules.manage', 'reports.finance', 'bank.reconcile'],
     sections: [
       { key: 'accounting-accounts', label: 'دليل الحسابات', path: '#/accounting/accounts', page: 'accounts', batch: 'R6-0 T7' },
       { key: 'accounting-centers', label: 'مراكز التكلفة والأبعاد', path: '#/accounting/centers', page: 'centers', batch: 'R6-3 الجزء أ' },
@@ -59,7 +59,8 @@ export const TABS = [
       { key: 'accounting-expenses', label: 'المصروفات', path: '#/accounting/expenses', page: 'expenses', batch: 'R6-3 الجزء ب', permissions: ['expenses.create', 'reports.finance'] },
       { key: 'accounting-payroll', label: 'الرواتب والسلف', path: '#/accounting/payroll', page: 'payroll', batch: 'R6-3 الجزء ب', permissions: ['payroll.view', 'payroll.approve', 'reports.finance'] },
       { key: 'accounting-approvals', label: 'الموافقات', path: '#/accounting/approvals', page: 'approvals', batch: 'R6-3 الجزء ب', permissions: ['approvals.manage', 'writeoff.approve', 'payroll.approve', 'reports.finance'] },
-      { key: 'accounting-reports', label: 'التقارير المالية', path: '#/accounting/reports', page: 'placeholder', batch: 'R6-3' },
+      { key: 'accounting-reports', label: 'التقارير المالية', path: '#/accounting/reports', page: 'reports', batch: 'R6-3 الجزء ج', permissions: ['reports.finance'] },
+      { key: 'accounting-bank', label: 'تسوية المصرف', path: '#/accounting/bank', page: 'bank', batch: 'R6-3 الجزء ج', permissions: ['bank.reconcile'] },
     ],
   },
   {

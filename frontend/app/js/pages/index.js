@@ -27,3 +27,5 @@ import './fx.js';
 import './expenses.js';
 import './payroll.js';
 import './approvals.js';
+import './reports.js';
+import './bank.js';

@@ -83,7 +83,7 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/parties/{party}/statement': { permissions: ['reports.finance', 'customers.view'], scope: 'branch', fn: 'app.read_party_statement', page: 1, param: 'party', filters: [{ name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
   '/api/v2/companies/{id}/open-items': { permissions: ['reports.finance', 'payments.collect'], scope: 'branch', fn: 'app.list_open_items', page: 100, filters: [{ name: 'party', type: 'uuid' }, { name: 'account', type: 'uuid' }] },
   '/api/v2/companies/{id}/aging': { permissions: ['reports.finance'], scope: 'any', fn: 'app.list_aging', page: 100, filters: [{ name: 'account', type: 'uuid' }, { name: 'as_of', type: 'date' }] },
-  '/api/v2/companies/{id}/treasuries': { permissions: ['reports.finance', 'treasury.count'], scope: 'branch', fn: 'app.list_treasuries', page: 100 },
+  '/api/v2/companies/{id}/treasuries': { permissions: ['reports.finance', 'treasury.count', 'bank.reconcile'], scope: 'branch', fn: 'app.list_treasuries', page: 100 },
   '/api/v2/companies/{id}/payments/{payment}': { permissions: ['payments.collect', 'payments.disburse', 'reports.finance'], scope: 'branch', fn: 'app.read_payment', page: 1, param: 'payment' },
   // الجزء ب من المحاسبة (R6-3B): قوائم بالبحث تشمل المسودات، والتخصيص اللاحق، والرواتب والسلف والسياسات
   '/api/v2/companies/{id}/vouchers': { permissions: ['payments.collect', 'payments.disburse', 'reports.finance'], scope: 'branch', fn: 'app.list_vouchers', page: 100, query: 'q', filters: [{ name: 'kind', type: 'text' }, { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
@@ -107,6 +107,8 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/reports/trial-balance-tree': { permissions: ['reports.finance'], scope: 'branch', fn: 'app.report_trial_balance_tree', page: 5000, filters: [{ name: 'from', type: 'date' }, { name: 'to', type: 'date' }, { name: 'branch', type: 'uuid' }, { name: 'level', type: 'integer', match: /^([1-9]|10)$/ }] },
   '/api/v2/companies/{id}/reports/account-statement/{account}': { permissions: ['reports.finance'], scope: 'branch', fn: 'app.report_account_statement', page: 200, param: 'account', filters: [{ name: 'from', type: 'date' }, { name: 'to', type: 'date' }, { name: 'branch', type: 'uuid' }, { name: 'cost_center', type: 'uuid' }] },
   '/api/v2/companies/{id}/reports/aging': { permissions: ['reports.finance'], scope: 'branch', fn: 'app.report_aging', page: 1000, filters: [{ name: 'kind', type: 'text', match: /^(receivable|payable)$/ }, { name: 'as_of', type: 'date' }] },
+  '/api/v2/companies/{id}/bank-reconciliations': { permissions: ['bank.reconcile'], scope: 'branch', fn: 'app.list_bank_reconciliations', page: 100, filters: [{ name: 'treasury', type: 'uuid' }] },
+  '/api/v2/companies/{id}/bank-reconciliations/{reconciliation}': { permissions: ['bank.reconcile'], scope: 'branch', fn: 'app.read_bank_reconciliation', page: 1, param: 'reconciliation' },
   '/api/v2/companies/{id}/reports/cash': { permissions: ['reports.finance'], scope: 'branch', fn: 'app.report_treasury', page: 100, filters: [{ name: 'treasury', type: 'uuid' }, { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
   '/api/v2/companies/{id}/approvals/mine': { permissions: ['approvals.manage', 'writeoff.approve', 'payroll.approve', 'reports.finance'], scope: 'any', fn: 'app.list_my_approvals', page: 100 },
   '/api/v2/companies/{id}/periods/{period}/checklist': { permissions: ['reports.finance'], scope: 'any', fn: 'app.read_close_checklist', page: 100, param: 'period' },

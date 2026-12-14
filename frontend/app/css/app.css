@@ -481,3 +481,86 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
 .qd-inv-actions { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; align-items: center; }
 .qd-fin-h { font-size: var(--ds-text-sm); margin: var(--ds-space-3) 0 var(--ds-space-2); color: var(--ds-text-secondary); }
 .qd-fin-adj { display: flex; gap: var(--ds-space-3); flex-wrap: wrap; align-items: end; margin-top: var(--ds-space-3); }
+/* R6-3 الجزء ج: التقارير المالية. المسافة البادئة بالأصناف (لا style في الصفحة بسبب CSP). */
+.qd-rep-hub { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--ds-space-3); margin: var(--ds-space-3) 0; }
+.qd-rep-card { display: flex; flex-direction: column; gap: 6px; text-align: start; padding: var(--ds-space-4); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); background: var(--ds-surface); color: var(--ds-text); font: inherit; cursor: pointer; text-decoration: none; }
+.qd-rep-card:hover, .qd-rep-card:focus-visible { border-color: var(--ds-accent); }
+.qd-rep-card b { font-size: var(--ds-text-md, 1rem); }
+.qd-rep-card span { font-size: var(--ds-text-sm); }
+.qd-rep-scope { padding: var(--ds-space-3) var(--ds-space-4); background: var(--ds-info-bg); color: var(--ds-info); margin: var(--ds-space-3) 0; }
+.qd-rep-bar { display: flex; flex-wrap: wrap; gap: var(--ds-space-3); align-items: end; padding: var(--ds-space-3) var(--ds-space-4); margin-bottom: var(--ds-space-3); }
+.qd-rep-bar .qd-inv-filters { margin: 0; }
+.qd-rep-grow { flex: 1 1 260px; }
+.qd-rep-check { display: flex; gap: 6px; align-items: center; font-size: var(--ds-text-sm); padding-bottom: 6px; }
+.qd-rep-doc { padding: var(--ds-space-4); }
+.qd-rep-dochead { display: flex; justify-content: space-between; gap: var(--ds-space-3); flex-wrap: wrap; align-items: start; }
+.qd-rep-dochead h2 { margin: 0; font-size: 1.1rem; }
+.qd-rep-meta { text-align: end; font-size: var(--ds-text-sm); }
+.qd-rep-tools { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; align-items: center; margin: var(--ds-space-3) 0; }
+.qd-rep-spacer { flex: 1; }
+.qd-rep-table td, .qd-rep-table th { white-space: nowrap; }
+.qd-rep-table td.qd-rep-name { white-space: normal; min-width: 180px; }
+.qd-rep-table .qd-rep-l2 .qd-rep-name { padding-inline-start: 18px; }
+.qd-rep-table .qd-rep-l3 .qd-rep-name { padding-inline-start: 34px; }
+.qd-rep-table .qd-rep-l4 .qd-rep-name { padding-inline-start: 50px; }
+.qd-rep-table .qd-rep-l5 .qd-rep-name { padding-inline-start: 66px; }
+.qd-rep-group td { font-weight: 600; }
+.qd-rep-click { cursor: pointer; }
+.qd-rep-click:hover td { background: var(--ds-accent-subtle); }
+.qd-rep-total td, .qd-rep-calc td, .qd-rep-bs-total td, .qd-rep-bs-sub td { font-weight: 700; border-top: 2px solid var(--ds-border); }
+.qd-rep-calc td { background: var(--ds-accent-subtle); }
+.qd-rep-neg td.qd-num { color: var(--ds-danger); }
+.qd-rep-opening td { font-style: italic; color: var(--ds-text-secondary); }
+.qd-rep-bs-head td { font-weight: 700; padding-top: var(--ds-space-3); }
+.qd-rep-bs-term td { font-weight: 600; color: var(--ds-text-secondary); }
+.qd-rep-bs-group .qd-rep-name { padding-inline-start: 18px; }
+.qd-rep-bs-acc .qd-rep-name { padding-inline-start: 36px; color: var(--ds-text-secondary); }
+.qd-rep-rev { margin-inline-start: 6px; background: var(--ds-warn-bg); color: var(--ds-warn); font-size: var(--ds-text-xs); }
+.qd-rep-late { color: var(--ds-danger); }
+.qd-rep-empty { text-align: center; color: var(--ds-text-secondary); padding: var(--ds-space-4); }
+.qd-rep-more { text-align: center; margin: var(--ds-space-3) 0; }
+.qd-rep-ccnote { margin: 0 0 var(--ds-space-2); }
+@media (max-width: 1024px) { .qd-rep-hide-t { display: none; } }
+@media (max-width: 600px) { .qd-rep-hide-p { display: none; } .qd-rep-meta { text-align: start; } }
+/* ورقة التقرير المطبوعة: تتدفق على صفحات A4 (لا موضع مطلق)، رأس الجدول يتكرر، والسطر لا ينقسم، وترقيم «صفحة س من ص». */
+.qd-print-report .qd-rep-phead { display: flex; justify-content: space-between; gap: 12px; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 8px; }
+.qd-print-report .qd-rep-co { font-weight: 700; font-size: 14pt; }
+.qd-print-report h2 { margin: 2px 0 0; font-size: 12pt; }
+.qd-print-report .qd-rep-pmeta { text-align: end; font-size: 9pt; }
+.qd-print-report table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+.qd-print-report th, .qd-print-report td { border-bottom: 1px solid #bbb; padding: 3px 5px; color: #000; background: none; }
+.qd-print-report .qd-rep-hide-t, .qd-print-report .qd-rep-hide-p { display: table-cell; }
+.qd-print-report { page: qd-report; }
+.qd-print-report.qd-print-wide { page: qd-report-wide; }
+@media print {
+  body.qd-printing-report > *:not(.qd-print-report) { display: none !important; }
+  body.qd-printing-report .qd-print-sheet.qd-print-report { position: static; width: auto; min-height: 0; padding: 0; }
+  .qd-print-report thead { display: table-header-group; }
+  .qd-print-report tr { break-inside: avoid; page-break-inside: avoid; }
+  @page qd-report { size: A4 portrait; margin: 12mm 12mm 16mm; @bottom-center { content: "صفحة " counter(page) " من " counter(pages); font-size: 8pt; } }
+  @page qd-report-wide { size: A4 landscape; margin: 10mm 10mm 14mm; @bottom-center { content: "صفحة " counter(page) " من " counter(pages); font-size: 8pt; } }
+}
+/* R6-3 الجزء ج: تسوية المصرف. على الجوال يظهر جانب واحد (الكشف أو الدفتر) بمفتاح التبديل. */
+.qd-bank-acc { padding: var(--ds-space-3) var(--ds-space-4); margin-bottom: var(--ds-space-3); }
+.qd-bank-acchead { display: flex; justify-content: space-between; gap: var(--ds-space-3); flex-wrap: wrap; margin-bottom: var(--ds-space-2); }
+.qd-bank-summary { padding: var(--ds-space-3) var(--ds-space-4); margin-bottom: var(--ds-space-3); }
+.qd-bank-sumgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--ds-space-3); }
+.qd-bank-diff { margin-top: var(--ds-space-3); }
+.qd-bank-actions { margin-bottom: var(--ds-space-3); }
+.qd-bank-matchbar { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; align-items: center; margin-bottom: var(--ds-space-2); font-size: var(--ds-text-sm); }
+.qd-bank-matchbar:empty { display: none; }
+.qd-bank-cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ds-space-3); align-items: start; }
+.qd-bank-side { padding: var(--ds-space-3); min-width: 0; }
+.qd-bank-sidehead { display: flex; justify-content: space-between; gap: var(--ds-space-2); flex-wrap: wrap; align-items: center; margin-bottom: var(--ds-space-2); }
+.qd-bank-sidehead h2 { margin: 0; font-size: 1rem; }
+.qd-bank-table td, .qd-bank-table th { white-space: nowrap; }
+.qd-bank-act { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.qd-bank-off td { opacity: 0.55; text-decoration: line-through; }
+.qd-bank-off td.qd-bank-act { opacity: 1; text-decoration: none; }
+.qd-bank-danger { color: var(--ds-danger); }
+.qd-bank-seg { display: none; }
+@media (max-width: 1024px) {
+  .qd-bank-seg { display: flex; }
+  .qd-bank-cols { grid-template-columns: 1fr; }
+  .qd-bank-show-statement .qd-bank-book, .qd-bank-show-book .qd-bank-statement { display: none; }
+}

@@ -592,6 +592,27 @@ END $$;
 
 GRANT EXECUTE ON FUNCTION app.list_bank_reconciliations(uuid, uuid), app.read_bank_reconciliation(uuid) TO qayd_app;
 
+-- قائمة الخزائن تُقرأ أيضاً بـ bank.reconcile: صفحة التسوية تختار منها الحساب المصرفي (نفس الأعمدة، النطاق نفسه).
+CREATE OR REPLACE FUNCTION app.list_treasuries(p_after uuid)
+RETURNS TABLE (id uuid, kind text, name text, branch_id uuid, register_id uuid, account_id uuid, currency text, status text, balance numeric(18,3), version integer, code text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
+DECLARE
+  c uuid := app.company_id();
+  s record;
+BEGIN
+  PERFORM app_private.require_member();
+  SELECT * INTO s FROM app_private.read_scope('{reports.finance,treasury.count,bank.reconcile}');
+  RETURN QUERY
+  SELECT t.id, t.kind, t.name, t.branch_id, t.register_id, t.account_id, t.currency, t.status,
+    (SELECT coalesce(sum(l.amount_tx), 0)::numeric(18,3) FROM app.journal_lines l
+     WHERE l.company_id = c AND l.treasury_id = t.id AND l.account_id = t.account_id AND l.currency = t.currency AND l.book = 'main'),
+    t.version, t.code
+  FROM app.treasuries t
+  WHERE t.company_id = c AND (s.is_all OR t.branch_id = ANY (s.branches)) AND (p_after IS NULL OR t.id > p_after)
+  ORDER BY t.id
+  LIMIT 101;
+END $$;
+
 CREATE OR REPLACE FUNCTION app_private.entity_of(p_action text) RETURNS text
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, app, pg_temp AS $$
   SELECT CASE
