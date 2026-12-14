@@ -35,7 +35,7 @@ const OWNER_PAGES = [
   ['03-home', '#/home', 'أهلاً سالم'],
   ['04-pos-placeholder', '#/pos', null],
   ['05-sales-placeholder', '#/sales/invoices', null],
-  ['06-purchases-placeholder', '#/purchases/suppliers', null],
+  ['06-purchases-placeholder', '#/purchases/orders', null], // R6-4A: الموردون صارت صفحة؛ الصفحة المؤجلة الآن أوامر الشراء
   ['07-products', '#/inventory/products', 'الأصناف'],
   ['08-warehouses', '#/inventory/warehouses', 'المخازن'],
   ['09-accounts', '#/accounting/accounts', 'دليل الحسابات'],

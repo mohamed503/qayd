@@ -29,3 +29,5 @@ import './payroll.js';
 import './approvals.js';
 import './reports.js';
 import './bank.js';
+import './purchases.js';
+import './suppliers.js';

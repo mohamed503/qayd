@@ -21,11 +21,11 @@ export const TABS = [
     ],
   },
   {
-    key: 'purchases', label: 'المشتريات', icon: 'truck', permissions: ['procurement.view', 'procurement.return'],
+    key: 'purchases', label: 'المشتريات', icon: 'truck', permissions: ['procurement.view', 'procurement.return', 'inventory.receive'],
     sections: [
-      { key: 'purchases-suppliers', label: 'الموردون', path: '#/purchases/suppliers', page: 'placeholder', batch: 'R6-4' },
+      { key: 'purchases-suppliers', label: 'الموردون', path: '#/purchases/suppliers', page: 'suppliers', batch: 'R6-4 الجزء أ', permissions: ['procurement.view', 'procurement.manage_suppliers', 'inventory.receive'] },
       { key: 'purchases-orders', label: 'أوامر الشراء والاستلام', path: '#/purchases/orders', page: 'placeholder', batch: 'R6-4' },
-      { key: 'purchases-invoices', label: 'فواتير الشراء وسندات المصاريف', path: '#/purchases/invoices', page: 'placeholder', batch: 'R6-4' },
+      { key: 'purchases-invoices', label: 'فواتير الشراء', path: '#/purchases/invoices', page: 'purchase-invoices', batch: 'R6-4 الجزء أ', permissions: ['inventory.receive'] },
     ],
   },
   {

@@ -564,3 +564,70 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
   .qd-bank-cols { grid-template-columns: 1fr; }
   .qd-bank-show-statement .qd-bank-book, .qd-bank-show-book .qd-bank-statement { display: none; }
 }
+
+/* R6-4 الجزء أ: منصة فاتورة الشراء (النموذج R6-4-purchases.html). كل الأصناف بالبادئة qd-pi- ولا شيء باسم .brand،
+   فلا تمس شعار «قيد» في الشريط العلوي. */
+.qd-pi-bar { position: sticky; top: 0; z-index: 15; display: flex; align-items: center; gap: var(--ds-space-3); flex-wrap: wrap; padding: var(--ds-space-3) var(--ds-space-4); background: var(--ds-surface); border-bottom: 1px solid var(--ds-divider); border-radius: var(--ds-radius-md) var(--ds-radius-md) 0 0; }
+.qd-pi-ttl { display: flex; align-items: center; gap: var(--ds-space-2); flex: 1; flex-wrap: wrap; }
+.qd-pi-navs { display: flex; gap: 4px; }
+.qd-pi-nav { min-width: 36px; padding-inline: 8px; }
+.qd-pi-tools { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; align-items: center; }
+.qd-pi-kbd { display: inline-block; margin-inline-start: 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 4px; font-size: 11px; opacity: .7; direction: ltr; font-family: var(--ds-font-mono, monospace); }
+.qd-pi-more { display: none; }
+.qd-pi-menuwrap { position: relative; }
+.qd-pi-menu { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: 30; min-width: 210px; display: flex; flex-direction: column; padding: 4px; background: var(--ds-surface); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-sm); box-shadow: var(--ds-shadow-elevated); }
+.qd-pi-menu[hidden] { display: none; }
+.qd-pi-mi { font: inherit; text-align: start; padding: 8px 12px; border: 0; background: none; color: var(--ds-text-primary); border-radius: var(--ds-radius-sm); cursor: pointer; }
+.qd-pi-mi:hover:not([disabled]) { background: var(--ds-accent-subtle); }
+.qd-pi-mi[disabled] { color: var(--ds-text-tertiary, var(--ds-text-secondary)); cursor: not-allowed; }
+/* الرأس بصف واحد، وعمود سعر الصرف أوسع على حساب العملة والدفع (ملاحظة المالك) */
+.qd-pi-hdr { display: grid; grid-template-columns: 1.6fr 1.1fr .9fr 1fr .7fr 1.8fr .7fr; gap: var(--ds-space-3); padding: var(--ds-space-3) var(--ds-space-4); background: var(--ds-surface-subtle); align-items: start; }
+.qd-pi-sum { display: block; margin-top: 4px; font-size: var(--ds-text-xs); color: var(--ds-text-secondary); }
+.qd-pi-dup { display: block; margin-top: 4px; font-size: var(--ds-text-xs); color: var(--ds-warn); }
+.qd-pi-dup.qd-bad { color: var(--ds-danger); font-weight: 600; }
+.qd-pi-rate { display: flex; flex-direction: column; gap: 4px; }
+.qd-pi-basis { display: flex; gap: 4px; flex-wrap: wrap; }
+.qd-pi-tbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ds-space-3); padding: var(--ds-space-2) var(--ds-space-4); border-bottom: 1px solid var(--ds-divider); }
+.qd-pi-tbar > div { display: flex; flex-direction: column; }
+.qd-pi-tbar span { font-size: var(--ds-text-xs); color: var(--ds-text-secondary); }
+.qd-pi-tbar b { font-variant-numeric: tabular-nums; }
+.qd-pi-linetools { display: flex; gap: var(--ds-space-3); align-items: center; flex-wrap: wrap; padding: var(--ds-space-2) var(--ds-space-4); }
+.qd-pi-keys { font-size: var(--ds-text-xs); }
+.qd-pi-last { display: block; font-size: 11px; margin-top: 2px; }
+.qd-pi-lines .qd-inv-mini { max-width: 160px; }
+.qd-pi-del { position: relative; width: 32px; }
+.qd-pi-gear { padding: 2px; }
+.qd-pi-ipk { flex: none; }
+.qd-pi-paygrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ds-space-3); }
+.qd-pi-sumbox { display: flex; gap: var(--ds-space-4); flex-wrap: wrap; padding: var(--ds-space-2) 0 var(--ds-space-3); }
+/* أوراق الطباعة بنمط الفاتورة الواحد */
+.qd-pi-phead { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; margin-bottom: 8px; }
+.qd-pi-pmeta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; margin-bottom: 10px; }
+.qd-pi-ptable { width: 100%; border-collapse: collapse; }
+.qd-pi-ptable th, .qd-pi-ptable td { border: 1px solid #999; padding: 4px 6px; text-align: start; }
+.qd-pi-psum { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-top: 8px; }
+.qd-pi-psign { display: flex; justify-content: space-between; margin-top: 40px; }
+.qd-print-receipt .qd-pi-pmeta { grid-template-columns: 1fr; }
+@media (max-width: 1024px) {
+  .qd-pi-hdr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .qd-pi-ratecell { grid-column: span 2; }
+}
+@media (max-width: 768px) {
+  .qd-pi-headadd { display: none; }
+}
+/* الجوال (< 600px): لا شارات اختصار، والأزرار الثانوية في «المزيد»، والأساسي بنصه */
+@media (max-width: 599px) {
+  .qd-pi-kbd { display: none; }
+  .qd-pi-sec { display: none; }
+  .qd-pi-more { display: block; }
+  .qd-pi-hdr { grid-template-columns: 1fr 1fr; }
+  .qd-pi-supcell, .qd-pi-ratecell { grid-column: 1 / -1; }
+  .qd-pi-tbar { grid-template-columns: 1fr 1fr; }
+  .qd-pi-paygrid { grid-template-columns: 1fr; }
+  .qd-pi-keys { display: none; }
+  /* زر حذف السطر في زاوية البطاقة، خارج شبكة الأعمدة المخصصة فلا يتعارض معها */
+  .qd-pi-lines tr { position: relative; padding-inline-end: 36px; }
+  .qd-pi-lines td.qd-pi-del { position: absolute; inset-inline-end: 0; top: var(--ds-space-2); width: auto; padding: 0; }
+  .qd-pi-lines td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--ds-text-secondary); }
+  .qd-pi-lines .qd-inv-mini, .qd-pi-lines input.qd-inv-num { width: 100%; max-width: none; }
+}
