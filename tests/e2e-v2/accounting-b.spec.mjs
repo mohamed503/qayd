@@ -6,7 +6,7 @@
 // أرقام الحسابات من دليل v2 (0054). لم يُشغَّل في بيئة السحابة (لا متصفح فيها)؛ يُشغَّل محلياً
 // بـ npx playwright test tests/e2e-v2/accounting-b.spec.mjs.
 import { test, expect, open, S, dbQuery } from './fixtures.mjs';
-import { ORIGIN } from './paths.mjs';
+import { ORIGIN, authFile } from './paths.mjs';
 import { newOperationId } from '../../scripts/v2-stack.mjs';
 
 test.use({ role: 'owner' });
@@ -96,7 +96,7 @@ test('BB1 سند القبض: شريط حي ودفعة مقدمة بلا رقم �
     WHERE r.company_id = $1 AND p.party_id = $2`, [co.companyId, customer])).toBe(1);
 });
 
-test('BB2 التحويل في الطريق: الإرسال ثم الاستلام بالعدّ، وإلغاء تحويل آخر يعيد المبلغ', async ({ page }, info) => {
+test('BB2 التحويل في الطريق: الإرسال ثم الاستلام بالعدّ، وإلغاء تحويل آخر يعيد المبلغ', async ({ page, browser }, info) => {
   const co = await projectCompany(page, info);
   const from = await co.safe('خزينة مرسلة');
   const to = await co.safe('خزينة مستلمة', 0);
@@ -117,11 +117,45 @@ test('BB2 التحويل في الطريق: الإرسال ثم الاستلام
   await expect.poll(() => status(`TR-A-${stamp}`)).toBe('sent');
   const rowA = page.locator('tbody tr').filter({ hasText: `TR-A-${stamp}` });
   await expect(rowA).toContainText('في الطريق');
-  await rowA.getByRole('button', { name: 'استلام' }).click();
-  const dlg = page.getByRole('dialog');
-  await dlg.getByRole('textbox', { name: 'المبلغ المعدود', exact: true }).fill('30');
-  await dlg.getByRole('button', { name: 'استلام', exact: true }).click();
-  await expect.poll(() => status(`TR-A-${stamp}`)).toBe('received');
+
+  // المستلم غير المرسل: فصل المهام (treasury.transfer × treasury.count، الخطأ QDSOD) يمنع المرسل نفسه من الاستلام.
+  // يُضاف المحاسب (من مستخدمي التجهيز) عضواً في شركة المشروع بدور المالك، وهو وحده يملك treasury.count،
+  // كما يفعل second() في pg-v2، ثم يستلم في جلسته المحفوظة في سياق متصفح ثانٍ بمقاس المشروع نفسه.
+  const ownerId = (await dbQuery('SELECT user_id FROM app.user_identities WHERE subject = $1', [S().users.owner.email]))[0].user_id;
+  const keeperId = (await dbQuery('SELECT user_id FROM app.user_identities WHERE subject = $1', [S().users.accountant.email]))[0].user_id;
+  await dbQuery(`INSERT INTO app.company_memberships (id, company_id, user_id, status) VALUES (gen_random_uuid(), $1, $2, 'active')
+    ON CONFLICT (company_id, user_id) DO NOTHING`, [co.companyId, keeperId]);
+  await dbQuery(`INSERT INTO app.role_grants (id, company_id, membership_id, role_id, granted_by)
+    SELECT gen_random_uuid(), m.company_id, m.id, '00000000-0000-7000-9000-000000000001', $3 FROM app.company_memberships m
+    WHERE m.company_id = $1 AND m.user_id = $2 AND NOT EXISTS (SELECT 1 FROM app.role_grants g WHERE g.company_id = m.company_id AND g.membership_id = m.id)`,
+  [co.companyId, keeperId, ownerId]);
+  const keeperSessions = await dbQuery('SELECT id, mfa_at, reauth_at FROM app.sessions WHERE revoked_at IS NULL AND NOT pending_mfa AND user_id = $1', [keeperId]);
+  saved.push(...keeperSessions);
+  await dbQuery('UPDATE app.sessions SET mfa_at = now(), reauth_at = now() WHERE id = ANY($1::uuid[])', [keeperSessions.map((x) => x.id)]);
+  const u = info.project.use;
+  const ctx2 = await browser.newContext({
+    storageState: authFile('accountant', info.project.name), baseURL: ORIGIN, locale: 'ar-LY', timezoneId: 'Africa/Tripoli', serviceWorkers: 'block',
+    viewport: u.viewport, userAgent: u.userAgent, deviceScaleFactor: u.deviceScaleFactor, isMobile: u.isMobile, hasTouch: u.hasTouch,
+  });
+  try {
+    const keeper = await ctx2.newPage();
+    const problems = [];
+    keeper.on('pageerror', (e) => problems.push(String(e)));
+    keeper.on('dialog', (d) => { problems.push(`${d.type()}: ${d.message()}`); d.dismiss().catch(() => {}); });
+    await keeper.addInitScript((id) => localStorage.setItem('qayd.company', id), co.companyId);
+    await open(keeper, '#/accounting/transfers');
+    const keeperRowA = keeper.locator('tbody tr').filter({ hasText: `TR-A-${stamp}` });
+    await keeperRowA.getByRole('button', { name: 'استلام' }).click();
+    const dlg = keeper.getByRole('dialog');
+    await dlg.getByRole('textbox', { name: 'المبلغ المعدود', exact: true }).fill('30');
+    await dlg.getByRole('button', { name: 'استلام', exact: true }).click();
+    await expect.poll(() => status(`TR-A-${stamp}`)).toBe('received');
+    await expect(keeperRowA).toContainText('مُستلَم');
+    expect(problems, 'أخطاء أو نوافذ في جلسة المستلم').toEqual([]);
+  } finally {
+    await ctx2.close();
+  }
+  await open(page, '#/accounting/transfers');
   await expect(rowA).toContainText('مُستلَم');
 
   await send('12', `TR-B-${stamp}`);
