@@ -219,7 +219,7 @@ registerPage('purchase-invoices', (container) => {
   let tab = 'lines';
   let busy = false;
   const msg = h('div');
-  const touch = () => { doc.dirty = true; };
+  const touch = () => { if (doc) doc.dirty = true; };
   const whName = (id) => warehouses.find((w) => w.id === id)?.name || '—';
   const curName = (c) => (c === 'LYD' ? 'د.ل' : c);
   const ro = () => doc.status !== 'draft' || !canEdit;
@@ -250,7 +250,19 @@ registerPage('purchase-invoices', (container) => {
   }
 
   // ——— الرسم ———
+  // حماية من إعادة الدخول: معالج change/blur لحقل مُركَّز قد يستدعي paint() وسط mount، فيُؤجَّل الرسم ويُعاد بعد انتهائه.
+  let painting = false;
+  let repaint = false;
   function paint() {
+    if (!doc) return;
+    if (painting) { repaint = true; return; }
+    painting = true;
+    try {
+      let n = 0;
+      do { repaint = false; paintNow(); n += 1; } while (repaint && doc && n < 5);
+    } finally { painting = false; }
+  }
+  function paintNow() {
     const T = totals();
     const r = rateNow();
     const bad = doc.lines.filter((l) => !lineOk(l)).length;

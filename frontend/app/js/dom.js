@@ -57,6 +57,9 @@ export function h(tagSpec, attrs = {}, ...children) {
 export const text = (s) => document.createTextNode(String(s ?? ''));
 
 export function clear(el) {
+  // يُفقد التركيز قبل الإزالة: المتصفح يطلق blur/change أثناء removeChild، ومعالجها قد يعيد الرسم في el نفسه وسط الحلقة.
+  const a = document.activeElement;
+  if (a && a !== el && el.contains(a) && typeof a.blur === 'function') a.blur();
   while (el.firstChild) el.removeChild(el.firstChild);
 }
 

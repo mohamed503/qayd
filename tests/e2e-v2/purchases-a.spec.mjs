@@ -124,7 +124,7 @@ test('PA-UI3 رقم فاتورة المورد المكرر يُنبَّه ويم
   const sid = await supplier(page, sName);
   // فاتورة مُرحَّلة سابقة برقم المورد نفسه، عبر API
   const branch = (await dbQuery("SELECT id FROM app.branches WHERE company_id = $1 AND name = 'طرابلس'", [S().companyId]))[0].id;
-  const wh = (await dbQuery("SELECT id FROM app.warehouses WHERE company_id = $1 AND name = 'المخزن الرئيسي'", [S().companyId]))[0].id;
+  const wh = (await dbQuery("SELECT id FROM app.warehouses WHERE company_id = $1 AND name = 'رئيسي'", [S().companyId]))[0].id;
   const variant = (await dbQuery(`SELECT v.id FROM app.product_variants v JOIN app.products p ON p.company_id = v.company_id AND p.id = v.product_id
     WHERE p.company_id = $1 AND p.name = 'صنف تجريبي 003'`, [S().companyId]))[0].id;
   const date = (await dbQuery("SELECT (now() AT TIME ZONE 'Africa/Tripoli')::date::text AS d"))[0].d;
