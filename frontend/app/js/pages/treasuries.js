@@ -7,7 +7,7 @@ import { registerPage } from '../router.js';
 import { renderTable } from '../components/table.js';
 import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
-import { amountText, branchName, branchOptions } from './accounting-common.js';
+import { countNumber, branchName, branchOptions } from './accounting-common.js';
 import { TREASURY_KIND, amountIn, runCommand, field, base } from './finance-common.js';
 
 registerPage('treasuries', (container) => {
@@ -62,13 +62,13 @@ registerPage('treasuries', (container) => {
       const v = { counted: '', reason: '' };
       const ok = h('button.qd-btn-primary', { type: 'button', disabled: true, on: { click: async () => {
         ok.disabled = true;
-        const payload = { treasury: t.id, counted: amountText(v.counted), ...(v.reason.trim() ? { reason: v.reason.trim() } : {}) };
+        const payload = { treasury: t.id, counted: countNumber(v.counted), ...(v.reason.trim() ? { reason: v.reason.trim() } : {}) };
         const r = await runCommand('treasury.count', payload, { msg: note, intent: `count:${t.id}:${t.version}` });
         if (r) { toast('سُجّل الجرد.', { kind: 'success' }); done(true); table.reload(); } else ok.disabled = false;
       } } }, 'تسجيل الجرد');
       mount(panel, [h('h2', {}, `جرد ${t.name}`), h('p.qd-muted', {}, `الرصيد الدفتري ${amountIn(t.balance, t.currency)}.`),
         field('المعدود', h('input.qd-inv-num', { inputmode: 'decimal', dir: 'ltr', 'aria-label': 'المبلغ المعدود',
-          on: { input: (e) => { v.counted = e.target.value; ok.disabled = !amountText(v.counted); } } })),
+          on: { input: (e) => { v.counted = e.target.value; ok.disabled = countNumber(v.counted) === null; } } })),
         field('السبب إن وُجد فرق', h('input', { maxlength: 300, 'aria-label': 'سبب الفرق', on: { input: (e) => { v.reason = e.target.value; } } })),
         note, h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => done(false) } }, 'إلغاء'), ok)]);
     });

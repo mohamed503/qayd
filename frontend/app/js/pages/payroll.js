@@ -13,7 +13,7 @@ import { errorBox } from '../components/form.js';
 import { reasonDialog } from '../components/doc-lines.js';
 import { accountingError } from '../labels.js';
 import { money } from '../format.js';
-import { today, amountText, milli, fromMilli, branchName, branchOptions, filterChips } from './accounting-common.js';
+import { today, amountText, amountNumber, milli, fromMilli, branchName, branchOptions, filterChips } from './accounting-common.js';
 import { chip, loadTreasuries, loadParties, treasuryOptions, partyOptions, runCommand, field, info, backTo, readOne, base } from './finance-common.js';
 
 const STATUS = { draft: ['مسودة', 'qd-chip-warn'], approved: ['معتمد', 'qd-chip-info'], paid: ['مصروف', 'qd-chip-success'], cancelled: ['ملغى', 'qd-chip-danger'] };
@@ -115,8 +115,8 @@ registerPage('payroll', (container) => {
     }
     async function submit() {
       ok.disabled = true;
-      const lines = v.lines.map((l) => Object.fromEntries(Object.entries({ employee: l.employee, base: amountText(l.base), allowances: amountText(l.allowances),
-        deductions: amountText(l.deductions), advance_deduction: amountText(l.advance_deduction) }).filter(([, x]) => x)));
+      const lines = v.lines.map((l) => Object.fromEntries(Object.entries({ employee: l.employee, base: amountNumber(l.base), allowances: amountNumber(l.allowances),
+        deductions: amountNumber(l.deductions), advance_deduction: amountNumber(l.advance_deduction) }).filter(([, x]) => x !== null)));
       const r = await runCommand('payroll.prepare', { branch: v.branch, month: `${v.month}-01`, lines }, { msg, intent: `payroll.prepare:${v.branch}:${v.month}` });
       if (r) { toast('أُعدّ المسير. اعتمده ثم اصرفه.', { kind: 'success' }); openRun(r.id); } else check();
     }
@@ -191,7 +191,7 @@ registerPage('payroll', (container) => {
       const err = h('div');
       const ok = h('button.qd-btn-primary', { type: 'button', disabled: true, on: { click: async () => {
         ok.disabled = true;
-        const payload = { employee: v.employee, amount: amountText(v.amount), treasury: v.treasury, date: v.date, ...(how === 'repay' && v.reference.trim() ? { reference: v.reference.trim() } : {}) };
+        const payload = { employee: v.employee, amount: amountNumber(v.amount), treasury: v.treasury, date: v.date, ...(how === 'repay' && v.reference.trim() ? { reference: v.reference.trim() } : {}) };
         const res = await runCommand(how === 'grant' ? 'advances.grant' : 'advances.repay', payload, { msg: err, mfa: how === 'grant', intent: `advance.${how}:${v.employee}:${v.amount}` });
         if (res) { toast(how === 'grant' ? 'صُرفت السلفة.' : 'سُجّل سداد السلفة بسند قبض.', { kind: 'success' }); done(true); table.reload(); } else check();
       } } }, how === 'grant' ? 'صرف السلفة' : 'تسجيل السداد');

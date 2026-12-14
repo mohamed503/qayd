@@ -12,7 +12,7 @@ import { errorBox } from '../components/form.js';
 import { reasonDialog } from '../components/doc-lines.js';
 import { accountingError } from '../labels.js';
 import { money } from '../format.js';
-import { today, amountText, milli, fromMilli, branchName, branchOptions, filterChips } from './accounting-common.js';
+import { today, amountText, amountNumber, milli, fromMilli, branchName, branchOptions, filterChips } from './accounting-common.js';
 import { chip, loadTreasuries, loadParties, treasuryOptions, partyOptions, searchBar, query, runCommand, field, info, backTo, readOne, base, day, loadAll } from './finance-common.js';
 
 const STATUS = { draft: ['مسودة', 'qd-chip-warn'], submitted: ['بانتظار الموافقة', 'qd-chip-info'], pending_approval: ['بانتظار الموافقة', 'qd-chip-info'], posted: ['مُرحَّل', 'qd-chip-success'], reversed: ['معكوس', 'qd-chip-danger'] };
@@ -142,7 +142,7 @@ registerPage('expenses', (container) => {
   }
 
   function body() {
-    return Object.fromEntries(Object.entries({ account: doc.account, cost_center: doc.cost_center, net: amountText(doc.net), tax: amountText(doc.tax),
+    return Object.fromEntries(Object.entries({ account: doc.account, cost_center: doc.cost_center, net: amountNumber(doc.net), tax: amountNumber(doc.tax),
       settlement: doc.settlement, treasury: doc.settlement === 'cash' ? doc.treasury : '', party: doc.settlement === 'credit' ? doc.party : '',
       description: doc.description.trim() }).filter(([, v]) => v));
   }

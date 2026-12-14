@@ -14,7 +14,7 @@ import { errorBox } from '../components/form.js';
 import { reasonDialog } from '../components/doc-lines.js';
 import { accountingError } from '../labels.js';
 import { money } from '../format.js';
-import { today, amountText, milli, fromMilli, accountOptions, branchName, branchOptions, filterChips } from './accounting-common.js';
+import { today, amountText, amountNumber, milli, fromMilli, accountOptions, branchName, branchOptions, filterChips } from './accounting-common.js';
 import { CHANNEL, chip, amountIn, loadTreasuries, loadParties, treasuryOptions, partyOptions, searchBar, query, runCommand, field, info,
   backTo, readOne, base, day, loadAll } from './finance-common.js';
 
@@ -101,7 +101,7 @@ registerPage('vouchers', (container) => {
       const note = h('div');
       const ok = h('button.qd-btn-primary', { type: 'button', disabled: true, on: { click: async () => {
         ok.disabled = true;
-        const r = await runCommand('payments.allocate', { debit_item: pick.debit, credit_item: pick.credit, amount: amountText(pick.amount) }, { msg: note, intent: `alloc:${pick.debit}:${pick.credit}` });
+        const r = await runCommand('payments.allocate', { debit_item: pick.debit, credit_item: pick.credit, amount: amountNumber(pick.amount) }, { msg: note, intent: `alloc:${pick.debit}:${pick.credit}` });
         if (r) { toast('خُصّصت الدفعة.', { kind: 'success' }); close(true); done(); } else ok.disabled = false;
       } } }, 'تخصيص');
       const check = () => { ok.disabled = !(pick.credit && pick.debit && amountText(pick.amount)); };
@@ -292,15 +292,15 @@ registerPage('vouchers', (container) => {
 
   function body() {
     if (isAccount(doc.kind)) {
-      return Object.fromEntries(Object.entries({ treasury: doc.treasury, account: doc.account, amount: amountText(doc.amount), channel: doc.channel,
+      return Object.fromEntries(Object.entries({ treasury: doc.treasury, account: doc.account, amount: amountNumber(doc.amount), channel: doc.channel,
         reference: doc.reference.trim(), value_date: doc.value_date, cost_center: doc.cost_center, description: doc.description.trim() }).filter(([, v]) => v));
     }
     const splits = doc.splits.filter((s) => s.treasury || amountText(s.amount)).map((s) => Object.fromEntries(Object.entries({
-      treasury: s.treasury, amount: amountText(s.amount), channel: s.channel, reference: s.reference.trim(), value_date: s.value_date }).filter(([, v]) => v)));
-    const allocations = Object.entries(doc.alloc).map(([item, v]) => (amountText(v) ? { item, amount: amountText(v) } : { item }));
+      treasury: s.treasury, amount: amountNumber(s.amount), channel: s.channel, reference: s.reference.trim(), value_date: s.value_date }).filter(([, v]) => v)));
+    const allocations = Object.entries(doc.alloc).map(([item, v]) => (amountText(v) ? { item, amount: amountNumber(v) } : { item }));
     return {
       ...(doc.party ? { party: doc.party } : {}), ...(splits.length ? { splits } : {}), ...(allocations.length ? { allocations } : {}),
-      ...(doc.adjKind && amountText(doc.adjAmount) ? { adjustment: { kind: doc.adjKind, amount: amountText(doc.adjAmount) } } : {}),
+      ...(doc.adjKind && amountText(doc.adjAmount) ? { adjustment: { kind: doc.adjKind, amount: amountNumber(doc.adjAmount) } } : {}),
       ...(isOut(doc.kind) && doc.reason.trim().length >= 3 ? { reason: doc.reason.trim() } : {}),
     };
   }

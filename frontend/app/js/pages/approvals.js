@@ -10,7 +10,7 @@ import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { reasonDialog } from '../components/doc-lines.js';
 import { money } from '../format.js';
-import { amountText, branchName, branchOptions, filterChips } from './accounting-common.js';
+import { amountText, amountNumber, branchName, branchOptions, filterChips } from './accounting-common.js';
 import { chip, runCommand, field, base } from './finance-common.js';
 
 export const OPERATION = {
@@ -90,7 +90,7 @@ registerPage('approvals', (container) => {
       const stepsBox = h('div');
       const ok = h('button.qd-btn-primary', { type: 'button', on: { click: async () => {
         ok.disabled = true;
-        const payload = { operation: v.operation, ...(v.branch ? { branch: v.branch } : {}), ...(amountText(v.min_amount) ? { min_amount: amountText(v.min_amount) } : {}),
+        const payload = { operation: v.operation, ...(v.branch ? { branch: v.branch } : {}), ...(amountText(v.min_amount) ? { min_amount: amountNumber(v.min_amount) } : {}),
           steps: v.steps.map((s) => ({ permission: s.permission, approvers: Number(s.approvers) })) };
         const res = await runCommand('approvals.set_policy', payload, { msg: err, mfa: true, intent: `policy:${v.operation}:${v.branch}` });
         if (res) { toast('حُفظت سياسة الموافقة.', { kind: 'success' }); done(true); table.reload(); } else ok.disabled = false;

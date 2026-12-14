@@ -11,7 +11,7 @@ import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { reasonDialog } from '../components/doc-lines.js';
 import { money } from '../format.js';
-import { amountText, filterChips } from './accounting-common.js';
+import { amountText, amountNumber, countNumber, filterChips } from './accounting-common.js';
 import { chip, amountIn, loadTreasuries, treasuryOptions, searchBar, query, runCommand, field, day } from './finance-common.js';
 
 const STATUS = { sent: ['في الطريق', 'qd-chip-warn'], received: ['مُستلَم', 'qd-chip-success'], cancelled: ['ألغاه المرسل', 'qd-chip-danger'],
@@ -75,13 +75,13 @@ registerPage('treasury-moves', (container) => {
       let counted = '';
       const ok = h('button.qd-btn-primary', { type: 'button', disabled: true, on: { click: async () => {
         ok.disabled = true;
-        const r = await runCommand('treasury.receive_transfer', { transfer: m.id, counted: amountText(counted) }, { msg: note, intent: `receive:${m.id}` });
+        const r = await runCommand('treasury.receive_transfer', { transfer: m.id, counted: countNumber(counted) }, { msg: note, intent: `receive:${m.id}` });
         if (r) { toast('استُلم التحويل.', { kind: 'success' }); done(true); table.reload(); } else ok.disabled = false;
       } } }, 'استلام');
       mount(panel, [h('h2', {}, `استلام التحويل ${m.number || ''}`),
         h('p.qd-muted', {}, `أُرسل ${amountIn(m.amount, m.from_currency)} من ${m.from_name} إلى ${m.to_name}. اكتب المبلغ المعدود فعلاً.`),
         field('المعدود', h('input.qd-inv-num', { inputmode: 'decimal', dir: 'ltr', 'aria-label': 'المبلغ المعدود',
-          on: { input: (e) => { counted = e.target.value; ok.disabled = !amountText(counted); } } })),
+          on: { input: (e) => { counted = e.target.value; ok.disabled = countNumber(counted) === null; } } })),
         note, h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => done(false) } }, 'إغلاق'), ok)]);
     });
   }
@@ -111,8 +111,8 @@ registerPage('treasury-moves', (container) => {
       async function submit() {
         ok.disabled = true;
         const extra = Object.fromEntries(Object.entries({ reference: v.reference.trim(), value_date: v.value_date }).filter(([, x]) => x));
-        const payload = ex ? { from: v.from, to: v.to, amount_from: amountText(v.amount), amount_to: amountText(v.amount_to), ...extra }
-          : { from: v.from, to: v.to, amount: amountText(v.amount), ...extra };
+        const payload = ex ? { from: v.from, to: v.to, amount_from: amountNumber(v.amount), amount_to: amountNumber(v.amount_to), ...extra }
+          : { from: v.from, to: v.to, amount: amountNumber(v.amount), ...extra };
         const r = await runCommand(ex ? 'treasury.exchange' : 'treasury.transfer', payload, { msg: note, mfa: ex, intent: `${kindOf}:${v.from}:${v.to}` });
         if (r?.type === 'approval_request') { toast('أُرسل صرف العملة للموافقة.', { kind: 'success' }); done(true); table.reload(); return; }
         if (r) { toast(ex ? 'رُحّل صرف العملة.' : 'أُرسل التحويل. يبقى في الطريق حتى استلامه.', { kind: 'success' }); done(true); table.reload(); } else check();

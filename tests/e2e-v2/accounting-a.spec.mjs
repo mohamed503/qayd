@@ -127,7 +127,8 @@ test('AA4 الجوال: تفاصيل الحساب في ورقة من الأسف�
   await open(page, '#/accounting/accounts');
   await expect(page.getByRole('heading', { name: 'دليل الحسابات' })).toBeVisible();
   if (info.project.name === 'mobile') {
-    await page.getByText('المصروفات', { exact: true }).first().click();
+    // داخل شجرة الدليل: شريط أقسام المحاسبة صار فيه رابط «المصروفات» (الجزء ب)
+    await page.getByRole('treeitem', { name: /المصروفات/ }).first().click();
     await expect(page.locator('dialog .qd-coa-sheet')).toBeVisible();
     await expect(page.locator('dialog .qd-coa-sheet')).toContainText('الحساب المختار');
     await page.locator('dialog').getByRole('button', { name: 'إغلاق' }).click();

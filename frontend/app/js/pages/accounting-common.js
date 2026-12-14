@@ -12,6 +12,17 @@ export const today = (tz = 'Africa/Tripoli') => new Date().toLocaleDateString('e
 export const day = (v) => String(v || '').slice(0, 10);
 
 /** مبلغ نصي كما يقبله الخادم: حتى 15 رقماً و3 منازل، أكبر من صفر. الفاصلة العربية «٫» والأرقام الهندية تُطبَّع. */
+/** المبلغ رقماً لأوامر الخادم (حقول المال فيها أرقام لا نصوص)؛ null إن لم يكن مبلغاً موجباً صالحاً. */
+export function amountNumber(raw) {
+  const s = amountText(raw);
+  return s === null ? null : Number(s);
+}
+/** المعدود في الجرد والاستلام رقماً: يقبل الصفر (خزينة فارغة)؛ null إن كان فارغاً أو غير صالح. */
+export function countNumber(raw) {
+  const s = String(raw ?? '').trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٫,]/g, '.');
+  return /^\d{1,15}(\.\d{1,3})?$/.test(s) ? Number(s) : null;
+}
+
 export function amountText(raw) {
   const s = String(raw ?? '').trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٫,]/g, '.');
   if (!/^\d{1,15}(\.\d{1,3})?$/.test(s) || /^0+(\.0+)?$/.test(s)) return null;
