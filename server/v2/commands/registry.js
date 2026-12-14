@@ -76,8 +76,10 @@ const ruleCondition = object({ group: int(1, 50), attribute: key, operator: oneO
 // الأستاذ العام (R5-02): المبالغ نص عشري بثلاث منازل على الأكثر (لا float)
 const amountText = (v, f) => (typeof v === 'string' && /^\d{1,15}(\.\d{1,3})?$/.test(v) && !/^0+(\.0+)?$/.test(v) ? v : bad(f));
 // القبض والصرف (R5-04): أجزاء السند بخزائنها، والتخصيص لبنود الطرف
-const paymentSplits = (v, f) => (Array.isArray(v) && v.length >= 1 && v.length <= 10 ? list(object({ treasury: uuid, amount: positive, channel: oneOf('cash', 'card', 'transfer', 'wallet'), reference: optional(text(1, 80)) }), 10)(v, f) : bad(f));
+const paymentSplits = (v, f) => (Array.isArray(v) && v.length >= 1 && v.length <= 10 ? list(object({ treasury: uuid, amount: positive, channel: oneOf('cash', 'card', 'transfer', 'wallet'), reference: optional(text(1, 80)), value_date: optional(dateText) }), 10)(v, f) : bad(f));
 const paymentAllocations = list(object({ item: uuid, amount: optional(positive) }), 50);
+// R6-3B: سطر تسوية اختياري في السند (عمولة/خصم/تقريب) يُغلق الفاتورة كاملة
+const paymentAdjustment = object({ kind: oneOf('fee', 'discount', 'rounding'), amount: positive });
 const dimsMap = (v, f) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) bad(f);
   const out = {};
@@ -157,11 +159,20 @@ export const COMMANDS = {
   // الأطراف والخزائن والقبض والصرف (R5-04)
   'parties.create': company({ kind: oneOf('person', 'organization'), name, roles: list(oneOf('customer', 'supplier', 'employee', 'courier'), 4), phone: optional(phone) }),
   'parties.add_role': company({ party: uuid, role: oneOf('customer', 'supplier', 'employee', 'courier') }),
-  'treasuries.create': company({ kind: oneOf('drawer', 'safe', 'bank', 'wallet', 'terminal'), name, branch: uuid, register: optional(uuid), account: uuid, currency: optional(match(/^[A-Z]{3}$/)) }),
-  'payments.receive': company({ party: uuid, branch: uuid, date: dateText, splits: paymentSplits, allocations: optional(paymentAllocations), recovery: optional(flag) }),
-  'payments.disburse': company({ party: uuid, branch: uuid, date: dateText, splits: paymentSplits, allocations: optional(paymentAllocations), reason }),
+  'treasuries.create': company({ kind: oneOf('drawer', 'safe', 'bank', 'wallet', 'terminal'), name, branch: uuid, register: optional(uuid), account: optional(uuid), currency: optional(match(/^[A-Z]{3}$/)) }),
+  'payments.receive': company({ party: uuid, branch: uuid, date: dateText, splits: paymentSplits, allocations: optional(paymentAllocations), recovery: optional(flag), adjustment: optional(paymentAdjustment) }),
+  'payments.disburse': company({ party: uuid, branch: uuid, date: dateText, splits: paymentSplits, allocations: optional(paymentAllocations), reason, adjustment: optional(paymentAdjustment) }),
+  // R6-3B: سند على حساب عام، وعكس أي سند مرحّل (بسبب ورمز)
+  'payments.account_voucher': company({ direction: oneOf('receive', 'disburse'), branch: uuid, date: dateText, treasury: uuid, account: uuid, amount: positive,
+    channel: optional(oneOf('cash', 'card', 'transfer', 'wallet')), reference: optional(text(1, 80)), value_date: optional(dateText), cost_center: optional(uuid),
+    dimensions: optional(dimsMap), description: text(1, 300) }),
+  'payments.reverse': company({ document: uuid, reason: required, date: optional(dateText) }),
   'payments.allocate': company({ debit_item: uuid, credit_item: uuid, amount: positive }),
-  'treasury.transfer': company({ from: uuid, to: uuid, amount: positive }),
+  'treasury.transfer': company({ from: uuid, to: uuid, amount: positive, reference: optional(text(1, 80)), value_date: optional(dateText) }),
+  'treasury.cancel_transfer': company({ transfer: uuid, reason: required }),
+  'treasury.reject_transfer': company({ transfer: uuid, reason: required }),
+  'treasury.exchange': company({ from: uuid, to: uuid, amount_from: positive, amount_to: positive, date: optional(dateText),
+    reference: optional(text(1, 80)), value_date: optional(dateText) }),
   'treasury.receive_transfer': company({ transfer: uuid, counted: money }),
   'treasury.count': company({ treasury: uuid, counted: money, reason }),
   'credit.set_limit': company({ party: uuid, limit: optional(money) }),
@@ -173,19 +184,25 @@ export const COMMANDS = {
   'fx.approve': company({ rate: uuid, decision: oneOf('approve', 'reject'), reason }),
   'fx.revalue': company({ as_of: dateText }),
   // الموافقات والمصروفات والرواتب (R5-06)
-  'approvals.set_policy': company({ operation: oneOf('journal.post', 'journal.reverse', 'receivables.write_off', 'periods.reopen', 'payroll.approve', 'expenses.create'),
+  'approvals.set_policy': company({ operation: oneOf('journal.post', 'journal.reverse', 'receivables.write_off', 'periods.reopen', 'payroll.approve', 'expenses.create',
+    'payments.disburse', 'treasury.exchange'),
     branch: optional(uuid), min_amount: optional(money), steps: list(object({ permission, approvers: int(1, 3) }), 5) }),
   'approvals.decide': company({ request: uuid, decision: oneOf('approve', 'reject'), reason }),
   'approvals.cancel': company({ request: uuid }),
   'expenses.create': company({ branch: uuid, date: dateText, role: optional(key), net: positive, tax: optional(money), settlement: oneOf('cash', 'credit'),
-    treasury: optional(uuid), party: optional(uuid), description: text(1, 300) }),
+    treasury: optional(uuid), party: optional(uuid), description: text(1, 300), account: optional(uuid), cost_center: optional(uuid), dimensions: optional(dimsMap) }),
   'expenses.update': company({ expense: uuid, date: optional(dateText), role: optional(key), net: optional(positive), tax: optional(money),
-    settlement: optional(oneOf('cash', 'credit')), treasury: optional(uuid), party: optional(uuid), description: optional(text(1, 300)) }),
+    settlement: optional(oneOf('cash', 'credit')), treasury: optional(uuid), party: optional(uuid), description: optional(text(1, 300)),
+    account: optional(uuid), cost_center: optional(uuid), dimensions: optional(dimsMap) }),
+  'expenses.reverse': company({ expense: uuid, reason: required, date: optional(dateText) }),
   'advances.grant': company({ employee: uuid, amount: positive, treasury: uuid, date: dateText }),
+  'advances.repay': company({ employee: uuid, amount: positive, treasury: uuid, date: dateText, reference: optional(text(1, 80)) }),
   'payroll.prepare': company({ branch: uuid, month: dateText, lines: (v, f) => (Array.isArray(v) && v.length >= 1 && v.length <= 500
     ? list(object({ employee: uuid, base: money, allowances: optional(money), deductions: optional(money), advance_deduction: optional(money) }), 500)(v, f) : bad(f)) }),
   'payroll.approve': company({ run: uuid, reason }),
   'payroll.pay': company({ run: uuid, treasury: uuid, date: dateText }),
+  'payroll.unapprove': company({ run: uuid, reason: required }),
+  'payroll.cancel': company({ run: uuid, reason: required }),
   // الإقفال (R5-07)
   'periods.soft_close': company({ period: uuid }),
   'periods.check': company({ period: uuid }),

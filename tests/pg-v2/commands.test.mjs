@@ -17,7 +17,7 @@ const START = async () => {
 const last = async (app, action = null) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, (action = $1) DESC NULLS LAST, id DESC LIMIT 1', [action])).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي + 9 للجزء ب من المحاسبة) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -266,18 +266,29 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const keeperX = await person(app, 'owner', { mfa: true });
   await run(keeperX, 'treasury.receive_transfer', { transfer: trX.id, counted: 5 }, { action: 'treasury_transfer_received', entity: 'treasury_transfer' });
   await run(boss, 'treasury.count', { treasury: tX.id, counted: 44, reason: 'عد C1' }, { action: 'treasury_counted', entity: 'treasury' });
+  // R6-3B: سند على حساب عام وعكسه، وإلغاء التحويل ورفضه
+  const avX = await run(boss, 'payments.account_voucher', { direction: 'receive', branch: ID.branch(1), date: dayX, treasury: tX.id, account: (await app.su.query("SELECT id FROM app.accounts WHERE company_id = $1 AND code = '3101001'", [ID.company(1)])).rows[0].id, amount: 7, description: 'زيادة رأس المال C1' }, { action: 'account_voucher_received', entity: 'account_voucher' });
+  await run(boss, 'payments.reverse', { document: avX.id, reason: 'عكس C1' }, { action: 'account_voucher_reversed', entity: 'account_voucher' });
+  const trX2 = must(await boss.run('treasury.transfer', { from: tX.id, to: tY.id, amount: 1, reference: 'C1-2' }), 200).body.result;
+  await run(boss, 'treasury.cancel_transfer', { transfer: trX2.id, reason: 'خزينة خاطئة' }, { action: 'treasury_transfer_cancelled', entity: 'treasury_transfer' });
+  const trX3 = must(await boss.run('treasury.transfer', { from: tX.id, to: tY.id, amount: 1 }), 200).body.result;
+  await run(keeperX, 'treasury.reject_transfer', { transfer: trX3.id, reason: 'مبلغ خاطئ' }, { action: 'treasury_transfer_rejected', entity: 'treasury_transfer' });
   // R5-5: العملات
   await run(boss, 'fx.set_policy', { currency: 'USD', rate_type: 'market', max_deviation_pct: 10 }, { action: 'fx_policy_set', entity: 'fx_rate_policy' });
   const fxX = await run(boss, 'fx.enter', { currency: 'USD', rate_type: 'market', rate: '5', effective_at: new Date(Date.now() - 1000).toISOString() }, { action: 'fx_rate_entered', entity: 'fx_rate' });
   await run(boss, 'fx.approve', { rate: fxX.id, decision: 'approve', reason: 'اعتماد C1' }, { action: 'fx_rate_self_approved', entity: 'fx_rate' });
   const yX = (await app.su.query("SELECT ((now() AT TIME ZONE 'Africa/Tripoli')::date - 1)::text AS d")).rows[0].d;
   await run(boss, 'fx.revalue', { as_of: yX }, { action: 'fx_revalued', entity: 'fx_revaluation' });
+  // R6-3B: خزينة بالدولار بحساب يُنشأ تلقائياً، وصرف عملة إليها
+  const tUsdX = must(await boss.run('treasuries.create', { kind: 'bank', name: 'مصرف C1 دولار', branch: ID.branch(1), currency: 'USD' }), 200).body.result;
+  await run(boss, 'treasury.exchange', { from: tX.id, to: tUsdX.id, amount_from: 10, amount_to: 2, reference: 'FX-C1' }, { action: 'treasury_exchange_posted', entity: 'treasury_exchange' });
   // R5-6: الموافقات والمصروفات والسلف والرواتب
   await run(boss, 'approvals.set_policy', { operation: 'expenses.create', steps: [{ permission: 'approvals.manage', approvers: 1 }] }, { action: 'approval_policy_set', entity: 'approval_policy' });
   const reqX = await run(boss, 'expenses.create', { branch: ID.branch(1), date: dayX, net: 5, settlement: 'cash', treasury: tX.id, description: 'مصروف C1' }, { action: 'approval_requested', entity: 'approval_request' });
   const expDocX = (await app.su.query('SELECT document_id FROM app.approval_requests WHERE id = $1', [reqX.id])).rows[0].document_id;
   const req2X = await run(boss, 'expenses.update', { expense: expDocX, net: 6 }, { action: 'approval_requested', entity: 'approval_request' });
   await run(keeperX, 'approvals.decide', { request: req2X.id, decision: 'approve' }, { action: 'approval_executed', entity: 'approval_request' });
+  await run(boss, 'expenses.reverse', { expense: expDocX, reason: 'مصروف مكرر' }, { action: 'expense_reversed', entity: 'expense' });
   const req3X = must(await boss.run('expenses.create', { branch: ID.branch(1), date: dayX, net: 3, settlement: 'cash', treasury: tX.id, description: 'مصروف C1 ب' }), 200).body.result;
   await run(boss, 'approvals.cancel', { request: req3X.id }, { action: 'approval_cancelled', entity: 'approval_request' });
   const empX = await run(boss, 'parties.create', { kind: 'person', name: 'موظف C1', roles: ['employee'] }, { action: 'party_created', entity: 'party' });
@@ -285,6 +296,14 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const runX = await run(boss, 'payroll.prepare', { branch: ID.branch(1), month: `${dayX.slice(0, 8)}01`, lines: [{ employee: empX.id, base: 10, advance_deduction: 5 }] }, { action: 'payroll_prepared', entity: 'payroll_run' });
   await run(keeperX, 'payroll.approve', { run: runX.id }, { action: 'payroll_approved', entity: 'payroll_run' });
   await run(keeperX, 'payroll.pay', { run: runX.id, treasury: tX.id, date: dayX }, { action: 'payroll_paid', entity: 'payroll_run' });
+  // R6-3B: سداد السلفة نقداً، وإلغاء اعتماد المسير ثم إلغاء مسودته
+  must(await boss.run('advances.grant', { employee: empX.id, amount: 4, treasury: tX.id, date: dayX }), 200);
+  await run(boss, 'advances.repay', { employee: empX.id, amount: 4, treasury: tX.id, date: dayX }, { action: 'advance_repaid', entity: 'advance_repayment' });
+  const emp2X = must(await boss.run('parties.create', { kind: 'person', name: 'موظف C1 ب', roles: ['employee'] }), 200).body.result;
+  const run2X = must(await boss.run('payroll.prepare', { branch: ID.branch(1), month: `${dayX.slice(0, 8)}01`, lines: [{ employee: emp2X.id, base: 8 }] }), 200).body.result;
+  must(await keeperX.run('payroll.approve', { run: run2X.id }), 200);
+  await run(keeperX, 'payroll.unapprove', { run: run2X.id, reason: 'خطأ في الراتب' }, { action: 'payroll_unapproved', entity: 'payroll_run' });
+  await run(boss, 'payroll.cancel', { run: run2X.id, reason: 'يُعاد إعداده' }, { action: 'payroll_cancelled', entity: 'payroll_run' });
   // R5-8: بند افتتاح (عربون حجز: بلا طرف ولا خزينة)
   await run(boss, 'opening.post', { event: 'opening_customer_deposit', branch: ID.branch(1), date: dayX, amount: 5, description: 'عربون افتتاحي C1' }, { action: 'journal_opening_posted', entity: 'journal_entry' });
   // R6-3: مستند الافتتاح بمسودة (كله أو لا شيء)
@@ -324,6 +343,8 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   // ما قبل الفترة 12 من السنة التالية مقفل (الإقفال بالترتيب)، والفترة 12 مقفلة ناعماً
   await app.su.query(`UPDATE app.periods SET status = CASE WHEN fiscal_year_id = $2 AND no = 12 THEN 'soft_closed' ELSE 'closed' END
     WHERE company_id = $1 AND start_date <= (SELECT start_date FROM app.periods WHERE company_id = $1 AND fiscal_year_id = $2 AND no = 12)`, [ID.company(1), yrX.id]);
+  // R6-3B: خزينة الدولار تطلب إعادة تقييم بنهاية السنة؛ يكفي سجلها هنا (أمر التقييم مختبر في fx)
+  await app.su.query('INSERT INTO app.fx_revaluations (company_id, id, as_of, actor_id, operation_id) SELECT $1, $2, end_date, $3, $4 FROM app.fiscal_years WHERE company_id = $1 AND id = $5', [ID.company(1), v7(), boss.id, v7(), yrX.id]);
   await run(boss, 'periods.close_year', { year: yrX.id }, { action: 'fiscal_year_closed', entity: 'fiscal_year' });
   // مالك يخرج نفسه: الأمر تم، وإعادته بلا صلاحية رفض بلا أثر
   const og = (await app.su.query('SELECT id, version FROM app.role_grants WHERE membership_id = $1 AND role_id = $2 AND revoked_at IS NULL', [boss.membership, ROLE.owner])).rows[0];

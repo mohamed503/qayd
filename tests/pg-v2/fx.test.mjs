@@ -149,13 +149,13 @@ test('X4–X5 + F7 إعادة التقييم: بند نقدي يُقيَّم و�
     FROM app.journal_entries e JOIN app.journal_lines l ON l.company_id = e.company_id AND l.entry_id = e.id JOIN app.accounts a ON a.company_id = l.company_id AND a.id = l.account_id
     WHERE e.company_id = $1 AND e.source_type = 'fx_revaluation' AND e.source_id = $2 ORDER BY e.entry_date, e.no, l.line_no`, [C1, rv])).rows
     .map((r) => [r.d === yesterday ? 'asof' : 'next', r.rev, r.party_id === p ? 'p' : r.party_id === p2 ? 'p2' : r.treasury_id === safe ? 'safe' : null, r.code, n3(r.amount)]);
-  // X4: الزبون 500 ⇒ 530؛ X5: الخزينة 250 ⇒ 265؛ ولا قيد للدفعة المقدمة (p2)
+  // X4: الزبون 500 ⇒ 530؛ ولا قيد للدفعة المقدمة (p2). X5: الخزينة دخلت بسعر تاريخ السند (5.3 نهاية الأمس، R6-3B) فلا فرق تقييم لها
   const asof = got.filter((g) => g[0] === 'asof');
   assert.deepEqual(asof.map((g) => g.slice(1)).sort(), [
-    [false, 'p', '1102001', 30], [false, null, '5302004', -30], [false, 'safe', '1101001', 15], [false, null, '5302004', -15],
+    [false, 'p', '1102001', 30], [false, null, '5302004', -30],
   ].sort());
   const next = got.filter((g) => g[0] === 'next');
-  assert.equal(next.length, 4);
+  assert.equal(next.length, 2);
   assert.ok(next.every((g) => g[1]), 'العكس بتاريخ اليوم التالي');
   assert.ok(!got.some((g) => g[2] === 'p2'), 'الدفعة المقدمة غير نقدية');
   const s5191 = (await su.query("SELECT sum(l.amount) AS s FROM app.journal_lines l JOIN app.accounts a ON a.company_id = l.company_id AND a.id = l.account_id WHERE l.company_id = $1 AND a.code = '5302004'", [C1])).rows[0].s;
