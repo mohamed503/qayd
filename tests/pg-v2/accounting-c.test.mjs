@@ -192,7 +192,9 @@ test('CR4 أعمار الذمم كما في تاريخ سابق: غير المس
   assert.equal(num(rows[0].ledger), 80);
   assert.deepEqual(await aging('payable', await day(-11)), []);
   assert.equal(must(await get('/reports/aging?kind=other'), 422).body.field, 'kind');
-  assert.ok(d35);
+  // يوم الاستحقاق نفسه ليس متأخراً: العمر صفر ⇒ «غير مستحق»، لا شريحة 1-30
+  assert.deepEqual(pick(await aging('receivable', d35), cust), [100, 0, 0, 0, 0, 100]);
+  assert.deepEqual(pick(await aging('payable', d10), vend), [80, 0, 0, 0, 0, 80]);
   no500(app);
 });
 
@@ -304,8 +306,8 @@ test('CB1 تسوية المصرف: استيراد بلا تكرار، ومطاب
   no500(app);
 });
 
-test('CB2 تسوية المصرف: المطابَق في مسودة يمنع العكس حتى يُفك، والخزينة بعملة أجنبية مرفوضة، ومن لا يملك التسوية لا يراها', async () => {
-  const { app, run, d, bank, recv, rec, cmd, member, branch } = await bankSetup('محاسبة ج-مصرف2');
+test('CB2 تسوية المصرف: المطابَق في مسودة يمنع العكس حتى يُفك، والفرق غير الصفري يمنع الإنهاء، والخزينة بعملة أجنبية مرفوضة، ومن لا يملك التسوية لا يراها', async () => {
+  const { app, run, d, bank, recv, rec, cmd, member, branch, mfa } = await bankSetup('محاسبة ج-مصرف2');
   const p = rid(await recv(d[-3], 70));
   const r1 = rid(await run('bank.start', { treasury: bank, statement_from: d[-5], statement_to: d[0], opening_balance: 1000, closing_balance: 1070 }));
   must(await cmd('bank.add_lines', r1, { lines: [{ date: d[-2], amount: 70, reference: 'R-70' }] }), 200);
@@ -315,6 +317,14 @@ test('CB2 تسوية المصرف: المطابَق في مسودة يمنع ا�
   must(await cmd('bank.unmatch', r1, { match: m }), 200);
   must(await run('payments.reverse', { document: p, reason: 'خطأ' }), 200);
   must(await cmd('bank.delete', r1), 200);
+
+  // كل السطور مطابقة ومجموع الكشف سليم، لكن رصيد أول الكشف (900) لا يساوي الدفتر قبله (1000) ⇒ الفرق يمنع الإنهاء
+  const r3 = rid(await run('bank.start', { treasury: bank, statement_from: d[-5], statement_to: d[0], opening_balance: 900, closing_balance: 900 }));
+  const x3 = await rec(r3);
+  assert.deepEqual([Math.abs(num(x3.diff)), x3.unrecorded_count, num(x3.statement_gap)], [100, 0, 0]);
+  await mfa(true);
+  assert.equal(why(await cmd('bank.finish', r3), 409, 'STATE_CONFLICT').reason, 'BANK_DIFF');
+  must(await cmd('bank.delete', r3), 200);
 
   const usd = await run('treasuries.create', { kind: 'bank', name: 'حساب بالدولار', branch, currency: 'USD' });
   if (usd.status === 200) {
