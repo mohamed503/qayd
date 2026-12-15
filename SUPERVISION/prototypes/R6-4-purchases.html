@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>قيد · نموذج تبويب المشتريات R6-4</title>
-<meta name="claude:search" content="نموذج تفاعلي لتبويب المشتريات R6-4 في تطبيق قيد: منصة الفواتير الموحدة، فاتورة الشراء بسعر صرف لكل فاتورة، منع تكرار رقم فاتورة المورد، أوامر الشراء والاستلام والمطابقة الثلاثية، سندات التكاليف الإضافية وتوزيعها وفق IAS 2 بخمس طرق، مرتجع المشتريات، الطباعة الموحدة A4 و80mm، تكلفة الاستبدال وتنبيهات الهامش، ومقترح سعر الموازي من Dinarix. سطح المكتب واللوحي والجوال والداكن.">
+<meta name="claude:search" content="نموذج تفاعلي لتبويب المشتريات R6-4 في تطبيق قيد: منصة الفواتير الموحدة، فاتورة الشراء بسعر صرف لكل فاتورة، منع تكرار رقم فاتورة المورد، أوامر الشراء والاستلام والمطابقة الثلاثية، سندات التكاليف الإضافية وتوزيعها وفق IAS 2 بخمس طرق، مرتجع المشتريات، الطباعة الموحدة A4 و80mm، تكلفة الاستبدال وتنبيهات الهامش، وتقارير المشتريات، وسجل الجلب اليومي لسعر الموازي من Dinarix ومقترحه المعلّق. سطح المكتب واللوحي والجوال والداكن.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -618,6 +618,16 @@ a.chip{cursor:pointer;text-decoration:none}
 .pv .sig{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:34px;text-align:center}.pv .sig div{border-top:1px solid #999;padding-top:4px}
 .pv .wm{color:#b45309;font-weight:700}
 .pv.r80{max-width:290px;margin:auto;padding:10px;font-size:11px}.pv.r80 .meta{grid-template-columns:1fr}.pv.r80 .ph{flex-direction:column;align-items:stretch}
+.homecard{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--border);border-inline-start:4px solid var(--warn);border-radius:var(--r-lg);padding:12px 14px;box-shadow:var(--shadow)}
+.homecard>div{display:flex;flex-direction:column;gap:3px}.homecard b{font-size:15px}
+.tgl{display:inline-flex;gap:8px;align-items:center;font-size:13px;cursor:pointer}
+.demo{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 14px 14px;font-size:12px;color:var(--muted)}
+.demo .fchip{font-size:12px;padding:3px 10px}
+input.search{min-width:220px;font:inherit;color:var(--text)}
+.rfil{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.rfil .field{margin:0}
+tfoot td{font-weight:600;border-top:2px solid var(--border)}
+@media (max-width:899px){.rfil{grid-template-columns:1fr 1fr}}
+@media (max-width:599px){.homecard{flex-direction:column;align-items:stretch}input.search{min-width:0;width:100%}}
 </style>
 </head>
 <body>
@@ -684,6 +694,14 @@ a.chip{cursor:pointer;text-decoration:none}
     <li><b>الطباعة الموحدة:</b> زر «طباعة» في أي مستند يفتح قائمة: A4، إيصال 80mm، إذن استلام بلا أسعار، وQR معطّل حتى توافق على مكتبة.</li>
     <li><b>أزرار ذكية بعدّادات</b> تحت الشريط العلوي تربط الأمر والاستلام والفاتورة والتكاليف والمرتجع، و‹ › من الأحدث إلى الأقدم.</li>
   </ol>
+  <h3>الجديد للجزء ج (قرارات C1–C12 في الخطة)</h3>
+  <ol>
+    <li><b>العملات وDinarix:</b> حالة الجلب اليومي على مستوى المنصة، وسجل الجلب (الكاش)، وإعداد الشركة بعملاتها، والمقترح «بانتظار الاعتماد» والأقدم منه مرفوض تلقائياً. أزرار «حالة تجريبية» تُظهر: ناجح، فشل وسعر قديم، ينتظر الوثائق، لا مفتاح.</li>
+    <li><b>الهوامش وتكلفة الاستبدال:</b> بطاقة «الرئيسية»، والبحث، و«تحت الحد»، ومصدر السعر (معتمد أو مقترح غير معتمد). اضغط صنفاً لترى الحساب خطوة بخطوة. علّم «احسب بمقترح Dinarix» لترى الفرق. لا قيد ولا تغيير سعر.</li>
+    <li><b>تقارير المشتريات:</b> ستة تقارير بفلتر التاريخ والمورد: حسب المورد، حسب الصنف، المستلم غير المفوتر (يطابق رصيد حسابه)، الأوامر المفتوحة، فروق السعر والعملة، التكاليف الإضافية.</li>
+    <li><b>إعدادات الفواتير:</b> جدول مفاتيح صلاحيات المشتريات المقترحة (C10) للأدوار الجاهزة.</li>
+    <li><b>فاتورة الشراء:</b> أعمدة «سعر البيع» و«الهامش» و«الاستبدال اليوم» اختيارية في ⚙.</li>
+  </ol>
 </div>
 <script>
 {
@@ -702,7 +720,7 @@ $('side').innerHTML=navs.map(([i,l])=>`<div class="nav ${l==='المشتريات
 $('bottom').innerHTML=[navs[0],navs[1],navs[2],navs[3],['more','المزيد']].map(([i,l])=>`<div class="nav ${l==='المشتريات'?'on':''}">${ic(i)}<span>${l}</span></div>`).join('');
 
 const TODAY='2026-12-14';
-const SECTIONS=[['inv','فواتير الشراء','أ'],['po','أوامر الشراء','ب'],['gr','الاستلام','ب'],['lc','سندات التكاليف الإضافية','ب'],['ret','مرتجع المشتريات','ب'],['sup','الموردون','أ'],['mg','الهوامش وتكلفة الاستبدال','ج'],['fx','العملات وDinarix','ج'],['set','إعدادات الفواتير','أ']];
+const SECTIONS=[['inv','فواتير الشراء','أ'],['po','أوامر الشراء','ب'],['gr','الاستلام','ب'],['lc','سندات التكاليف الإضافية','ب'],['ret','مرتجع المشتريات','ب'],['sup','الموردون','أ'],['mg','الهوامش وتكلفة الاستبدال','ج'],['rep','تقارير المشتريات','ج'],['fx','العملات وDinarix','ج'],['set','إعدادات الفواتير','أ']];
 const USERS={m:{n:'محمد',all:true},s:{n:'سالم',perms:['procurement.invoice','procurement.landed_cost','procurement.manage_suppliers','procurement.return','procurement.order','procurement.receive']},a:{n:'علي',perms:[]}};
 let ME='m';const me=()=>USERS[ME];const can=p=>me().all||me().perms.includes(p);
 const WH={1:'مخزن طرابلس الرئيسي',2:'معرض طرابلس',3:'مخزن بنغازي'};
@@ -718,7 +736,8 @@ let RATES=[
  {id:3,c:'EUR',t:'official',r:5.95,at:'2026-12-14 08:30',st:'approved',src:'manual',by:'سالم',ap:'محمد'},
  {id:4,c:'EUR',t:'market',r:8.05,at:'2026-12-13 10:00',st:'approved',src:'manual',by:'سالم',ap:'محمد'},
  {id:5,c:'USD',t:'market',r:7.42,at:'2026-12-14 06:00',st:'pending',src:'dinarix',by:'النظام'},
- {id:6,c:'EUR',t:'market',r:8.12,at:'2026-12-14 06:00',st:'pending',src:'dinarix',by:'النظام'}];
+ {id:6,c:'EUR',t:'market',r:8.12,at:'2026-12-14 06:00',st:'pending',src:'dinarix',by:'النظام'},
+ {id:7,c:'USD',t:'market',r:7.38,at:'2026-12-13 06:00',st:'rejected',src:'dinarix',by:'النظام',why:'حلّ محله مقترح أحدث'}];
 const appr=(c,t)=>RATES.filter(x=>x.c===c&&x.t===t&&x.st==='approved').sort((a,b)=>b.at.localeCompare(a.at))[0];
 const rateOf=(c,t)=>c==='LYD'?1:((appr(c,t)||{}).r||0);
 const feedOf=c=>RATES.filter(x=>x.c===c&&x.src==='dinarix').sort((a,b)=>b.at.localeCompare(a.at))[0];
@@ -1236,29 +1255,98 @@ document.addEventListener('change',e=>{const t=e.target;
 });
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&['po','gr','ret'].includes(state.sec)){const b=document.querySelector('.ip-bar .btn.primary:not([disabled])');if(b){e.preventDefault();b.click()}}});
 
-// ═════ الهوامش وتكلفة الاستبدال ═════
+// ═════ الهوامش وتكلفة الاستبدال (الجزء ج: C7–C9) ═════
+const lastInvOf=k=>INV.filter(v=>v.st==='posted'&&v.lines.some(l=>l.p===k)).sort((a,b)=>b.date.localeCompare(a.date))[0];
+function replRow(k){const p=P[k],L=p.last,inv=lastInvOf(k),ap=L.c==='LYD'?null:appr(L.c,'market'),f=L.c==='LYD'?null:feedOf(L.c);
+  const useP=state.useFeed&&f&&f.st==='pending',rate=L.c==='LYD'?1:useP?f.r:(ap?ap.r:0);
+  const rc=rate?r3(L.p*rate+L.lc):null,m=rc!=null&&p.sell?(p.sell-rc)/p.sell*100:null;
+  return {k,p,L,inv,rate,src:L.c==='LYD'?'lyd':useP?'feed':ap?'appr':'none',rc,m,alert:m!=null&&m<SET.margin}}
 function mgView(){
-  const rows=Object.entries(P).map(([k,p])=>{const rc=replCost(k),m=(p.sell-rc)/p.sell*100;return {k,p,rc,m}});
-  const al=rows.filter(r=>r.m<SET.margin).length;
-  return head('الهوامش وتكلفة الاستبدال',null,`<label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;cursor:pointer"><input type="checkbox" id="useFeed" ${state.useFeed?'checked':''}> بمقترح Dinarix غير المعتمد</label>`)+
-  `<div class="callout warn" style="margin-bottom:12px">${al} أصناف هامشها أقل من ${SET.margin}% إن اشتريتها اليوم. هذا عرض فقط: لا قيد، ولا تعديل تكلفة، ولا تغيير سعر بيع.</div>
-  <div class="card"><div class="tablewrap"><table class="stack"><thead><tr><th>الصنف</th><th class="n hide-p">آخر سعر شراء</th><th class="n hide-t">نصيب التكاليف</th><th class="n">الاستبدال اليوم</th><th class="n">سعر البيع</th><th class="n">الهامش</th><th></th></tr></thead><tbody>
-  ${rows.map(r=>`<tr><td class="first"><b>${esc(r.p.n)}</b><div class="sub"><span class="code">${r.p.code}</span></div></td><td class="n hide-p">${money(r.p.last.p,r.p.last.c)}</td><td class="n hide-t">${fmt(r.p.last.lc)}</td><td class="n">${fmt(r.rc)}</td><td class="n">${fmt(r.p.sell)}</td><td class="n"><span class="mg ${mClass(r.m)}">${f2(r.m)}%</span></td><td class="end">${r.m<SET.margin?'<button class="btn link" data-act="soon" data-p="ج">تعديل سعر البيع</button>':''}</td></tr>`).join('')}</tbody></table></div></div>
-  <div class="sub" style="margin-top:8px">الاستبدال = آخر سعر شراء أجنبي × سعر الموازي اليوم (${state.useFeed?`مقترح Dinarix ${f2(feedOf('USD').r)}، غير معتمد`:`المعتمد ${f2(rateOf('USD','market'))}`}) + متوسط نصيب التكاليف للقطعة. حد التنبيه ${SET.margin}% من «إعدادات الفواتير».</div>`;
+  const all=Object.keys(P).map(replRow),al=all.filter(r=>r.alert);
+  const q=(state.mgQ||'').trim(),flt=state.mgF||'all';
+  const rows=all.filter(r=>(!q||r.p.n.includes(q)||r.p.code.includes(q))&&(flt==='all'||(flt==='alert'&&r.alert)||(flt==='usd'&&r.L.c!=='LYD')));
+  const srcChip=r=>r.src==='lyd'?'<span class="chip c-plain">بالدينار</span>':r.src==='feed'?'<span class="chip c-warn">مقترح غير معتمد</span>':r.src==='appr'?'<span class="chip c-ok">موازٍ معتمد</span>':'<span class="chip c-bad">لا سعر معتمد</span>';
+  const home=`<div class="homecard"><div><span class="sub">هكذا يظهر في «الرئيسية»</span><b>تنبيه الهامش: ${al.length} من ${all.length} أصناف تحت ${SET.margin}% بسعر اليوم</b><span class="sub">${al.slice(0,3).map(r=>esc(r.p.n)).join('، ')}</span></div><button class="btn ghost sm" data-act="c_mgAlert">اعرضها</button></div>`;
+  return head('الهوامش وتكلفة الاستبدال',null,`<label class="tgl"><input type="checkbox" id="useFeed" ${state.useFeed?'checked':''}> احسب بمقترح Dinarix غير المعتمد</label>`)+home+
+  `<div class="callout" style="margin:12px 0">عرض فقط: لا قيد، ولا تعديل تكلفة، ولا تغيير سعر بيع (C9). اضغط صنفاً لترى كيف حُسب.</div>
+  <div class="filters"><input class="search" id="mgQ" placeholder="ابحث باسم الصنف أو رمزه" value="${esc(q)}" aria-label="بحث">${[['all','الكل'],['alert','تحت الحد'],['usd','المشترى بعملة أجنبية']].map(([k,l])=>`<button class="fchip ${flt===k?'on':''}" data-act="c_mgF" data-k="${k}">${l}</button>`).join('')}</div>
+  <div class="card"><div class="tablewrap"><table class="stack"><thead><tr><th>الصنف</th><th class="n hide-p">آخر سعر شراء</th><th class="hide-t">سعر اليوم</th><th class="n hide-t">نصيب التكاليف</th><th class="n">الاستبدال اليوم</th><th class="n">سعر البيع</th><th class="n">الهامش</th><th></th></tr></thead><tbody>
+  ${rows.map(r=>`<tr class="click" data-act="c_mgRow" data-k="${r.k}"><td class="first"><b>${esc(r.p.n)}</b><div class="sub"><span class="code">${r.p.code}</span>${r.inv?` · ${r.inv.no}`:''}</div></td><td class="n hide-p" data-l="آخر سعر شراء">${money(r.L.p,r.L.c)}</td><td class="hide-t" data-l="سعر اليوم">${r.L.c==='LYD'?'—':r.rate?f2(r.rate):'—'} ${srcChip(r)}</td><td class="n hide-t" data-l="نصيب التكاليف">${fmt(r.L.lc)}</td><td class="n" data-l="الاستبدال اليوم"><b>${r.rc!=null?fmt(r.rc):'—'}</b></td><td class="n" data-l="سعر البيع">${r.p.sell?fmt(r.p.sell):'<span class="sub">بلا سعر بيع</span>'}</td><td class="n" data-l="الهامش">${r.m!=null?`<span class="mg ${mClass(r.m)}">${f2(r.m)}%</span>`:'—'}</td><td class="end">${r.alert?`<button class="btn link" data-act="c_price" data-k="${r.k}">تعديل سعر البيع</button>`:''}</td></tr>`).join('')||`<tr><td colspan="8" class="sub" style="text-align:center;padding:24px">لا أصناف بهذا البحث.</td></tr>`}</tbody></table></div></div>
+  <div class="sub" style="margin-top:8px">الاستبدال اليوم = آخر سعر شراء (صافي الخصم، بالوحدة الأساسية) × سعر الموازي المعتمد اليوم + نصيب القطعة من التكاليف الإضافية في تلك الفاتورة. حد التنبيه ${SET.margin}% من «إعدادات الفواتير». الأعمدة نفسها اختيارية في ⚙ فاتورة الشراء.</div>`;
+}
+function mgDlg(k){const r=replRow(k),p=r.p;
+  openDlg('كيف حُسبت تكلفة الاستبدال',`${esc(p.n)} · <span class="code">${p.code}</span>`,`<table class="jl"><tbody>
+   <tr><td>آخر فاتورة شراء</td><td class="n">${r.inv?`${r.inv.no} · ${r.inv.date}`:'من بطاقة الصنف'}</td></tr>
+   <tr><td>آخر سعر شراء للقطعة</td><td class="n">${money(r.L.p,r.L.c)}</td></tr>
+   ${r.L.c==='LYD'?'':`<tr><td>سعر الموازي اليوم (${r.L.c})</td><td class="n">${r.rate?f2(r.rate):'—'} ${r.src==='feed'?'<span class="chip c-warn">مقترح Dinarix غير معتمد</span>':r.src==='appr'?'<span class="chip c-ok">معتمد</span>':''}</td></tr>
+   <tr><td>بالدينار</td><td class="n">${r.rate?fmt(r.L.p*r.rate):'—'}</td></tr>`}
+   <tr><td>+ نصيب القطعة من التكاليف الإضافية</td><td class="n">${fmt(r.L.lc)}</td></tr>
+   <tr><td><b>الاستبدال اليوم</b></td><td class="n"><b>${r.rc!=null?fmt(r.rc):'—'}</b></td></tr>
+   <tr><td>سعر البيع (بطاقة الصنف)</td><td class="n">${p.sell?fmt(p.sell):'بلا سعر'}</td></tr>
+   <tr><td>الهامش</td><td class="n">${r.m!=null?`<span class="mg ${mClass(r.m)}">${f2(r.m)}%</span>`:'—'}</td></tr></tbody></table>
+   <div class="sub" style="margin-top:10px">${r.alert?`الهامش أقل من ${SET.margin}%. لو اشتريت هذا الصنف اليوم لكلّفك ${fmt(r.rc)} وتبيعه بـ${fmt(p.sell)}.`:'الهامش فوق حد التنبيه.'} لا يتغير أي قيد ولا تكلفة ولا سعر.</div>`,'تعديل سعر البيع',()=>{toast('يفتح بطاقة الصنف في «المخزون» لتغيّر السعر بنفسك')},r.alert)}
+
+// ═════ العملات وDinarix (الجزء ج: C1–C6) ═════
+const FSTATES={ok:['ناجح','c-ok'],stale:['فشل، السعر قديم','c-warn'],not_configured:['ينتظر وثائق Dinarix','c-warn'],no_key:['لا مفتاح','c-bad']};
+let SNAPS=[{d:'2026-12-14',t:'06:00',s:'ok',q:{USD:7.42,EUR:8.12}},{d:'2026-12-13',t:'06:00',s:'ok',q:{USD:7.38,EUR:8.09}},{d:'2026-12-12',t:'06:31',s:'ok',q:{USD:7.36,EUR:8.05},note:'نجحت المحاولة الثانية بعد 30 دقيقة'},{d:'2026-12-11',t:'07:00',s:'failed',q:{},note:'ثلاث محاولات فشلت (FEED_TIMEOUT)، وبقي سعر 10-12 معلَّماً قديماً'},{d:'2026-12-10',t:'06:00',s:'ok',q:{USD:7.33,EUR:8.01}}];
+const FEEDCUR={USD:true,EUR:true};
+function fxView(){
+  const own=me().all,fs=FEED.demo||'ok',[fl,fc]=FSTATES[fs];
+  const banner={ok:'',stale:'<div class="callout warn" style="margin:0 14px 14px">فشل جلب اليوم بعد ثلاث محاولات. آخر سعر جُلب معلَّم «قديم»، ولم يتوقف شيء: الفواتير تستعمل الأسعار المعتمدة كالعادة.</div>',not_configured:'<div class="callout warn" style="margin:0 14px 14px">المحوّل جاهز بواجهته، لكنه لا يتصل بـDinarix حتى تصل وثائقها (C1). لا طلبات ولا مقترحات، وكل شيء آخر يعمل.</div>',no_key:'<div class="callout" style="margin:0 14px 14px">لا يوجد <span class="code">DINARIX_API_KEY</span> في بيئة الخادم، فالميزة معطلة بهدوء ولا يُرسل أي طلب.</div>'}[fs];
+  const live=fs==='ok'||fs==='stale';
+  return head('العملات وDinarix')+`<div class="card" style="margin-bottom:14px"><h2>Dinarix: سعر الموازي اليومي <span class="sub" style="font-weight:400">على مستوى المنصة، طلب واحد يخدم كل الشركات</span></h2>
+   <div class="feed"><div><span>الحالة</span><b><span class="chip ${fc}">${fl}</span></b></div><div><span>آخر جلب ناجح</span><b>${live?(fs==='ok'?'2026-12-14 06:00':'2026-12-13 06:00'):'—'}</b></div><div><span>الجلب التالي (مرة يومياً)</span><b>${fs==='no_key'?'—':'2026-12-15 06:00'}</b></div><div><span>مفتاح الخدمة</span><b>${fs==='no_key'?'غير موجود':'موجود في الخادم'}</b><span>لا يُعرض ولا يُخزَّن في القاعدة ولا السجلات</span></div></div>${banner}
+   <div class="demo"><span>حالة تجريبية للنموذج فقط:</span>${Object.entries(FSTATES).map(([k,[l]])=>`<button class="fchip ${fs===k?'on':''}" data-act="c_fs" data-k="${k}">${l}</button>`).join('')}</div></div>
+  <div class="two" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);margin-bottom:14px">
+   <div class="card"><h2>سجل الجلب اليومي <span class="sub" style="font-weight:400">كاش المنصة</span></h2><div class="tablewrap"><table class="stack"><thead><tr><th>التاريخ</th><th>الوقت</th><th>الحالة</th><th class="n">USD</th><th class="n">EUR</th></tr></thead><tbody>
+    ${(live?SNAPS.slice(fs==='stale'?1:0):[]).map(s=>`<tr><td class="first">${s.d}${s.note?`<div class="sub">${esc(s.note)}</div>`:''}</td><td data-l="الوقت">${s.t}</td><td data-l="الحالة"><span class="chip ${s.s==='ok'?'c-ok':'c-bad'}">${s.s==='ok'?'ناجح':'فشل'}</span></td><td class="n" data-l="USD">${s.q.USD?f2(s.q.USD):'—'}</td><td class="n" data-l="EUR">${s.q.EUR?f2(s.q.EUR):'—'}</td></tr>`).join('')||`<tr><td colspan="5" class="sub" style="text-align:center;padding:20px">لا جلب بعد.</td></tr>`}</tbody></table></div></div>
+   <div class="card"><h2>إعداد هذه الشركة</h2><div style="padding:14px">
+    <label class="tgl" style="margin-bottom:10px"><input type="checkbox" id="feedOn" ${FEED.on?'checked':''} ${own?'':'disabled'}> اقترح سعر الموازي من Dinarix يومياً</label>
+    <div class="field"><label>العملات المقترحة</label><div style="display:flex;gap:14px">${Object.keys(FEEDCUR).map(c=>`<label class="tgl"><input type="checkbox" data-fcur="${c}" ${FEEDCUR[c]?'checked':''} ${own&&FEED.on?'':'disabled'}> ${c}</label>`).join('')}</div><div class="hint">من العملات التي لها سياسة صرف فقط.</div></div>
+    <div class="sub">المقترح يدخل «بانتظار الاعتماد» بمصدر Dinarix، والأقدم منه يُرفض تلقائياً. لا يُستعمل في أي قيد قبل أن يعتمده شخص بالرمز.${own?'':' يغيّر هذا الإعداد من يملك صلاحية إعداد المصدر.'}</div></div></div></div>
+  <div class="card" style="margin-bottom:14px"><h2>الأسعار</h2><div class="tablewrap"><table class="stack"><thead><tr><th>العملة</th><th>النوع</th><th class="n">السعر</th><th>الوقت</th><th>المصدر</th><th class="hide-p">الانحراف</th><th>الحالة</th><th></th></tr></thead><tbody>
+  ${[...RATES].sort((a,b)=>b.at.localeCompare(a.at)).map(x=>{const ap=appr(x.c,x.t),dev=x.st==='pending'&&ap?Math.abs(x.r-ap.r)/ap.r*100:null,pol=POL[x.c][x.t].dev;return `<tr><td class="first">${x.c}</td><td data-l="النوع">${BASIS[x.t]}</td><td class="n" data-l="السعر"><b>${f2(x.r)}</b></td><td data-l="الوقت">${x.at}</td><td data-l="المصدر">${x.src==='dinarix'?'<span class="src">Dinarix</span>':esc(x.by)}</td><td class="hide-p" data-l="الانحراف">${dev!=null?`<span class="${dev>pol?'mg bad':''}">${f2(dev)}%</span>${dev>pol?' <span class="sub">يحتاج معتمداً ثانياً</span>':''}`:'—'}</td><td data-l="الحالة">${st(x.st)}${x.why?`<div class="sub">${esc(x.why)}</div>`:''}</td><td class="end">${x.st==='pending'&&own?`<button class="btn primary sm" data-act="apRate" data-id="${x.id}">اعتمد</button> <button class="btn ghost sm" data-act="rjRate" data-id="${x.id}">ارفض</button>`:''}</td></tr>`}).join('')}</tbody></table></div></div>
+  <div class="card"><h2>سياسة كل عملة</h2><div class="tablewrap"><table class="stack"><thead><tr><th>العملة</th><th>النوع الافتراضي</th><th class="n">أقصى عمر (ساعة)</th><th class="n">حد الانحراف</th></tr></thead><tbody>
+  ${Object.entries(POL).map(([c,p])=>`<tr><td class="first">${c}</td><td data-l="النوع الافتراضي">${BASIS[p.def]}</td><td class="n" data-l="أقصى عمر">${p[p.def].age}</td><td class="n" data-l="حد الانحراف">${p[p.def].dev}%</td></tr>`).join('')}</tbody></table></div>
+  <div class="sub" style="padding:10px 14px">كما بُني في الجزء أ: صف واحد لكل عملة، وكل ذمة تحمل نوع سعرها وتُعاد تقييمها به. مقترح Dinarix البعيد عن المعتمد أكثر من الحد يحتاج معتمداً ثانياً كأي سعر.</div></div>`;
 }
 
-// ═════ العملات وDinarix ═════
-function fxView(){
-  const own=me().all;
-  return head('العملات وDinarix')+`<div class="card" style="margin-bottom:14px"><h2>مصدر سعر الموازي: Dinarix <span class="prop">مقترح</span></h2>
-   <div class="feed"><div><span>الحالة</span><b style="color:var(--ok)">${FEED.on?'مفعّل':'معطل'}</b></div><div><span>آخر جلب (مرة يومياً من الخادم)</span><b>${FEED.last}</b></div><div><span>الجلب التالي</span><b>${FEED.next}</b></div><div><span>مفتاح الخدمة</span><b>${FEED.key?'موجود في الخادم':'غير موجود'}</b><span>لا يُعرض ولا يُخزّن في القاعدة</span></div></div>
-   <div style="padding:0 14px 14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="feedOn" ${FEED.on?'checked':''} ${own?'':'disabled'}> اقترح سعر الموازي يومياً لهذه الشركة</label><span class="sub">المقترح يدخل «بانتظار الاعتماد» ولا يُستعمل في أي قيد قبل اعتماده.</span></div></div>
-  <div class="card" style="margin-bottom:14px"><h2>الأسعار</h2><div class="tablewrap"><table class="stack"><thead><tr><th>العملة</th><th>النوع</th><th class="n">السعر</th><th>الوقت</th><th>المصدر</th><th class="hide-p">الانحراف</th><th>الحالة</th><th></th></tr></thead><tbody>
-  ${[...RATES].sort((a,b)=>b.at.localeCompare(a.at)).map(x=>{const ap=appr(x.c,x.t),dev=x.st==='pending'&&ap?Math.abs(x.r-ap.r)/ap.r*100:null;return `<tr><td class="first">${x.c}</td><td>${BASIS[x.t]}</td><td class="n"><b>${f2(x.r)}</b></td><td>${x.at}</td><td>${x.src==='dinarix'?'<span class="src">Dinarix</span>':esc(x.by)}</td><td class="hide-p">${dev!=null?f2(dev)+'%':'—'}</td><td>${st(x.st)}</td><td class="end">${x.st==='pending'&&own?`<button class="btn primary sm" data-act="apRate" data-id="${x.id}">اعتمد</button> <button class="btn ghost sm" data-act="rjRate" data-id="${x.id}">ارفض</button>`:''}</td></tr>`}).join('')}</tbody></table></div></div>
-  <div class="card"><h2>السياسة لكل عملة ونوع سعر <span class="prop">تعديل محرك D15</span></h2><div class="tablewrap"><table class="stack"><thead><tr><th>العملة</th><th>النوع الافتراضي</th><th>النوع</th><th class="n">أقصى عمر (ساعة)</th><th class="n">حد الانحراف</th></tr></thead><tbody>
-  ${Object.entries(POL).flatMap(([c,p])=>['official','market'].map(t=>`<tr><td class="first">${c}</td><td>${p.def===t?'<span class="chip c-ok">افتراضي</span>':''}</td><td>${BASIS[t]}</td><td class="n">${p[t].age}</td><td class="n">${p[t].dev}%</td></tr>`)).join('')}</tbody></table></div>
-  <div class="sub" style="padding:10px 14px">اليوم: نوع واحد لكل عملة. بعد التعديل: سياسة لكل نوع، والذمة تُعاد تقييمها بنوعها.</div></div>`;
+// ═════ تقارير المشتريات (الجزء ج: C11) ═════
+const REPS=[['sup','حسب المورد'],['item','حسب الصنف'],['grni','مستلم لم يُفوتر'],['po','أوامر مفتوحة'],['var','فروق السعر والعملة'],['lc','التكاليف الإضافية']];
+const days=d=>Math.round((new Date(TODAY)-new Date(d))/864e5);
+function repView(){
+  const k=state.rep||'sup',sf=state.repSup||'',inR=d=>d>=(state.repFrom||'2026-11-01')&&d<=(state.repTo||TODAY);
+  const PI=INV.filter(v=>v.st==='posted'&&inR(v.date)&&(!sf||v.sup==sf));
+  let th='',body='',foot='',note='';
+  const tr=(cells)=>`<tr>${cells.map(([v,l,n],i)=>`<td class="${n?'n':''} ${i?'':'first'}" ${l?`data-l="${l}"`:''}>${v}</td>`).join('')}</tr>`;
+  if(k==='sup'){th='<th>المورد</th><th class="n">الفواتير</th><th class="n">المشتريات بالدينار</th><th class="n">المرتجع</th><th class="n">الصافي</th><th class="n">المستحق له</th>';
+    let T=[0,0,0];body=Object.entries(SUP).filter(([id])=>!sf||id==sf).map(([id,s])=>{const L=PI.filter(v=>v.sup==id),tot=r3(L.reduce((a,v)=>a+invLyd(v),0)),rt=r3(RET.filter(r=>r.st==='posted'&&L.some(v=>v.id===r.inv)).reduce((a,r)=>a+retLyd(r),0));T[0]+=tot;T[1]+=rt;T[2]+=s.bal;return tr([[`<b>${esc(s.n)}</b>`],[L.length,'الفواتير',1],[fmt(tot),'المشتريات',1],[fmt(rt),'المرتجع',1],[fmt(tot-rt),'الصافي',1],[fmt(s.bal),'المستحق له',1]])}).join('');
+    foot=tr([['<b>المجموع</b>'],[''],[`<b>${fmt(T[0])}</b>`,'',1],[fmt(T[1]),'',1],[`<b>${fmt(T[0]-T[1])}</b>`,'',1],[fmt(T[2]),'',1]])}
+  else if(k==='item'){th='<th>الصنف</th><th class="n">الكمية</th><th class="n">القيمة بالدينار</th><th class="n">متوسط تكلفة القطعة</th><th class="n hide-p">آخر سعر</th>';
+    body=Object.entries(P).map(([pk,p])=>{let q=0,val=0;PI.forEach(v=>v.lines.filter(l=>l.p===pk).forEach(l=>{q+=l.q;val+=lTot(l)*invRate(v)}));if(!q)return '';return tr([[`<b>${esc(p.n)}</b><div class="sub"><span class="code">${p.code}</span></div>`],[fmt(q,0),'الكمية',1],[fmt(val),'القيمة',1],[fmt(val/q),'متوسط القطعة',1],[money(p.last.p,p.last.c),'آخر سعر',1]])}).join('')}
+  else if(k==='grni'){th='<th>الاستلام</th><th>المورد</th><th>التاريخ</th><th class="n">العمر (يوم)</th><th class="n">غير المفوتر</th><th class="n">القيمة بالدينار</th>';
+    let T=0;body=GR.filter(g=>g.st==='posted'&&(!sf||g.sup==sf)).map(g=>{const q=g.lines.reduce((a,l,i)=>a+grOpen(g,i),0),val=r3(g.lines.reduce((a,l,i)=>a+grOpen(g,i)*l.pr*g.r,0));if(!q)return '';T+=val;return tr([[`<span class="code">${g.no}</span>`],[esc(supName(g.sup)),'المورد'],[g.date,'التاريخ'],[days(g.date),'العمر',1],[fmt(q,0),'غير المفوتر',1],[fmt(val),'القيمة',1]])}).join('');
+    foot=tr([['<b>المجموع</b>'],[''],[''],[''],[''],[`<b>${fmt(T)}</b>`,'',1]]);note=`<span class="chip c-ok">يطابق رصيد حساب «بضاعة مستلمة لم تُفوتر» ${fmt(T)}</span> الفرق إن وُجد يظهر بنداً أحمر في قائمة الإقفال.`}
+  else if(k==='po'){th='<th>الأمر</th><th>المورد</th><th>الصنف</th><th class="n">المطلوب</th><th class="n">المستلم</th><th class="n">الباقي</th><th class="n">قيمة الباقي</th>';
+    body=PO.filter(o=>['approved','partial'].includes(poState(o))&&(!sf||o.sup==sf)).flatMap(o=>o.lines.map((l,i)=>poRem(o,i)>0?tr([[`<span class="code">${o.no}</span><div class="sub">${o.date}</div>`],[esc(supName(o.sup)),'المورد'],[esc(P[l.p].n),'الصنف'],[fmt(l.q,0),'المطلوب',1],[fmt(poRecv(o,i),0),'المستلم',1],[`<b>${fmt(poRem(o,i),0)}</b>`,'الباقي',1],[money(poRem(o,i)*l.pr,o.c),'قيمة الباقي',1]]):'')).join('')}
+  else if(k==='var'){th='<th>الفاتورة</th><th>المورد</th><th>أساس السعر</th><th class="n">السعر</th><th class="n">بالدينار</th><th class="n">فرق السعر والصرف</th>';
+    const B={};body=PI.map(v=>{const b=v.c==='LYD'?'LYD':v.b;B[b]=B[b]||{n:0,t:0};B[b].n++;B[b].t+=invLyd(v);const d=r3(tw3(v).reduce((a,m)=>a+m.diff,0));return tr([[`<span class="code">${v.no}</span><div class="sub">${v.date}</div>`],[esc(supName(v.sup)),'المورد'],[v.c==='LYD'?'دينار':`${BASIS[v.b]}${v.ref?`<div class="sub">${esc(v.ref)}</div>`:''}`,'الأساس'],[v.c==='LYD'?'1':f2(v.r),'السعر',1],[fmt(invLyd(v)),'بالدينار',1],[d?fmt(d):'—','الفرق',1]])}).join('');
+    note=Object.entries(B).map(([b,x])=>`<span class="chip c-plain">${b==='LYD'?'بالدينار':BASIS[b]}: ${x.n} · ${fmt(x.t)} د.ل</span>`).join(' ')+' <span class="sub">الفرق يذهب للمخزون بقدر الباقي ولـ«فروق أسعار الشراء» بقدر المباع (§11).</span>'}
+  else {th='<th>السند</th><th>النوع</th><th>الجهة</th><th>يُرسمل</th><th class="n">بالدينار</th><th>الحالة</th>';
+    body=LC.flatMap(c=>c.lines.map(l=>tr([[`<span class="code">${c.no||'مسودة'}</span><div class="sub">${c.date}</div>`],[LCT[l.t].n,'النوع'],[esc(l.party),'الجهة'],[LCT[l.t].cap?'<span class="chip c-ok">نعم</span>':'<span class="chip c-bad">لا، إلى المصروفات</span>','يُرسمل'],[fmt(l.amt*l.r),'بالدينار',1],[st(c.st),'الحالة']]))).join('');
+    note='<span class="sub">السند المرحّل وحده يدخل المجاميع في التقرير الحقيقي؛ المسودات تظهر معلَّمة.</span>'}
+  return head('تقارير المشتريات',null,`<button class="btn ghost sm" data-act="c_csv">${ic('save',16)}<span class="l">CSV</span></button> <button class="btn ghost sm" data-act="c_rprint">${ic('print',16)}<span class="l">طباعة</span></button>`)+
+  `<div class="filters">${REPS.map(([x,l])=>`<button class="fchip ${k===x?'on':''}" data-act="c_rep" data-k="${x}">${l}</button>`).join('')}</div>
+  <div class="card" style="margin-bottom:12px;padding:12px 14px"><div class="rfil"><div class="field"><label>من</label><input type="date" id="repFrom" value="${state.repFrom||'2026-11-01'}"></div><div class="field"><label>إلى</label><input type="date" id="repTo" value="${state.repTo||TODAY}"></div><div class="field"><label>المورد</label><select id="repSup"><option value="">كل الموردين</option>${Object.entries(SUP).map(([id,s])=>`<option value="${id}" ${sf==id?'selected':''}>${esc(s.n)}</option>`).join('')}</select></div><div class="field"><label>الفرع</label><select><option>فرع طرابلس</option></select></div></div></div>
+  <div class="card"><div class="tablewrap"><table class="stack"><thead><tr>${th}</tr></thead><tbody>${body||`<tr><td colspan="8" class="sub" style="text-align:center;padding:24px">لا شيء في هذه الفترة.</td></tr>`}</tbody>${foot?`<tfoot>${foot}</tfoot>`:''}</table></div>${note?`<div style="padding:10px 14px">${note}</div>`:''}</div>
+  <div class="sub" style="margin-top:8px">يقرأها من يملك «عرض المشتريات» أو «التقارير المالية». الطباعة بطراز المستندات الموحد.</div>`;
 }
+
+// ═════ الصلاحيات المقترحة (C10) ═════
+const PKEYS=[['procurement.view','عرض المشتريات والتقارير',[1,1,1,1]],['procurement.order','أوامر الشراء',[1,1,0,0]],['procurement.receive','الاستلام (مع نطاق المخزن)',[1,1,1,0]],['procurement.invoice','فواتير الشراء',[1,1,0,1]],['procurement.landed_cost','التكاليف الإضافية',[1,1,0,1]],['procurement.return','مرتجع المشتريات',[1,1,1,0]],['procurement.manage_suppliers','الموردون',[1,1,0,0]],['fx.feed_settings','إعداد Dinarix للشركة',[1,0,0,1]]];
+const permCard=()=>`<div class="card" style="margin-top:14px"><h2>مفاتيح صلاحيات المشتريات <span class="prop">مقترح C10</span></h2><div class="tablewrap"><table class="stack"><thead><tr><th>المفتاح</th><th>يسمح بـ</th><th>المدير</th><th>مسؤول المشتريات</th><th>أمين المخزن</th><th>المحاسب</th></tr></thead><tbody>
+ ${PKEYS.map(([k,l,r])=>`<tr><td class="first"><span class="code">${k}</span>${['procurement.view','procurement.return','procurement.manage_suppliers'].includes(k)?' <span class="sub">موجود</span>':''}</td><td data-l="يسمح بـ">${l}</td>${r.map((x,i)=>`<td data-l="${['المدير','المشتريات','أمين المخزن','المحاسب'][i]}">${x?'<span class="chip c-ok">✓</span>':'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+ <div class="sub" style="padding:10px 14px">اليوم في أ وب: كل المستندات بـ«استلام البضاعة» لكل مخزن. بعد الفصل يستلم أمين المخزن ولا يفوتر، ويفوتر المحاسب ولا يستلم. الأدوار الجاهزة تُعدَّل بهذه القيم، والمدير يغيّرها لكل مستخدم.</div></div>`;
 
 // ═════ إعدادات الفواتير ═════
 function setView(){
@@ -1272,8 +1360,27 @@ function setView(){
    <div class="field"><label>حد تفاوت المطابقة الثلاثية</label><input id="tolIn" inputmode="decimal" value="${SET.tol}" ${own?'':'disabled'} aria-label="الحد بالنسبة المئوية"><div class="hint">صفر: أي فرق يحتاج موافقة (Q6).</div></div>
    <div class="field"><label>طريقة توزيع التكاليف الافتراضية</label><select ${own?'':'disabled'}>${Object.entries(METH).map(([k,n])=>`<option ${SET.lcDef===k?'selected':''}>${n}</option>`).join('')}</select></div>
    <div class="field"><label>حد تنبيه الهامش</label><input id="mgIn" inputmode="numeric" value="${SET.margin}" ${own?'':'disabled'}><div class="hint">نسبة مئوية من سعر البيع.</div></div>
-  </div></div></div>`;
+  </div></div></div>`+permCard();
 }
+
+
+// ═════ أحداث الجزء ج ═════
+document.addEventListener('click',e=>{const t=e.target.closest('[data-act^="c_"]');if(!t)return;e.stopPropagation();const a=t.dataset.act,k=t.dataset.k;
+  if(a==='c_mgF'){state.mgF=k;render()}
+  else if(a==='c_mgAlert'){state.mgF='alert';render()}
+  else if(a==='c_mgRow'){if(e.target.closest('[data-act="c_price"]'))return;mgDlg(k)}
+  else if(a==='c_price'){toast('يفتح بطاقة «'+P[k].n+'» في المخزون لتغيّر سعر البيع بنفسك');}
+  else if(a==='c_fs'){FEED.demo=k;render()}
+  else if(a==='c_rep'){state.rep=k;render()}
+  else if(a==='c_csv')toast('نُزّل التقرير CSV بالأعمدة الظاهرة');
+  else if(a==='c_rprint')toast('معاينة الطباعة بطراز المستندات الموحد');
+},true);
+document.addEventListener('input',e=>{if(e.target.id==='mgQ'){state.mgQ=e.target.value;const pos=e.target.selectionStart;render();const n=$('mgQ');if(n){n.focus();n.setSelectionRange(pos,pos)}}});
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.id==='repFrom'||t.id==='repTo'){state[t.id]=t.value;render()}
+  else if(t.id==='repSup'){state.repSup=t.value;render()}
+  else if(t.dataset.fcur){FEEDCUR[t.dataset.fcur]=t.checked;toast(t.checked?'يُقترح '+t.dataset.fcur+' يومياً':'أُوقف اقتراح '+t.dataset.fcur)}
+});
 
 // ═════ الحوار والتنبيه ═════
 let dlgGo=null;
@@ -1302,7 +1409,7 @@ function render(){
   const noP=!me().all&&!me().perms.length;
   if(noP){$('view').innerHTML=`<div class="card place">لا صلاحية لك في المشتريات، فلا يظهر هذا التبويب لك في التطبيق الحقيقي. بدّل المستخدم من الشريط العلوي.</div>`;return}
   const s=state.sec;
-  $('view').innerHTML=s==='inv'?(state.inv?invEditor():invList()):s==='lc'?(state.lc?lcEditor():lcList()):s==='sup'?supList():s==='po'?(state.po?poEditor():poList()):s==='gr'?(state.gr?grEditor():grList()):s==='ret'?(state.ret?retEditor():retList()):s==='mg'?mgView():s==='fx'?fxView():setView();
+  $('view').innerHTML=s==='inv'?(state.inv?invEditor():invList()):s==='lc'?(state.lc?lcEditor():lcList()):s==='sup'?supList():s==='po'?(state.po?poEditor():poList()):s==='gr'?(state.gr?grEditor():grList()):s==='ret'?(state.ret?retEditor():retList()):s==='mg'?mgView():s==='rep'?repView():s==='fx'?fxView():setView();
 }
 function focusCell(r,k){const el=document.querySelector(`input.cell[data-r="${r}"][data-k="${k}"]`);if(el){el.focus();el.select();state.cur={r,k};document.querySelectorAll('#gridBody tr').forEach(tr=>tr.classList.toggle('cur',tr.dataset.row==r))}return !!el}
 const editCols=()=>myCols().filter(k=>EDIT[k]);
