@@ -18,7 +18,7 @@ const branch = async (su, prefix) => (await su.query(`INSERT INTO app.branches (
 test('DN1 لكل نوع مستند اختصار، ولا عدّاد لنوع غير معرّف', async () => {
   const { su } = await database();
   const t = (await su.query('SELECT doc_type, prefix FROM app.document_types ORDER BY doc_type')).rows;
-  assert.equal(t.length, 16); // R6-3B: TT وPY وAV وFX؛ R6-4A: PI
+  assert.equal(t.length, 20); // R6-3B: TT وPY وAV وFX؛ R6-4A: PI؛ R6-4B: PO وGR وLC وPR
   for (const r of t) assert.match(r.prefix, /^[A-Z]{2}$/);
   const used = (await su.query('SELECT DISTINCT doc_type FROM app.document_counters')).rows.map((r) => r.doc_type);
   for (const u of used) assert.ok(t.some((r) => r.doc_type === u), u);

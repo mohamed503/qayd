@@ -283,8 +283,48 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     INSERT INTO app.supplier_profiles (company_id, party_id, updated_by) SELECT company_id, id, '${ID.user(1)}' FROM app.parties WHERE company_id = '${ID.company(1)}' ORDER BY id LIMIT 1;
     INSERT INTO app.user_ui_prefs (company_id, user_id, screen, prefs) VALUES ('${ID.company(1)}', '${ID.user(1)}', 'purchases.lines', '{}');
     INSERT INTO app.document_ui_settings (company_id, doc_kind, settings, updated_by) VALUES ('${ID.company(1)}', 'purchase_invoice', '{}', '${ID.user(1)}');`);
+  // R6-4B: أوامر الشراء والاستلام والتكاليف الإضافية والمرتجع للشركتين لفحص كل مفتاح أجنبي عبر الشركات
+  for (const [n, c] of [[1, ID.company(1)], [2, ID.company(2)]]) {
+    await su.query(`INSERT INTO app.purchase_orders (company_id, id, status, branch_id, warehouse_id, doc_date, currency, created_by, updated_by)
+      VALUES ($1, $2, 'draft', (SELECT id FROM app.branches WHERE company_id = $1 ORDER BY id LIMIT 1), (SELECT id FROM app.warehouses WHERE company_id = $1 ORDER BY id LIMIT 1), '2026-01-01', 'LYD', $3, $3)`,
+      [c, uid(981270 + n), ID.user(1)]);
+    await su.query(`INSERT INTO app.purchase_receipts (company_id, id, status, branch_id, warehouse_id, doc_date, currency, created_by, updated_by)
+      VALUES ($1, $2, 'draft', (SELECT id FROM app.branches WHERE company_id = $1 ORDER BY id LIMIT 1), (SELECT id FROM app.warehouses WHERE company_id = $1 ORDER BY id LIMIT 1), '2026-01-01', 'LYD', $3, $3)`,
+      [c, uid(981280 + n), ID.user(1)]);
+    await su.query(`INSERT INTO app.landed_costs (company_id, id, status, branch_id, doc_date, created_by, updated_by)
+      VALUES ($1, $2, 'draft', (SELECT id FROM app.branches WHERE company_id = $1 ORDER BY id LIMIT 1), '2026-01-01', $3, $3)`,
+      [c, uid(981290 + n), ID.user(1)]);
+    await su.query(`INSERT INTO app.purchase_returns (company_id, id, status, invoice_id, branch_id, warehouse_id, supplier_id, doc_date, currency, rate, created_by, updated_by)
+      VALUES ($1, $2, 'draft', $3, (SELECT id FROM app.branches WHERE company_id = $1 ORDER BY id LIMIT 1), (SELECT id FROM app.warehouses WHERE company_id = $1 ORDER BY id LIMIT 1), (SELECT id FROM app.parties WHERE company_id = $1 ORDER BY id LIMIT 1), '2026-01-01', 'LYD', 1, $4, $4)`,
+      [c, uid(981300 + n), uid(981260 + n), ID.user(1)]);
+  }
+  await su.query(`
+    INSERT INTO app.purchase_order_lines (company_id, order_id, line_no, variant_id, factor, qty, price, net_tx)
+      VALUES ('${ID.company(1)}', '${uid(981271)}', 1, '${uid(981011)}', 1, 2, 5, 10);
+    INSERT INTO app.purchase_receipt_lines (company_id, receipt_id, line_no, variant_id, factor, qty, price, value_base)
+      VALUES ('${ID.company(1)}', '${uid(981281)}', 1, '${uid(981011)}', 1, 2, 5, 10);
+    INSERT INTO app.landed_cost_types (company_id, code, name, capitalizable)
+      VALUES ('${ID.company(1)}', 'customs', 'جمارك', true), ('${ID.company(2)}', 'a_c2_only', 'جمارك ش2', true) ON CONFLICT DO NOTHING;
+    INSERT INTO app.landed_cost_invoices (company_id, landed_cost_id, invoice_id)
+      VALUES ('${ID.company(1)}', '${uid(981291)}', '${uid(981261)}');
+    INSERT INTO app.landed_cost_lines (company_id, landed_cost_id, line_no, cost_type, party_id, settlement, currency, rate, amount_tx, amount_base, method)
+      SELECT '${ID.company(1)}', '${uid(981291)}', 1, 'customs', (SELECT id FROM app.parties WHERE company_id = '${ID.company(1)}' ORDER BY id LIMIT 1), 'credit', 'LYD', 1, 10, 10, 'value';
+    INSERT INTO app.landed_cost_lines (company_id, landed_cost_id, line_no, cost_type, party_id, settlement, currency, rate, amount_tx, amount_base, method)
+      SELECT '${ID.company(1)}', '${uid(981291)}', 2, 'customs', (SELECT id FROM app.parties WHERE company_id = '${ID.company(1)}' ORDER BY id LIMIT 1), 'credit', 'LYD', 1, 10, 10, 'value';
+    INSERT INTO app.landed_cost_allocations (company_id, landed_cost_id, cost_line_no, invoice_id, invoice_line_no, variant_id, total_base, inventory_base, cogs_base)
+      VALUES ('${ID.company(1)}', '${uid(981291)}', 1, '${uid(981261)}', 1, '${uid(981011)}', 10, 10, 0);
+    INSERT INTO app.purchase_return_lines (company_id, return_id, line_no, invoice_id, invoice_line_no, variant_id, factor, qty, price, net_tx, tax_tx, value_base, stock_cost_base, warehouse_id)
+      SELECT company_id, id, 1, '${uid(981261)}', 1, '${uid(981011)}', 1, 1, 1, 1, 0, 1, 1, warehouse_id FROM app.purchase_returns WHERE company_id = '${ID.company(1)}' AND id = '${uid(981301)}';
+    INSERT INTO app.purchase_invoice_lines (company_id, invoice_id, line_no, variant_id, factor, qty, price, net_tx, value_base, warehouse_id)
+      SELECT company_id, id, 1, '${uid(981012)}', 1, 1, 1, 1, 1, warehouse_id FROM app.purchase_invoices WHERE company_id = '${ID.company(2)}' AND id = '${uid(981262)}';
+    INSERT INTO app.purchase_order_lines (company_id, order_id, line_no, variant_id, factor, qty, price, net_tx)
+      VALUES ('${ID.company(2)}', '${uid(981272)}', 1, '${uid(981012)}', 1, 2, 5, 10);
+    INSERT INTO app.purchase_receipt_lines (company_id, receipt_id, line_no, variant_id, factor, qty, price, value_base)
+      VALUES ('${ID.company(2)}', '${uid(981282)}', 1, '${uid(981012)}', 1, 2, 5, 10);
+    INSERT INTO app.landed_cost_lines (company_id, landed_cost_id, line_no, cost_type, party_id, settlement, currency, rate, amount_tx, amount_base, method)
+      SELECT '${ID.company(2)}', '${uid(981292)}', 1, 'a_c2_only', (SELECT id FROM app.parties WHERE company_id = '${ID.company(2)}' ORDER BY id LIMIT 1), 'credit', 'LYD', 1, 10, 10, 'value';`);
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 458); // R6-4A: ‏24 (ملف المورد: الشركة، المورد، المعدِّل؛ فاتورة الشراء: الشركة، الفرع، المخزن، المورد، الخزينة، مستند المخزون، مستند العكس، السند، المُرحِّل، العاكس، المنشئ، المعدِّل؛ سطرها: الشركة، الفاتورة، المتغير، الوحدة، المخزن؛ تفضيلات الأعمدة: الشركة، المستخدم؛ إعدادات الفاتورة: الشركة، المعدِّل) · R6-3C: ‏12 (التسوية: الشركة، الخزينة؛ المطابقة: الشركة، التسوية؛ سطر الكشف: الشركة، التسوية، الخزينة، المطابقة؛ سطر الدفتر المطابَق: الشركة، المطابقة، سطر القيد، التسوية) · R6-3B: ‏39 (عكس السند، سند الحساب العام، سطر التسوية، إقفال التحويل وصرف العملة، حساب المصروف وعكسه، سداد السلف وإلغاء المسير، مسودات السندات) · R6-3: ‏6 (مسودة القيد: الشركة، الفرع، القيد، طلب الموافقة؛ مسودة الافتتاح: الشركة، الفرع) · R6-2B: ‏7 (البراند: الشركة، والصنف ببراند؛ قطع التحويل: الشركة، السطر، القطعة؛ مسودة المناقلة: الوجهة؛ مسودة الطلب: الفرع) · R6-2: ‏3 (مسودة أول المدة: الشركة، المخزن، المستند) · R6-1: ‏4 (العروض 2، العدّاد 1، نوع المستند 1) · R5-7: ‏20 (اللقطة 4، التجميع 3، العلامة 1، الختم 2، القائمة 2، رموز الضريبة 1، أسعارها 2، مجموعاتها 1، قواعدها 2، لقطتها 2) · R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
+  assert.equal(fks.length, 519); // R6-4B: +61 مفتاحاً أجنبياً لأوامر الشراء والاستلام والتكاليف والمرتجع // R6-4A: ‏24 (ملف المورد: الشركة، المورد، المعدِّل؛ فاتورة الشراء: الشركة، الفرع، المخزن، المورد، الخزينة، مستند المخزون، مستند العكس، السند، المُرحِّل، العاكس، المنشئ، المعدِّل؛ سطرها: الشركة، الفاتورة، المتغير، الوحدة، المخزن؛ تفضيلات الأعمدة: الشركة، المستخدم؛ إعدادات الفاتورة: الشركة، المعدِّل) · R6-3C: ‏12 (التسوية: الشركة، الخزينة؛ المطابقة: الشركة، التسوية؛ سطر الكشف: الشركة، التسوية، الخزينة، المطابقة؛ سطر الدفتر المطابَق: الشركة، المطابقة، سطر القيد، التسوية) · R6-3B: ‏39 (عكس السند، سند الحساب العام، سطر التسوية، إقفال التحويل وصرف العملة، حساب المصروف وعكسه، سداد السلف وإلغاء المسير، مسودات السندات) · R6-3: ‏6 (مسودة القيد: الشركة، الفرع، القيد، طلب الموافقة؛ مسودة الافتتاح: الشركة، الفرع) · R6-2B: ‏7 (البراند: الشركة، والصنف ببراند؛ قطع التحويل: الشركة، السطر، القطعة؛ مسودة المناقلة: الوجهة؛ مسودة الطلب: الفرع) · R6-2: ‏3 (مسودة أول المدة: الشركة، المخزن، المستند) · R6-1: ‏4 (العروض 2، العدّاد 1، نوع المستند 1) · R5-7: ‏20 (اللقطة 4، التجميع 3، العلامة 1، الختم 2، القائمة 2، رموز الضريبة 1، أسعارها 2، مجموعاتها 1، قواعدها 2، لقطتها 2) · R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
   const SHADOWED = /^(group_member_permissions_permission_key|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|treasuries_company_id_(fkey|account_id|register_id)|dimension_set_items_company_id_definition_id_value_id|document_taxes_)/;
   // R4-3: claim الحجز بسلة أيضاً يرفضه قيد المصدر الواحد قبل المفتاح
@@ -335,6 +375,10 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.bank_match_lines') row.journal_line_id = (await su.query('SELECT id FROM app.journal_lines WHERE company_id = $1 ORDER BY id OFFSET 1 LIMIT 1', [row.company_id])).rows[0].id;
     // R6-4A: سطر الفاتورة برقم جديد، والمعدِّل يُعبر بنسخة في الشركة الثانية (المفتاح الأساسي بلا معرّف) كي لا يسبق التفردُ المفتاحَ الأجنبي
     if (fk.src === 'app.purchase_invoice_lines') row.line_no = 200 + (k % 300);
+    if (['app.purchase_order_lines', 'app.purchase_receipt_lines', 'app.landed_cost_lines', 'app.purchase_return_lines'].includes(fk.src)) row.line_no = 200 + (k % 300);
+    if (fk.src === 'app.landed_cost_types') row.code = `t${k}`;
+    if (fk.src === 'app.landed_cost_allocations' && fk.cols.includes('variant_id')) row.cost_line_no = 2;
+    if (fk.src === 'app.landed_cost_lines' && fk.cols.includes('treasury_id')) row.settlement = 'cash';
     if (fk.src === 'app.supplier_profiles' && fk.cols[0] === 'updated_by') Object.assign(row, { company_id: ID.company(2), party_id: (await su.query('SELECT id FROM app.parties WHERE company_id = $1 ORDER BY id LIMIT 1', [ID.company(2)])).rows[0].id });
     if (fk.src === 'app.document_ui_settings' && fk.cols[0] === 'updated_by') row.company_id = ID.company(2);
     if (fk.src === 'app.brands') row.name = `B${k}`; // R6-2B: الاسم فريد في الشركة
@@ -414,7 +458,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.name === 'payroll_runs_company_id_branch_id_fkey' && err.constraint === 'document_counters_company_id_branch_id_fkey') continue;
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 251); // R6-4A: ‏12 مركّبة (مورد الملف؛ فرع الفاتورة ومخزنها ومورّدها وخزينتها ومستندا مخزونها وسندها؛ فاتورة السطر ومتغيره ووحدته ومخزنه) · R6-3C: ‏8 مركّبة (خزينة التسوية، تسوية المطابقة، تسوية سطر الكشف وخزينته ومطابقته، مطابقة سطر الدفتر وسطر قيده وتسويته) · R6-3B: ‏26 مركّبة (الجداول الخمسة الجديدة، وقيد التسوية، وقيد إقفال التحويل، وحساب المصروف ومركز تكلفته وقيد عكسه، وفكّ التخصيص...) · R6-3: ‏4 مركّبة (مسودة القيد: الفرع والقيد وطلب الموافقة؛ مسودة الافتتاح: الفرع) · R6-2B: ‏5 مركّبة (الصنف ببراند، سطر التحويل، القطعة، وجهة المناقلة، فرع الطلب) · R6-2: ‏2 مركّبة (المخزن والمستند) · R5-7: ‏10 مركّبة · R5-6: ‏18 مركّبة · R5-4: ‏24 مركّبة · R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
+  assert.equal(crossed, 293); // R6-4B: +42 مفتاحاً مركّباً لأوامر الشراء والاستلام والتكاليف والمرتجع // R6-4A: ‏12 مركّبة (مورد الملف؛ فرع الفاتورة ومخزنها ومورّدها وخزينتها ومستندا مخزونها وسندها؛ فاتورة السطر ومتغيره ووحدته ومخزنه) · R6-3C: ‏8 مركّبة (خزينة التسوية، تسوية المطابقة، تسوية سطر الكشف وخزينته ومطابقته، مطابقة سطر الدفتر وسطر قيده وتسويته) · R6-3B: ‏26 مركّبة (الجداول الخمسة الجديدة، وقيد التسوية، وقيد إقفال التحويل، وحساب المصروف ومركز تكلفته وقيد عكسه، وفكّ التخصيص...) · R6-3: ‏4 مركّبة (مسودة القيد: الفرع والقيد وطلب الموافقة؛ مسودة الافتتاح: الفرع) · R6-2B: ‏5 مركّبة (الصنف ببراند، سطر التحويل، القطعة، وجهة المناقلة، فرع الطلب) · R6-2: ‏2 مركّبة (المخزن والمستند) · R5-7: ‏10 مركّبة · R5-6: ‏18 مركّبة · R5-4: ‏24 مركّبة · R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });

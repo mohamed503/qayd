@@ -75,6 +75,8 @@ for (const t of ['payment_reversals', 'account_vouchers', 'treasury_exchanges', 
 for (const t of ['bank_reconciliations', 'bank_matches', 'bank_statement_lines', 'bank_match_lines']) LEDGER[t] = ['tenant'];
 // R6-4A: فواتير الشراء وملفات الموردين وتخصيص الأعمدة
 for (const t of ['supplier_profiles', 'purchase_invoices', 'purchase_invoice_lines', 'user_ui_prefs', 'document_ui_settings']) LEDGER[t] = ['tenant'];
+// R6-4B: أوامر الشراء، أذونات الاستلام، التكاليف الإضافية، ومرتجع المشتريات
+for (const t of ['purchase_orders', 'purchase_order_lines', 'purchase_receipts', 'purchase_receipt_lines', 'landed_cost_types', 'landed_costs', 'landed_cost_invoices', 'landed_cost_lines', 'landed_cost_allocations', 'purchase_returns', 'purchase_return_lines']) LEDGER[t] = ['tenant'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],

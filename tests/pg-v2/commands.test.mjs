@@ -160,6 +160,30 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'ui.set_prefs', { screen: 'purchase_invoice', prefs: { columns: ['item', 'qty', 'price'], density: 'compact' } }, { action: 'ui_prefs_saved', entity: 'user_ui_prefs' });
   await run(boss, 'invoice_settings.set', { kind: 'purchase_invoice', settings: { required_columns: ['item', 'qty', 'price'], require_supplier_no: true } },
     { action: 'invoice_settings_set', entity: 'document_ui_settings' });
+  // R6-4B: أبعاد المتغير، أمر الشراء، إذن الاستلام، التكاليف الإضافية، ومرتجع المشتريات (17 أمراً)
+  await run(boss, 'catalog.set_variant_measures', { variant: v2, weight_kg: 1.5, volume_m3: 0.02 }, { action: 'variant_measures_set', entity: 'product_variant' });
+  const po1 = await run(boss, 'po.save', { branch: ID.branch(1), warehouse: W, supplier: supX.id, date: today, lines: [{ variant: v2, qty: 4, price: 3 }] }, { action: 'purchase_order_saved', entity: 'purchase_order' });
+  await run(boss, 'po.approve', { order: po1.id, version: 1 }, { action: 'purchase_order_approved', entity: 'purchase_order' });
+  const poDel = await run(boss, 'po.save', { branch: ID.branch(1), warehouse: W, date: today, lines: [] }, { action: 'purchase_order_saved', entity: 'purchase_order' });
+  await run(boss, 'po.delete', { order: poDel.id, version: 1 }, { action: 'purchase_order_deleted', entity: 'purchase_order' });
+  const gr1 = await run(boss, 'gr.save', { branch: ID.branch(1), warehouse: W, supplier: supX.id, order: po1.id, date: today, lines: [{ variant: v2, qty: 2, price: 3, order_line: 1 }] }, { action: 'purchase_receipt_saved', entity: 'purchase_receipt' });
+  await run(boss, 'gr.post', { receipt: gr1.id, version: 1 }, { action: 'purchase_receipt_posted', entity: 'purchase_receipt' });
+  await run(boss, 'gr.reverse', { receipt: gr1.id, version: 2, reason: 'عكس استلام C1' }, { action: 'purchase_receipt_reversed', entity: 'purchase_receipt' });
+  const grDel = await run(boss, 'gr.save', { branch: ID.branch(1), warehouse: W, date: today, lines: [] }, { action: 'purchase_receipt_saved', entity: 'purchase_receipt' });
+  await run(boss, 'gr.delete', { receipt: grDel.id, version: 1 }, { action: 'purchase_receipt_deleted', entity: 'purchase_receipt' });
+  await run(boss, 'po.close', { order: po1.id, version: 2, reason: 'إغلاق متبقي C1' }, { action: 'purchase_order_closed', entity: 'purchase_order' });
+  const piB = await run(boss, 'purchases.save', { branch: ID.branch(1), warehouse: W, supplier: supX.id, date: today, supplier_no: 'C1-PIB', lines: [{ variant: v2, qty: 4, price: 5 }] }, { action: 'purchase_draft_saved', entity: 'purchase_invoice' });
+  await run(boss, 'purchases.post', { invoice: piB.id, version: 1 }, { action: 'purchase_invoice_posted', entity: 'purchase_invoice' });
+  const lc1 = await run(boss, 'lc.save', { branch: ID.branch(1), date: today, invoices: [piB.id], lines: [{ cost_type: 'freight', party: supX.id, settlement: 'credit', currency: 'LYD', amount: 4, method: 'value' }] }, { action: 'landed_cost_saved', entity: 'landed_cost' });
+  await run(boss, 'lc.post', { landed_cost: lc1.id, version: 1 }, { action: 'landed_cost_posted', entity: 'landed_cost' });
+  await run(boss, 'lc.reverse', { landed_cost: lc1.id, version: 2, reason: 'عكس تكلفة C1' }, { action: 'landed_cost_reversed', entity: 'landed_cost' });
+  const lcDel = await run(boss, 'lc.save', { branch: ID.branch(1), date: today, invoices: [], lines: [] }, { action: 'landed_cost_saved', entity: 'landed_cost' });
+  await run(boss, 'lc.delete', { landed_cost: lcDel.id, version: 1 }, { action: 'landed_cost_deleted', entity: 'landed_cost' });
+  const pr1 = await run(boss, 'purchase_returns.save', { invoice: piB.id, warehouse: W, date: today, reason: 'تالف C1', lines: [{ invoice_line_no: 1, qty: 1 }] }, { action: 'purchase_return_saved', entity: 'purchase_return' });
+  await run(boss, 'purchase_returns.post', { return: pr1.id, version: 1 }, { action: 'purchase_return_posted', entity: 'purchase_return' });
+  await run(boss, 'purchase_returns.reverse', { return: pr1.id, version: 2, reason: 'عكس مرتجع C1' }, { action: 'purchase_return_reversed', entity: 'purchase_return' });
+  const prDel = await run(boss, 'purchase_returns.save', { invoice: piB.id, warehouse: W, date: today, lines: [] }, { action: 'purchase_return_saved', entity: 'purchase_return' });
+  await run(boss, 'purchase_returns.delete', { return: prDel.id, version: 1 }, { action: 'purchase_return_deleted', entity: 'purchase_return' });
   await run(boss, 'stock.writedown_reverse', { warehouse: W, variant: v2, amount: 1, reason: 'تعافى السعر' }, { action: 'stock_writedown_reversed', entity: 'stock_writedown' });
   // R4-3: الزبائن والحجوزات
   const cus = await run(boss, 'customers.create', { name: 'زبون', phone: '0911111111', branch: ID.branch(1) }, { action: 'customer_created', entity: 'customer' });

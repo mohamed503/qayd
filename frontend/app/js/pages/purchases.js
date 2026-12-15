@@ -16,7 +16,7 @@ import { pickItems } from '../components/item-picker.js';
 import { accountingError } from '../labels.js';
 import { icon } from '../icons.js';
 import { money, dateOnly, dateTime } from '../format.js';
-import { printSheetA4, printReceipt80mm } from '../print.js';
+import { printPurchaseDoc, printMenuItems } from '../print-doc.js';
 import { base, loadWarehouses, loadAll, today, qty, num, trackingChip } from './inventory-common.js';
 import { searchBar, query, treasuryOptions } from './finance-common.js';
 
@@ -196,6 +196,10 @@ registerPage('purchase-invoices', (container) => {
       price: l.price == null ? NaN : Number(l.price), disc: g > 0 && dAmt > 0 ? Math.round((dAmt / g) * 10000) / 100 : 0, tax: Number(l.tax || 0),
       warehouse: l.warehouse || null, note: l.note || '', tracking: l.track_serial ? 'serial' : l.track_lot ? 'lot' : 'none', expiry: false,
       lots: (l.lots || []).map((x) => ({ lot_no: x.lot_no, expiry: x.expiry || '', qty: Number(x.qty) })), serials: l.serials || [], lastPrice: undefined,
+      receipt: l.receipt || null, receipt_line: l.receipt_line || null, receiptNumber: l.receipt_number || null,
+      receiptPrice: l.receipt_price != null ? Number(l.receipt_price) : null,
+      priceDeviation: l.price_deviation_pct != null ? Number(l.price_deviation_pct) : null,
+      overrideReason: l.match_override_reason || null, returnedQty: Number(l.returned_qty || 0),
     };
   }
 
@@ -283,7 +287,8 @@ registerPage('purchase-invoices', (container) => {
     const r = rateNow();
     const bad = doc.lines.filter((l) => !lineOk(l)).length;
     const noNeeded = settings.settings.require_supplier_no && !doc.supplierNo.trim();
-    const postable = doc.lines.length && !bad && doc.supplier && !noNeeded && !doc.dup?.duplicate && (doc.currency === 'LYD' || doc.basis !== 'actual' || fin(doc.rate));
+    const cashNoTreasury = doc.settlement === 'cash' && !doc.treasury;
+    const postable = doc.lines.length && !bad && doc.supplier && !noNeeded && !doc.dup?.duplicate && !cashNoTreasury && (doc.currency === 'LYD' || doc.basis !== 'actual' || fin(doc.rate));
     return { T, r, bad, noNeeded, postable };
   }
   function tbar({ T, r }) {
@@ -350,6 +355,7 @@ registerPage('purchase-invoices', (container) => {
     if (bad) return h('div.qd-inv-warn', {}, `${bad === 1 ? 'بند واحد ينقصه' : `${bad} بنود ينقصها`} الكمية أو السعر أو التتبع. تُحفظ كمسودة، والترحيل ينتظر إكمالها.`);
     if (!doc.supplier) return h('div.qd-inv-warn', {}, 'اختر المورد قبل الترحيل.');
     if (noNeeded) return h('div.qd-inv-warn', {}, 'رقم فاتورة المورد إلزامي في إعدادات الشركة.');
+    if (doc.settlement === 'cash' && !doc.treasury) return h('div.qd-inv-warn', {}, 'اختر الخزينة من تبويب «السداد» للفاتورة النقدية.');
     if (doc.currency !== 'LYD' && doc.basis === 'actual' && !fin(doc.rate)) return h('div.qd-inv-warn', {}, 'أدخل سعر الصرف الفعلي.');
     return doc.lines.length ? h('div.qd-inv-ok', {}, 'كل البنود مكتملة وجاهزة للترحيل.') : h('div.qd-muted', {}, 'أضف أصنافاً من السطر الأخير في الجدول.');
   }
@@ -358,21 +364,19 @@ registerPage('purchase-invoices', (container) => {
   function topBar(postable) {
     const nav = (id, label, glyph) => h('button.qd-btn-secondary.qd-pi-nav', { type: 'button', disabled: !id, 'aria-label': label, title: label,
       on: { click: async () => { if (id && await leaveOk()) openDoc(id); } } }, glyph);
-    const printItems = [
-      { label: 'فاتورة A4', onClick: () => printDoc('a4') },
-      { label: 'إيصال 80mm', onClick: () => printDoc('receipt') },
-      { label: 'إذن استلام بدون أسعار', onClick: () => printDoc('grn') },
-      { label: 'رمز QR (قريباً)', disabled: true, title: 'يُضاف مع الطباعة الموحدة في الجزء ب' },
-    ];
+    const printItems = printMenuItems((k) => printDoc(k), { a4Label: 'فاتورة A4', showNoPrice: true });
     const links = doc.links || {};
     const entries = (links.entries || []).length;
+    const receipts = links.receipts || [];
+    const retList = links.return_list || [];
     const secondary = doc.status === 'draft' ? [
-      canEdit ? { label: 'من استلام', disabled: true, title: 'يأتي مع أوامر الشراء والاستلام في الجزء ب' } : null,
+      canEdit ? { label: 'من استلام', onClick: fromReceiptDialog } : null,
       doc.lines.length ? { label: 'تكرار الفاتورة', onClick: duplicate } : null,
       doc.id && canEdit ? { label: 'حذف المسودة', onClick: remove } : null,
     ] : [
+      receipts.length ? { label: `الاستلام (${receipts.length})`, onClick: () => openLinkedList('أذونات الاستلام المرتبطة', receipts, '#/purchases/receipts') } : null,
       { label: `التكاليف الإضافية (${links.landed_costs || 0})`, onClick: () => { tab = 'lc'; paint(); } },
-      { label: `المرتجع (${links.returns || 0})`, disabled: true, title: 'مرتجع الشراء يأتي في الجزء ب' },
+      { label: `المرتجع (${links.returns || 0})`, onClick: () => openReturnsSmart(retList) },
       { label: `القيد (${entries})`, onClick: () => { tab = 'log'; paint(); } },
       canEdit ? { label: 'تكرار الفاتورة', onClick: duplicate } : null,
       doc.status === 'posted' && canEdit ? { label: 'عكس الفاتورة', onClick: reverse, danger: true } : null,
@@ -428,7 +432,7 @@ registerPage('purchase-invoices', (container) => {
   }
   function curSelect() {
     const curs = [...new Set(['LYD', 'USD', 'EUR', ...(doc.currency ? [doc.currency] : []), ...treasuries.map((t) => t.currency)])];
-    return h('select.qd-pi-cur', { disabled: ro(), 'aria-label': 'العملة', on: { change: (e) => { doc.currency = e.target.value; if (doc.currency === 'LYD') doc.rate = NaN; touch(); paint(); } } },
+    return h('select.qd-pi-cur', { disabled: ro(), 'aria-label': 'العملة', on: { change: (e) => { doc.currency = e.target.value; if (doc.currency === 'LYD') doc.rate = NaN; doc.advances = []; doc.treasury = ''; touch(); paint(); } } },
       ...curs.map((c) => h('option', { value: c, selected: doc.currency === c }, c === 'LYD' ? 'دينار' : c)));
   }
   function rateBox() {
@@ -459,7 +463,10 @@ registerPage('purchase-invoices', (container) => {
     const tracked = doc.lines.some((l) => l.tracking !== 'none');
     const rows = doc.lines.map((l, i) => h(`tr${lineOk(l) ? '' : '.qd-je-badline'}`, { 'data-i': String(i) },
       h('td.qd-muted', {}, String(i + 1)),
-      h('td.qd-pi-item', {}, h('div.qd-inv-name', {}, l.label ? `${l.name} — ${l.label}` : l.name), l.code ? h('div.qd-muted.qd-inv-sub', {}, h('span.qd-code', { dir: 'ltr' }, l.code)) : null),
+      h('td.qd-pi-item', {}, h('div.qd-inv-name', {}, l.label ? `${l.name} — ${l.label}` : l.name),
+        l.code ? h('div.qd-muted.qd-inv-sub', {}, h('span.qd-code', { dir: 'ltr' }, l.code)) : null,
+        l.receipt ? h('div.qd-inv-sub', {}, h('span.qd-chip', {}, `من استلام ${l.receiptNumber || ''}`),
+          l.priceDeviation > 0 ? h('span.qd-chip.qd-chip-warn', {}, ` انحراف ${l.priceDeviation}%`) : null) : null),
       ...cols.map((c) => h(`td.qd-pi-c-${c.key}`, { 'data-label': c.label }, lineCell(l, c))),
       tracked ? h('td', { 'data-label': 'التتبع' }, trackingButton(l, dis)) : null,
       h('td.qd-pi-del', {}, dis ? null : h('button.qd-link-btn', { type: 'button', 'aria-label': `حذف السطر ${i + 1}`, on: { click: () => { doc.lines.splice(i, 1); touch(); paint(); } } }, '✕'))));
@@ -775,9 +782,79 @@ registerPage('purchase-invoices', (container) => {
 
   // ——— التبويبات الأخرى ———
   function landedView() {
+    const listLc = doc.links?.landed_cost_list || [];
     return h('div.qd-inv-je', {},
-      h('p', {}, 'التكاليف الإضافية (الشحن، الجمارك، التخليص، التأمين...) تدخل تكلفة المخزون حسب معيار IAS 2، وتُوزَّع على الأصناف بخمس طرق: بالقيمة (الافتراضي)، بالكمية، بالوزن، بالحجم، أو يدوياً.'),
-      h('p.qd-muted', {}, 'سندات التكاليف الإضافية تأتي في الجزء ب، وتظهر هنا مرتبطة بهذه الفاتورة.'));
+      h('p', {}, 'التكاليف الإضافية (الشحن، الجمارك، التخليص، المناولة) تُرسمل على تكلفة المخزون وفق IAS 2 بخمس طرق توزيع: القيمة، الكمية، الوزن، الحجم، أو يدوياً.'),
+      doc.status === 'posted' && canEdit ? h('p', {}, h('button.qd-btn-primary', { type: 'button', on: { click: () => { window.location.hash = `#/purchases/landed-costs?invoice=${doc.id}`; } } }, '+ سند تكاليف إضافية لهذه الفاتورة')) : null,
+      listLc.length ? h('ul.qd-inv-log', {}, ...listLc.map((x) => h('li', {},
+        h('span.qd-code', { dir: 'ltr' }, x.number || 'مسودة'), ` · ${dateOnly(x.date)} · ${money(x.total_base)} د.ل · `,
+        h('a', { href: `#/purchases/landed-costs?open=${x.id}` }, 'فتح السند'))))
+        : h('p.qd-muted', {}, 'لا سندات تكاليف إضافية مرتبطة بهذه الفاتورة بعد.'));
+  }
+
+  async function openLinkedList(title, items, baseHash) {
+    if (items.length === 1) { window.location.hash = `${baseHash}?open=${items[0].id}`; return; }
+    await openDialog((panel, close) => mount(panel, [
+      h('h2', {}, title),
+      h('div.qd-inv-choices', {}, ...items.map((x) => h('button.qd-btn-secondary', { type: 'button', on: { click: () => { close(); window.location.hash = `${baseHash}?open=${x.id}`; } } },
+        `${x.number || 'مستند'} · ${x.date ? dateOnly(x.date) : ''}`))),
+      h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close() } }, 'إغلاق')),
+    ]));
+  }
+
+  async function openReturnsSmart(retList) {
+    if (!retList.length) {
+      if (doc.status === 'posted' && canEdit) window.location.hash = `#/purchases/returns?invoice=${doc.id}`;
+      else toast('لا مرتجعات على هذه الفاتورة.');
+      return;
+    }
+    if (retList.length === 1 && doc.status !== 'posted') { window.location.hash = `#/purchases/returns?open=${retList[0].id}`; return; }
+    await openDialog((panel, close) => mount(panel, [
+      h('h2', {}, 'مرتجعات الفاتورة'),
+      h('div.qd-inv-choices', {}, ...retList.map((x) => h('button.qd-btn-secondary', { type: 'button', on: { click: () => { close(); window.location.hash = `#/purchases/returns?open=${x.id}`; } } },
+        `${x.number || 'مسودة'} · ${dateOnly(x.date)} · ${money(x.total_tx)} ${curName(doc.currency)}`))),
+      h('div.qd-modal-actions', {},
+        doc.status === 'posted' && canEdit ? h('button.qd-btn-primary', { type: 'button', on: { click: () => { close(); window.location.hash = `#/purchases/returns?invoice=${doc.id}`; } } }, '+ مرتجع جديد') : null,
+        h('button.qd-btn-secondary', { type: 'button', on: { click: () => close() } }, 'إغلاق')),
+    ]));
+  }
+
+  async function fromReceiptDialog() {
+    if (!doc.supplier) { toast('اختر المورد أولاً لإظهار أذونات الاستلام المفتوحة له.', { kind: 'error' }); return; }
+    let items = [];
+    try {
+      const res = await list(`${base()}/open-receipt-lines?supplier=${doc.supplier}`);
+      items = (res.items || []).filter((x) => x.currency === doc.currency);
+    } catch (err) { toast(err.message, { kind: 'error' }); return; }
+    if (!items.length) { toast('لا سطور استلام غير مفوترة لهذا المورد بهذه العملة.'); return; }
+    const picked = new Set();
+    const got = await openDialog((panel, close) => mount(panel, [
+      h('h2', {}, 'إدراج أصناف من أذن استلام'),
+      h('p.qd-muted', {}, 'اختر السطور غير المفوترة لتطابق الفاتورة مع الاستلام (المطابقة الثلاثية).'),
+      h('div.qd-table-wrap', {}, h('table.qd-table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'الاستلام'), h('th', {}, 'الصنف'), h('th', {}, 'المتبقي'), h('th', {}, 'سعر الاستلام'))),
+        h('tbody', {}, ...items.map((it, idx) => h('tr', {},
+          h('td', {}, h('input', { type: 'checkbox', on: { change: (e) => { if (e.target.checked) picked.add(idx); else picked.delete(idx); } } })),
+          h('td', {}, h('span.qd-code', { dir: 'ltr' }, it.receipt_number)),
+          h('td', {}, it.label ? `${it.product_name} — ${it.label}` : it.product_name),
+          h('td', {}, `${qty(it.uninvoiced_qty)} ${it.unit_name || it.base_unit}`),
+          h('td', {}, money(it.price))))))),
+      h('div.qd-modal-actions', {},
+        h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(null) } }, 'إلغاء'),
+        h('button.qd-btn-primary', { type: 'button', on: { click: () => close([...picked].map((i) => items[i])) } }, 'إدراج المختار')),
+    ]));
+    if (!got?.length) return;
+    for (const it of got) {
+      doc.lines.push({
+        variant: it.variant_id, unit: it.unit_id || null, units: [], unitName: it.unit_name || it.base_unit,
+        factor: Number(it.factor || 1), baseUnit: it.base_unit, name: it.product_name, label: it.label, code: '',
+        qty: Number(it.uninvoiced_qty), bonus: 0, price: Number(it.price), disc: 0, tax: 0, warehouse: it.warehouse_id || null,
+        note: '', tracking: 'none', expiry: false, lots: [], serials: [], lastPrice: undefined, avail: undefined,
+        receipt: it.receipt_id, receipt_line: Number(it.line_no), receiptNumber: it.receipt_number, receiptPrice: Number(it.price),
+      });
+    }
+    touch(); paint();
+    toast(`أُدرج ${got.length} سطر من الاستلام.`);
   }
 
   function payView(T) {
@@ -883,6 +960,7 @@ registerPage('purchase-invoices', (container) => {
         ...(l.warehouse ? { warehouse: l.warehouse } : {}), ...(l.note.trim() ? { note: l.note.trim() } : {}),
         ...(l.tracking === 'lot' && l.lots.length ? { lots: l.lots.map((x) => ({ lot_no: x.lot_no, ...(x.expiry ? { expiry: x.expiry } : {}), qty: x.qty })) } : {}),
         ...(l.tracking === 'serial' && l.serials.length ? { serials: l.serials } : {}),
+        ...(l.receipt ? { receipt: l.receipt, receipt_line: l.receipt_line } : {}),
       })),
     };
   }
@@ -924,8 +1002,13 @@ registerPage('purchase-invoices', (container) => {
     if (!ok) return;
     if ((doc.dirty || !doc.id) && !(await save())) return;
     let res = await run('purchases.post', { invoice: doc.id, version: doc.version }, { mfa: true });
-    if (res?.error?.details?.reason === 'FX_RATE_DEVIATION') {
-      const why = await reasonDialog({ title: 'سعر الصرف خارج الحد', message: 'السعر الفعلي يبتعد عن السعر المرجعي أكثر من حد سياسة العملة. اكتب السبب (مثل: سعر الحوالة الفعلي)، ويلزم التحقق الثنائي.', confirmLabel: 'ترحيل بالسبب' });
+    if (res?.error?.details?.reason === 'FX_RATE_DEVIATION' || res?.error?.details?.reason === 'MATCH_PRICE_DEVIATION') {
+      const isMatch = res.error.details.reason === 'MATCH_PRICE_DEVIATION';
+      const why = await reasonDialog({
+        title: isMatch ? 'سعر الفاتورة خارج سماحية المطابقة' : 'سعر الصرف خارج الحد',
+        message: isMatch ? 'سعر أحد الأصناف يختلف عن سعر أذن الاستلام بأكثر من نسبة السماحية المعتمدة. اكتب سبب التجاوز، ويلزم التحقق الثنائي.' : 'السعر الفعلي يبتعد عن السعر المرجعي أكثر من حد سياسة العملة. اكتب السبب (مثل: سعر الحوالة الفعلي)، ويلزم التحقق الثنائي.',
+        confirmLabel: 'ترحيل بالسبب',
+      });
       if (!why) return;
       res = await run('purchases.post', { invoice: doc.id, version: doc.version, reason: why }, { mfa: true });
     }
@@ -969,23 +1052,15 @@ registerPage('purchase-invoices', (container) => {
     const rows = doc.lines.map((l, i) => (priced
       ? [i + 1, l.label ? `${l.name} — ${l.label}` : l.name, l.unitName, qty(l.qty), qty(l.bonus), money(l.price), money(discAmt(l)), money(netOf(l))]
       : [i + 1, l.label ? `${l.name} — ${l.label}` : l.name, l.unitName, qty(l.qty), qty(l.bonus), whName(l.warehouse || doc.warehouse)]));
-    const table = h('table.qd-pi-ptable', {}, h('thead', {}, h('tr', {}, ...head.map((x) => h('th', {}, x)))), h('tbody', {}, ...rows.map((r) => h('tr', {}, ...r.map((x) => h('td', {}, String(x)))))));
     const sums = priced ? h('div.qd-pi-psum', {}, h('div', {}, `قيمة الأصناف ${money(T.goods)}`), T.tax ? h('div', {}, `الضريبة ${money(T.tax)}`) : null, h('b', {}, `الإجمالي ${money(T.total)} ${curName(doc.currency)}`)) : null;
     const signs = kind === 'grn' ? h('div.qd-pi-psign', {}, h('div', {}, 'المستلم: ____________'), h('div', {}, 'أمين المخزن: ____________')) : null;
-    const body = [h('div.qd-pi-phead', {}, h('h2', {}, title), statusChip(doc.status)), h('div.qd-pi-pmeta', {}, ...meta.map(([k, v]) => h('div', {}, h('span', {}, `${k}: `), h('b', {}, v)))), table, sums, signs];
-    const sheet = kind === 'receipt' ? printReceipt80mm(...body) : printSheetA4(...body);
-    sheet.classList.add('qd-print-active', 'qd-pi-print');
-    document.body.appendChild(sheet);
-    const done = () => { sheet.remove(); window.removeEventListener('afterprint', done); };
-    window.addEventListener('afterprint', done);
-    window.print();
-    setTimeout(done, 60000);
+    printPurchaseDoc({ kind, title, statusChip: statusChip(doc.status), meta, head, rows, sums, signs });
   }
 
   // ——— إعدادات المدير (عامة للشركة) ———
   async function settingsDialog() {
     await lookups().catch(() => {});
-    const s = { required_columns: [], hidden_columns: [], require_supplier_no: false, default_settlement: 'credit', default_rate_basis: 'official', print_format: 'a4', show_last_price: true, ...settings.settings };
+    const s = { required_columns: [], hidden_columns: [], require_supplier_no: false, default_settlement: 'credit', default_rate_basis: 'official', print_format: 'a4', show_last_price: true, match_tolerance_pct: 0, ...settings.settings };
     const got = await openDialog((panel, close) => {
       const colRow = (c) => h('div.qd-inv-unit-row', {}, h('span', {}, c.label),
         h('select.qd-inv-mini', { 'aria-label': `عمود ${c.label}`, on: { change: (e) => {
@@ -1000,6 +1075,7 @@ registerPage('purchase-invoices', (container) => {
         sel('الدفع الافتراضي', 'default_settlement', [['credit', 'آجل'], ['cash', 'نقداً']]),
         sel('أساس سعر الصرف الافتراضي', 'default_rate_basis', Object.entries(BASIS)),
         sel('شكل الطباعة الافتراضي', 'print_format', [['a4', 'A4'], ['receipt80', 'إيصال 80mm']]),
+        h('label.qd-inv-field', {}, h('span', {}, 'سماحية فرق سعر المطابقة الثلاثية (%)'), h('input.qd-inv-num', { inputmode: 'decimal', dir: 'ltr', value: String(s.match_tolerance_pct ?? 0), on: { change: (e) => { const v = num(e.target.value); s.match_tolerance_pct = fin(v) && v >= 0 ? v : 0; } } })),
         h('fieldset.qd-inv-fs', {}, h('legend', {}, 'الأعمدة الاختيارية'), ...COLS.filter((c) => !c.fixed).map(colRow)),
         h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(undefined) } }, 'إلغاء'),
           h('button.qd-btn-primary', { type: 'button', on: { click: () => close(s) } }, 'حفظ'))]);
@@ -1023,5 +1099,7 @@ registerPage('purchase-invoices', (container) => {
   };
   document.addEventListener('keydown', onKey);
 
-  showList();
+  const qs = new URLSearchParams((window.location.hash.split('?')[1] || ''));
+  if (qs.get('open')) openDoc(qs.get('open'));
+  else showList();
 });

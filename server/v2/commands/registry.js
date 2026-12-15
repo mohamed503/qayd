@@ -73,8 +73,20 @@ const openingLine = object({ variant: uuid, unit: optional(uuid), qty, cost: opt
 // R6-4: سطر فاتورة الشراء (كل حقل عدا الصنف اختياري في المسودة)، وسعر الصرف الفعلي، وعروض الأعمدة
 const purchaseLine = object({ variant: uuid, unit: optional(uuid), qty: optional(qty), bonus: optional(money), price: optional(money), discount: optional(money),
   tax: optional(money), warehouse: optional(uuid), note: optional(text(1, 200)), lots: optional(list(object({ lot_no: code, expiry: optional(dateText), qty }), 200)),
-  serials: optional(list(code, 1000)) });
+  serials: optional(list(code, 1000)), receipt: optional(uuid), receipt_line: optional(int(1, 500)), override_reason: optional(text(3, 300)) });
 const fxRate = (v, f) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e10 && Math.abs(Math.round(v * 1e10) - v * 1e10) < 1e-3 ? v : bad(f));
+const poLine = object({ variant: uuid, unit: optional(uuid), qty: optional(qty), price: optional(money), discount: optional(money), note: optional(text(1, 200)) });
+const grLine = object({ variant: uuid, unit: optional(uuid), qty: optional(qty), bonus: optional(money), price: optional(money), discount: optional(money),
+  order_line: optional(int(1, 500)), warehouse: optional(uuid), note: optional(text(1, 200)),
+  lots: optional(list(object({ lot_no: code, expiry: optional(dateText), qty }), 200)), serials: optional(list(code, 1000)) });
+const lcManualItem = object({ invoice: uuid, line_no: int(1, 500), amount: money });
+const lcLine = object({ cost_type: key, party: optional(uuid), settlement: optional(oneOf('credit', 'cash')), treasury: optional(uuid),
+  currency: match(/^[A-Z]{3}$/), rate_basis: optional(oneOf('official', 'market', 'actual')), rate: optional(fxRate), amount: positive,
+  method: optional(oneOf('value', 'qty', 'weight', 'volume', 'manual')), manual: optional(list(lcManualItem, 500)), note: optional(text(1, 200)) });
+const prLine = object({ invoice_line_no: int(1, 500), qty, warehouse: optional(uuid),
+  lots: optional(list(object({ lot: optional(uuid), lot_no: optional(code), expiry: optional(dateText), qty }), 200)),
+  serials: optional(list(serialOut, 1000)), note: optional(text(1, 200)) });
+const positiveMeasure = (v, f) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e8 ? v : bad(f));
 const colKey = match(/^[a-z][a-z0-9_]{0,29}$/);
 const widthsMap = (v, f) => {
   if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).length > 40) bad(f);
@@ -243,9 +255,35 @@ export const COMMANDS = {
   'purchases.post': company({ invoice: uuid, version: int(1, 2 ** 31 - 1), reason }),
   'purchases.reverse': company({ invoice: uuid, version: int(1, 2 ** 31 - 1), reason: required, date: optional(dateText) }),
   'ui.set_prefs': company({ screen: match(/^[a-z][a-z0-9_.]{2,39}$/), prefs: object({ columns: optional(list(colKey, 40)), widths: optional(widthsMap), density: optional(oneOf('compact', 'normal')) }) }),
-  'invoice_settings.set': company({ kind: oneOf('purchase_invoice'), version: optional(int(1, 2 ** 31 - 1)), settings: object({ required_columns: optional(list(colKey, 40)),
+  'invoice_settings.set': company({ kind: oneOf('purchase_invoice', 'purchase_order', 'purchase_receipt', 'landed_cost', 'purchase_return'),
+    version: optional(int(1, 2 ** 31 - 1)), settings: object({ required_columns: optional(list(colKey, 40)),
     hidden_columns: optional(list(colKey, 40)), require_supplier_no: optional(flag), default_settlement: optional(oneOf('credit', 'cash')),
-    default_rate_basis: optional(oneOf('official', 'market', 'actual')), print_format: optional(oneOf('a4', 'receipt80')), show_last_price: optional(flag) }) }),
+    default_rate_basis: optional(oneOf('official', 'market', 'actual')), print_format: optional(oneOf('a4', 'receipt80')), show_last_price: optional(flag),
+    match_tolerance_pct: optional(money), default_lc_method: optional(oneOf('value', 'qty', 'weight', 'volume', 'manual')) }) }),
+  // R6-4 الجزء ب: أبعاد المتغير (وزن/حجم)، أوامر الشراء، أذونات الاستلام، التكاليف الإضافية، ومرتجع المشتريات
+  'catalog.set_variant_measures': company({ variant: uuid, weight_kg: optional(positiveMeasure), volume_m3: optional(positiveMeasure) }),
+  'po.save': company({ order: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, warehouse: uuid, supplier: optional(uuid),
+    date: dateText, expected_date: optional(dateText), currency: optional(match(/^[A-Z]{3}$/)), rate_basis: optional(oneOf('official', 'market', 'actual')),
+    rate: optional(fxRate), rate_reference: optional(text(1, 120)), note: optional(text(1, 500)), lines: list(poLine, 500) }),
+  'po.delete': company({ order: uuid, version: int(1, 2 ** 31 - 1) }),
+  'po.approve': company({ order: uuid, version: int(1, 2 ** 31 - 1) }),
+  'po.close': company({ order: uuid, version: int(1, 2 ** 31 - 1), reason: required }),
+  'gr.save': company({ receipt: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, warehouse: uuid, supplier: optional(uuid),
+    order: optional(uuid), date: dateText, currency: optional(match(/^[A-Z]{3}$/)), rate_basis: optional(oneOf('official', 'market', 'actual')),
+    rate: optional(fxRate), rate_reference: optional(text(1, 120)), note: optional(text(1, 500)), lines: list(grLine, 500) }),
+  'gr.delete': company({ receipt: uuid, version: int(1, 2 ** 31 - 1) }),
+  'gr.post': company({ receipt: uuid, version: int(1, 2 ** 31 - 1) }),
+  'gr.reverse': company({ receipt: uuid, version: int(1, 2 ** 31 - 1), reason: required, date: optional(dateText) }),
+  'lc.save': company({ landed_cost: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, date: dateText,
+    note: optional(text(1, 500)), invoices: optional(list(uuid, 50)), lines: optional(list(lcLine, 100)) }),
+  'lc.delete': company({ landed_cost: uuid, version: int(1, 2 ** 31 - 1) }),
+  'lc.post': company({ landed_cost: uuid, version: int(1, 2 ** 31 - 1), reason }),
+  'lc.reverse': company({ landed_cost: uuid, version: int(1, 2 ** 31 - 1), reason: required, date: optional(dateText) }),
+  'purchase_returns.save': company({ return: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), invoice: uuid, warehouse: optional(uuid),
+    date: dateText, reason: optional(text(1, 300)), note: optional(text(1, 500)), lines: list(prLine, 500) }),
+  'purchase_returns.delete': company({ return: uuid, version: int(1, 2 ** 31 - 1) }),
+  'purchase_returns.post': company({ return: uuid, version: int(1, 2 ** 31 - 1), reason }),
+  'purchase_returns.reverse': company({ return: uuid, version: int(1, 2 ** 31 - 1), reason: required, date: optional(dateText) }),
   'customers.create': company({ name, phone, branch: uuid }),
   'customers.update': company({ customer: uuid, name, phone, verified: flag, reason }, { needsVersion: true }),
   'reservations.reserve': company({ branch: uuid, warehouse: uuid, customer: uuid, source: oneOf('phone', 'whatsapp', 'facebook', 'walk_in', 'storefront', 'other'),

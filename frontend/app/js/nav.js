@@ -24,8 +24,11 @@ export const TABS = [
     key: 'purchases', label: 'المشتريات', icon: 'truck', permissions: ['procurement.view', 'procurement.return', 'inventory.receive'],
     sections: [
       { key: 'purchases-suppliers', label: 'الموردون', path: '#/purchases/suppliers', page: 'suppliers', batch: 'R6-4 الجزء أ', permissions: ['procurement.view', 'procurement.manage_suppliers', 'inventory.receive'] },
-      { key: 'purchases-orders', label: 'أوامر الشراء والاستلام', path: '#/purchases/orders', page: 'placeholder', batch: 'R6-4' },
+      { key: 'purchases-orders', label: 'أوامر الشراء', path: '#/purchases/orders', page: 'purchase-orders', batch: 'R6-4 الجزء ب', permissions: ['inventory.receive'] },
+      { key: 'purchases-receipts', label: 'أذونات الاستلام', path: '#/purchases/receipts', page: 'purchase-receipts', batch: 'R6-4 الجزء ب', permissions: ['inventory.receive'] },
       { key: 'purchases-invoices', label: 'فواتير الشراء', path: '#/purchases/invoices', page: 'purchase-invoices', batch: 'R6-4 الجزء أ', permissions: ['inventory.receive'] },
+      { key: 'purchases-landed-costs', label: 'التكاليف الإضافية', path: '#/purchases/landed-costs', page: 'landed-costs', batch: 'R6-4 الجزء ب', permissions: ['inventory.receive'] },
+      { key: 'purchases-returns', label: 'مرتجع المشتريات', path: '#/purchases/returns', page: 'purchase-returns', batch: 'R6-4 الجزء ب', permissions: ['inventory.receive'] },
     ],
   },
   {
@@ -86,7 +89,8 @@ export function flatSections() {
 }
 
 export function sectionForPath(path) {
-  return flatSections().find((s) => s.path === path);
+  const basePath = String(path || '').split('?')[0];
+  return flatSections().find((s) => s.path === basePath);
 }
 
 export function tabForPath(path) {
