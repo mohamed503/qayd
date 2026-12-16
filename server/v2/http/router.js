@@ -3,9 +3,9 @@ import crypto from 'node:crypto';
 import { AuthService } from '../auth/service.js';
 import { decodeToken, normalizeEmail } from '../auth/tokens.js';
 import { COMPANY_READS, readSql } from '../authz/registry.js';
-import { COMMANDS, commandBody, commandPath } from '../commands/registry.js';
+import { approvalHash, COMMANDS, commandBody, commandPath, posCart } from '../commands/registry.js';
 import { runCommand } from '../commands/run.js';
-import { ContextDeniedError, withCompanyContext } from '../db/context.js';
+import { ContextDeniedError, withCompanyContext, withOperatorContext } from '../db/context.js';
 import { DeviceService } from '../devices/service.js';
 import { classify, ERRORS } from '../errors.js';
 import { bad, UUID } from './fields.js';
@@ -59,9 +59,51 @@ const companyRead = (r) => async (s, x) => {
   const { rows, fields } = await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true }, (c) => c.query(readSql(r), values));
   if (!rows.length && (r.page === 1 || (r.notFoundOnEmpty && after === null))) throw new HttpError(404, 'NOT_FOUND');
   if (r.page === 1) return { body: fields.length === 1 ? { permissions: rows[0].item } : rows[0], etag: true };
+  if (r.page === 0) return { body: { items: rows, next: null }, etag: true }; // R6-5: القائمة كلها
   const items = rows.slice(0, r.page);
   return { body: { items, next: rows.length > r.page ? items.at(-1).id : null }, etag: true };
 };
+
+
+// R6-5: قراءات جهاز البيع بسياق المشغّل (رمز الجهاز + الـPIN). نقطة البيع من الجهاز، فلا معامل register من الطلب.
+const operatorOf = (x) => {
+  if (!x.pos.operator_membership || !x.operatorToken) throw new HttpError(401, 'PIN_REQUIRED');
+  return { pos: x.posToken, operator: x.operatorToken };
+};
+const posQuery = (x, name, check) => {
+  const v = x.query.get(name);
+  if (v === null || v === '') return null;
+  return check(v, name);
+};
+const qUuid = (v, f) => (UUID.test(v) ? v.toLowerCase() : bad(f));
+const qText = (v, f) => (v.length <= 64 ? v : bad(f));
+const posRead = (sql, args = () => [], { one = false } = {}) => async (s, x) => {
+  const rows = await withOperatorContext(s.pool, { ...operatorOf(x), readOnly: true }, async (c) => (await c.query(sql, args(x))).rows);
+  if (one) {
+    if (!rows.length) throw new HttpError(404, 'NOT_FOUND');
+    return { body: rows[0] };
+  }
+  return { body: { items: rows, next: null } };
+};
+const POS_ROUTES = [
+  ['GET', '/api/v2/pos/drawer', 'device', null, posRead('SELECT * FROM app.pos_drawer_status(NULL)', () => [], { one: true })],
+  ['GET', '/api/v2/pos/settings', 'device', null, posRead('SELECT * FROM app.read_pos_settings()', () => [], { one: true })],
+  ['GET', '/api/v2/pos/policies', 'device', null, posRead('SELECT * FROM app.read_my_pos_policies(NULL)', () => [], { one: true })],
+  ['GET', '/api/v2/pos/floats', 'device', null, posRead('SELECT * FROM app.list_pos_incoming_floats(NULL)')],
+  ['GET', '/api/v2/pos/shifts/{shift}', 'device', null, posRead('SELECT * FROM app.read_pos_shift($1)', (x) => [x.params.shift], { one: true })],
+  ['GET', '/api/v2/pos/catalog', 'device', null, posRead('SELECT * FROM app.pos_catalog($1, NULL, 200)', (x) => [posQuery(x, 'q', qText)])],
+  ['GET', '/api/v2/pos/lookup', 'device', null, posRead('SELECT * FROM app.pos_lookup_code($1, $2, NULL)',
+    (x) => [posQuery(x, 'code', qText) ?? bad('code'), posQuery(x, 'customer', qUuid)], { one: true })],
+  ['GET', '/api/v2/pos/price', 'device', null, posRead('SELECT * FROM app.pos_price_check($1, $2, NULL)',
+    (x) => [posQuery(x, 'variant', qUuid) ?? bad('variant'), posQuery(x, 'customer', qUuid)], { one: true })],
+  // التسعير كله من الخادم: السلة تُسعَّر هنا وبصمتها هي ما يُطلب عليه الإذن.
+  ['POST', '/api/v2/pos/quote', 'device', { cart: posCart }, posRead('SELECT * FROM app.pos_quote_cart($1, NULL)', (x) => [JSON.stringify(x.body.cart)], { one: true })],
+  // موافقة المشرف بالـPIN على جهاز الكاشير نفسه: يُعاد الرمز للجهاز ليرفقه بالأمر المحمي.
+  ['POST', '/api/v2/pos/approvals/pin', 'device', { request: F.uuid, membershipId: F.uuid, pin: F.pin }, async (s, x) => {
+    const op = operatorOf(x);
+    return { body: await s.devices.pinApprove({ ...op, ...x.body, hash: approvalHash }) };
+  }],
+];
 
 const signedIn = (r, body = {}) => ({ body: { ok: true, ...body }, session: r.session, device: r.device });
 
@@ -116,6 +158,15 @@ export const ROUTES = [
     async (s, x) => ({ operator: (await s.devices.pinLogin({ token: x.posToken, ...x.body })).operator })],
   ['POST', '/api/v2/devices/pin/logout', 'device', {}, async (s, x) => { await s.devices.pinLogout(x.posToken, x.operatorToken); return { clearOperator: true }; }],
   ['POST', '/api/v2/devices/logout', 'device', {}, async (s, x) => { await s.devices.logout(x.posToken); return { clearPos: true, clearOperator: true }; }],
+  ...POS_ROUTES,
+  // R6-5: كل أمر شركة له باب من جهاز البيع أيضاً؛ القاعدة ترفض غير المعلَّم operator_ok بـOPERATOR_SCOPE (لا قائمة هنا تُنسى).
+  ...Object.entries(COMMANDS).filter(([, c]) => c.scope === 'company').map(([type, c]) => ['POST', `/api/v2/pos/commands/${type}`, 'device', commandBody(c), async (s, x) => {
+    const operator = operatorOf(x);
+    const ctx = { config: s.config, hasher: s.hasher, companyId: x.pos.company_id, operationId: x.body.operationId };
+    const body = c.prepare ? { ...x.body, payload: await c.prepare(x.body.payload, ctx) } : x.body;
+    const out = await runCommand({ pool: s.pool, log: x.log }, { type, command: c, operator, companyId: x.pos.company_id, body, requestId: x.requestId });
+    return { body: c.reveal ? { ...out, ...c.reveal(ctx) } : out };
+  }]),
   ...Object.entries(COMMANDS).map(([type, c]) => ['POST', commandPath(type, c), 'session', commandBody(c), async (s, x) => {
     const ctx = { config: s.config, hasher: s.hasher, companyId: x.params.id, operationId: x.body.operationId };
     const body = c.prepare ? { ...x.body, payload: await c.prepare(x.body.payload, ctx) } : x.body;
@@ -123,7 +174,8 @@ export const ROUTES = [
     return { body: c.reveal ? { ...out, ...c.reveal(ctx) } : out };
   }]),
 ].map(([method, path, auth, schema, run]) => ({
-  method, path, auth, schema, run, command: path.includes('/commands/'),
+  // R6-5: قراءات الجهاز تُصنَّف كالأوامر (سبب الرفض المسمّى مثل CODE_UNKNOWN يصل للشاشة).
+  method, path, auth, schema, run, command: path.includes('/commands/') || path.startsWith('/api/v2/pos/'),
   // جسم أكبر من الحد العام لأمر بعينه (الاستيراد)، ولا يُقرأ إلا بعد التحقق من الجلسة.
   maxBody: path.includes('/commands/') ? COMMANDS[path.slice(path.lastIndexOf('/') + 1)]?.maxBody : undefined,
   pattern: new RegExp(`^${path.replaceAll('.', '\\.').replace(/\{(\w+)\}/g, '(?<$1>[0-9A-Za-z-]{1,64})')}$`),

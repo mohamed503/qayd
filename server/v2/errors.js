@@ -15,6 +15,8 @@ export const ERRORS = {
   COMPANY_FORBIDDEN: E(403, 'no', 'لا يمكنك فتح هذه الشركة.'),
   FORBIDDEN: E(403, 'no', 'ليست لديك صلاحية لهذا.'),
   MFA_REQUIRED: E(403, 'no', 'فعّل رمز الهاتف ثم ادخل به لتنفيذ هذا.'),
+  OPERATOR_SCOPE: E(403, 'no', 'هذا خارج عمل نقطة البيع. نفّذه من حسابك في الإدارة.'),
+  PIN_REQUIRED: E(401, 'no', 'أدخل رمزك (PIN) على هذا الجهاز أولاً.'),
   DEVICE_NOT_ACTIVE: E(403, 'no', 'الجهاز غير معتمد بعد أو موقوف. اطلب من المدير اعتماده.'),
   DEVICE_NOT_READY: E(403, 'no', 'الجهاز غير مربوط بنقطة بيع.'),
   PIN_LOCKED: E(403, 'no', 'الرمز مقفل بعد محاولات خاطئة. ادخل بكلمة المرور وضع رمزاً جديداً.'),
@@ -60,7 +62,7 @@ export class UnavailableError extends Error {}
 // ما ترفعه دوالنا عمداً (RAISE). الرمز نفسه من غير RAISE خلل أو امتياز ناقص ⇒ 500.
 const RAISED = {
   28000: 'COMPANY_FORBIDDEN', 42501: 'FORBIDDEN', P0002: 'NOT_FOUND', QDMFA: 'MFA_REQUIRED', QDRAU: 'REAUTH_REQUIRED', QDVIO: 'GRANT_REFUSED', QDSOD: 'SOD_CONFLICT',
-  QDVER: 'VERSION_CONFLICT', QDSTA: 'STATE_CONFLICT', QDVAL: 'VALIDATION', QDTIM: 'OPERATION_TIME_INVALID', QDOPR: 'OPERATION_ID_REUSED', QDRON: 'SUBSCRIPTION_READ_ONLY', QDFUL: 'CODE_LEVEL_FULL',
+  QDVER: 'VERSION_CONFLICT', QDSTA: 'STATE_CONFLICT', QDVAL: 'VALIDATION', QDTIM: 'OPERATION_TIME_INVALID', QDOPR: 'OPERATION_ID_REUSED', QDRON: 'SUBSCRIPTION_READ_ONLY', QDFUL: 'CODE_LEVEL_FULL', QDOPS: 'OPERATOR_SCOPE',
   23505: 'CONFLICT', 23514: 'VALIDATION', 22023: 'VALIDATION', 23503: 'VALIDATION', 54000: 'LIMIT_REACHED',
 };
 // من القاعدة نفسها ويُتوقع مع مدخل سليم الشكل: مرجع غير موجود، تكرار، ازدحام. قيد CHECK ليس هنا عمداً (L13).
@@ -83,19 +85,24 @@ const ACCOUNTING_REASONS = new Set(['PERIOD_CLOSED', 'NO_PERIOD', 'LOCK_BACKWARD
   'OVER_RECEIPT', 'ORDER_NOT_APPROVED', 'ALREADY_APPROVED', 'ALREADY_CLOSED', 'NOT_APPROVED', 'RECEIPT_INVOICED',
   'RECEIPT_QTY_EXCEEDED', 'MATCH_PRICE_DEVIATION', 'LC_NOT_CAPITALIZABLE', 'MEASURE_MISSING', 'MANUAL_SUM_MISMATCH',
   'STOCK_CHANGED_SINCE', 'RETURN_EXCEEDS', 'INVOICE_HAS_RETURNS', 'INVOICE_HAS_LANDED_COSTS', 'WAREHOUSE_FROZEN', 'STOCK_HELD']);
+// R6-5: الوردية والدرج والموافقات والأسعار والميزان (سبب مسمّى تعرضه شاشة الكاشير برسالته)
+export const POS_REASONS = new Set(['SHIFT_ALREADY_OPEN', 'CASHIER_HAS_SHIFT', 'SHIFT_PENDING', 'SHIFT_CLOSED', 'SHIFT_NOT_PENDING', 'SHIFT_NOT_YOURS', 'OPENING_REVIEWED',
+  'COUNT_MISMATCH', 'OPEN_SHIFTS', 'NO_DRAWER', 'NO_DEFAULT_SAFE', 'EXCEEDS_DRAWER', 'CURRENCY_MISMATCH', 'POLICY_DENIED', 'APPROVAL_REQUIRED', 'APPROVAL_INVALID',
+  'APPROVAL_USED', 'APPROVAL_PENDING', 'APPROVAL_EXPIRED', 'APPROVAL_CART_CHANGED', 'APPROVAL_ISSUED', 'APPROVAL_SELF', 'APPROVAL_OVER_CAP', 'LIST_INACTIVE',
+  'ASSIGNMENT_INACTIVE', 'NO_PRICE', 'CODE_UNKNOWN', 'SCALE_PLU_UNKNOWN', 'NAME_TAKEN']);
 
 /** أي خطأ ⇒ رمز من الجدول وتفاصيل آمنة. غير المعروف INTERNAL بلا تفاصيل. command: أخطاء قيود القاعدة ترد برمزها. */
 export function classify(err, { command = false } = {}) {
   if (err instanceof OutcomeUnknownError) return { code: 'OUTCOME_UNKNOWN' };
   if (err instanceof UnavailableError || err instanceof BusyError) return { code: 'BUSY' };
   if (err instanceof ContextDeniedError) return { code: 'COMPANY_FORBIDDEN' };
-  if (err instanceof AuthError || err instanceof HttpError) return Object.hasOwn(ERRORS, err.code) ? { code: err.code, field: err.field } : { code: 'INTERNAL' };
+  if (err instanceof AuthError || err instanceof HttpError) return Object.hasOwn(ERRORS, err.code) ? { code: err.code, field: err.field, ...(err.details ? { details: err.details } : {}) } : { code: 'INTERNAL' };
   const raised = err.routine === 'exec_stmt_raise';
   if (raised && err.constraint === 'company_has_owner') return { code: 'LAST_OWNER' };
   // خارج الأوامر يبقى ما كان: القرار وحده يُعلن.
   let code;
   if (command) code = own(TRANSIENT, err.code) ?? own(raised ? RAISED : ENGINE, err.code);
-  else if (raised && ['28000', '42501', 'QDMFA', 'P0002'].includes(err.code)) code = RAISED[err.code];
+  else if (raised && ['28000', '42501', 'QDMFA', 'P0002', 'QDOPS'].includes(err.code)) code = RAISED[err.code];
   if (!code) return { code: 'INTERNAL' };
   const detail = String(err.detail ?? '');
   if (code === 'VERSION_CONFLICT') return { code, details: { currentVersion: Number(detail) } };
@@ -119,6 +126,7 @@ export function classify(err, { command = false } = {}) {
   if (code === 'STATE_CONFLICT' && ['TRACKED_COUNT_NEEDS_FREEZE', 'REQUEST_LIMIT', 'BRANCH_NOT_SHARING', 'SUPPLIER_NO_WAREHOUSE',
     'BASE_UNIT_LOCKED', 'DUPLICATE_NAME', 'FIELD_LIMIT', 'IMPORT_CHANGED', 'IMPORT_HAS_ERRORS'].includes(detail)) return { code, details: { reason: detail } };
   // R6-3: أسباب الفترات والقيود؛ HINT يميّز ما يجمعه DETAIL (الفترة المقفلة نهائياً أو مبدئياً أو قفل الفرع).
+  if (code === 'STATE_CONFLICT' && POS_REASONS.has(detail)) return { code, details: { reason: detail } };
   if (code === 'STATE_CONFLICT' && ACCOUNTING_REASONS.has(detail)) {
     const m = /^([A-Z_]+)(?::(\d+))?$/.exec(String(err.hint ?? ''));
     return { code, details: { reason: m ? m[1] : detail, ...(m?.[2] ? { line: Number(m[2]) } : {}) } };

@@ -6,6 +6,8 @@ const MAX_ATTEMPTS = 4; // الأولى و3 إعادات
 const SQL = {
   company: 'SELECT replayed, result, lock_ms FROM app.run_command($1, $2, $3, $4, $5, $6, $7, $8, $9)',
   account: 'SELECT replayed, result, lock_ms FROM app.run_account_command($1, $2, $3, $4, $5, $6)',
+  // R6-5: مشغّل نقطة البيع (رمز الجهاز + رمز الـPIN بدل الجلسة والشركة)
+  operator: 'SELECT replayed, result, lock_ms FROM app.run_operator_command($1, $2, $3, $4, $5, $6, $7, $8, $9)',
 };
 const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -39,14 +41,17 @@ async function once(pool, sql, params, timeoutMs) {
 
 /**
  * @param {{ pool: import('pg').Pool, log: Function }} deps
- * @param {{ type: string, command: object, token: Buffer, companyId?: string, body: object, requestId: string }} request
+ * @param {{ type: string, command: object, token: Buffer, companyId?: string, body: object, requestId: string, operator?: { pos: Buffer, operator: Buffer } }} request
  */
-export async function runCommand({ pool, log }, { type, command, token, companyId, body, requestId }) {
+export async function runCommand({ pool, log }, { type, command, token, companyId, body, requestId, operator }) {
   const started = process.hrtime.bigint();
   const payload = JSON.stringify(body.payload);
-  const params = command.scope === 'company'
-    ? [token, companyId, body.operationId, type, body.version, payload, body.expectedVersion ?? null, body.occurredAt ?? null, requestId]
-    : [token, body.operationId, type, body.version, payload, requestId];
+  const sql = operator ? SQL.operator : SQL[command.scope];
+  const params = operator
+    ? [operator.pos, operator.operator, body.operationId, type, body.version, payload, body.expectedVersion ?? null, body.occurredAt ?? null, requestId]
+    : command.scope === 'company'
+      ? [token, companyId, body.operationId, type, body.version, payload, body.expectedVersion ?? null, body.occurredAt ?? null, requestId]
+      : [token, body.operationId, type, body.version, payload, requestId];
   let attempts = 0;
   let dbMs = 0;
   let row = null;
@@ -56,7 +61,7 @@ export async function runCommand({ pool, log }, { type, command, token, companyI
       attempts += 1;
       const t = process.hrtime.bigint();
       try {
-        row = await once(pool, SQL[command.scope], params, command.timeoutMs);
+        row = await once(pool, sql, params, command.timeoutMs);
         break;
       } catch (err) {
         if (!RETRY.has(err.code) || attempts >= MAX_ATTEMPTS) throw err;

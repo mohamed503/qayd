@@ -1,5 +1,5 @@
 // مخطط كل أمر (R2-03 §3). حقل مجهول = رفض. أمر بلا صف في command_types، أو بحقول تخالفه، يوقف الإقلاع.
-import { normalizeEmail } from '../auth/tokens.js';
+import { keyed, normalizeEmail, sha256 } from '../auth/tokens.js';
 import { codeHash, enrollmentCode, formatCode } from '../devices/keys.js';
 import { hashPin, pinProblem, pinSalt } from '../devices/pins.js';
 import { bad, UUID } from '../http/fields.js';
@@ -38,7 +38,8 @@ const place = (extra = {}) => object({ name, ...extra }); // R6-1: الرقم م
 
 // prepare: سرٌّ يحوّله الخادم قبل القاعدة (بصمة، لا نص)، ومفاتيحه في القاعدة dbKeys. reveal: ما يُعاد لصاحب الأمر وحده ولا يُخزَّن.
 // maxBody: حد جسم أكبر لأمر بعينه (الاستيراد)؛ يُقرأ الجسم بعد التحقق من الجلسة. timeoutMs: مهلة استعلام أطول له وحده (الافتراضي 5 ثوانٍ للدور).
-const company = (payload, { needsVersion = false, prepare, dbKeys, reveal, maxBody, timeoutMs } = {}) => ({ scope: 'company', version: 1, payload: object(payload), needsVersion, prepare, dbKeys, reveal, maxBody, timeoutMs });
+// operator: R6-5 أمر يُرسل أيضاً من جهاز البيع بسياق المشغّل (PIN)؛ القاعدة تفرضه بعمود operator_ok.
+const company = (payload, { needsVersion = false, prepare, dbKeys, reveal, maxBody, timeoutMs, operator = false } = {}) => ({ scope: 'company', version: 1, payload: object(payload), needsVersion, prepare, dbKeys, reveal, maxBody, timeoutMs, operator });
 const required = text(3, 300);
 const pinText = (v, f) => (typeof v === 'string' && /^[0-9]{6}$/.test(v) ? v : bad(f));
 const codeOf = (x) => enrollmentCode(x.config.hmacKey, x.companyId, x.operationId);
@@ -139,6 +140,20 @@ const journalDraftLine = object({ account: optional(uuid), debit: optional(amoun
 const openingDraftLine = object({ event: optional(key), amount: optional(amountTx), currency: optional(match(/^[A-Z]{3}$/)), treasury_id: optional(uuid), party: optional(uuid),
   employee: optional(uuid), due_date: optional(dateText), direction: optional(oneOf('debit', 'credit')), advance: optional(flag), description: optional(text(1, 300)) });
 const journalLines = (v, f) => (Array.isArray(v) && v.length >= 2 && v.length <= 200 ? v.map((x) => journalLine(x, f)) : bad(f));
+
+// R6-5 نقطة البيع: نسب ومال وفئات العدّ ورمز الموافقة (طلب + 6 أرقام) والسلة كما تبنيها الشاشة.
+const pct = (v, f) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 && Math.abs(Math.round(v * 1000) - v * 1000) < 1e-6 ? v : bad(f));
+const approval = optional(object({ request: uuid, code: match(/^[0-9]{6}$/) }));
+const denominations = optional(list(object({ value: positive, quantity: int(0, 100000) }), 30));
+const cartLine = object({ variant: uuid, unit: optional(text(1, 20)), qty: positive, price: optional(money), source: optional(match(/^[a-z_]{1,20}$/)), discount: optional(pct) });
+export const posCart = object({ lines: list(cartLine, 200), discount: optional(pct), customer: optional(uuid) });
+const POS_ACTIONS = ['line_discount', 'invoice_discount', 'manual_price', 'below_cost', 'void_cart', 'open_drawer', 'reprint', 'close_difference', 'cash_move',
+  'credit_over_limit', 'return_without_invoice'];
+/** رمز الموافقة: 6 أرقام حتمية من (المفتاح، الشركة، معرّف العملية)، فإعادة الأمر تعيد الرمز نفسه، ولا يُخزَّن إلا بصمته مع الطلب. */
+export const approvalCode = (hmacKey, companyId, operationId) => String(keyed(hmacKey, 'pos-approval', `${companyId}:${operationId}`).readUInt32BE(0) % 1000000).padStart(6, '0');
+export const approvalHash = (request, code) => sha256(Buffer.from(`pos-approval|${request}|${code}`, 'utf8')).toString('hex');
+const posCode = (x) => approvalCode(x.config.hmacKey, x.companyId, x.operationId);
+const priceItem = object({ product: optional(uuid), variant: optional(uuid), unit: text(1, 20), price: money });
 
 export const COMMANDS = {
   'members.invite': company({ email, grants: list(object({ role: uuid, ...scope, reason }), 50) }),
@@ -405,6 +420,31 @@ export const COMMANDS = {
   'finance.save_draft': company({ draft: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), kind: oneOf('receipt', 'disbursement', 'account_receipt', 'account_disbursement', 'expense'), branch: uuid, date: dateText, body: optional(draftBody) }),
   'finance.delete_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),
   'finance.post_draft': company({ draft: uuid, version: int(1, 2 ** 31 - 1) }),
+  // R6-5: الإعدادات والميزان والمجموعات السريعة والسياسات والموافقات والوردية والدرج وقوائم الأسعار
+  'pos.set_settings': company({ discount_max_pct: optional(pct), cash_difference_max: optional(money), approve_cash_difference_max: optional(money),
+    approve_discount_max_pct: optional(pct), rounding_step: (v, f) => (v === null ? null : v === undefined ? undefined : oneOf(0.05, 0.1, 0.25, 0.5, 1)(v, f)),
+    rounding_mode: optional(oneOf('nearest', 'customer')), scale_enabled: optional(flag), scale_weight_prefix: optional(match(/^2[0-9]$/)),
+    scale_price_prefix: optional(match(/^2[0-9]$/)), scale_plu_digits: optional(int(4, 6)), scale_divisor: optional(oneOf(1, 10, 100, 1000)),
+    product_view: optional(oneOf('compact', 'images')), scan_sound: optional(flag) }),
+  'pos.set_scale_plu': company({ variant: uuid, plu: optional(match(/^[0-9]{4,6}$/)) }),
+  'pos.set_quick_groups': company({ groups: list(object({ id: optional(uuid), name: text(1, 40), color: optional(oneOf('emerald', 'sky', 'amber', 'rose', 'violet', 'slate')),
+    products: optional(list(uuid, 60)) }), 12) }),
+  'pos.set_policy': company({ role: uuid, action: oneOf(...POS_ACTIONS), mode: oneOf('allow', 'deny', 'cap', 'approval'), cap: optional(money) }),
+  'pos.issue_approval': company({ request: uuid }, { dbKeys: ['request', 'codeHash'],
+    prepare: (p, x) => ({ ...p, codeHash: approvalHash(p.request, posCode(x)) }), reveal: (x) => ({ code: posCode(x) }) }),
+  'pos.open_shift': company({ register: optional(uuid), openingCount: money, denominations, approval }, { operator: true }),
+  'pos.close_shift': company({ shift: uuid, count: money, denominations, approval }, { operator: true }),
+  'pos.review_opening_difference': company({ shift: uuid }),
+  'pos.cash_drop': company({ shift: uuid, amount: positive, to: optional(uuid), reason, approval }, { operator: true }),
+  'pos.receive_float': company({ shift: uuid, transfer: uuid, approval }, { operator: true }),
+  'pos.request_approval': company({ action: oneOf(...POS_ACTIONS, 'opening_difference'), register: optional(uuid), shift: optional(uuid), value: optional(money),
+    count: optional(money), kind: optional(oneOf('drop', 'float')), amount: optional(positive), transfer: optional(uuid), cart: optional(posCart) }, { operator: true }),
+  'prices.create_list': company({ name: text(1, 80) }),
+  'prices.update_list': company({ list: uuid, name: optional(text(1, 80)), status: optional(oneOf('active', 'inactive')) }, { needsVersion: true }),
+  'prices.set_items': company({ list: uuid, items: list(priceItem, 2000) }),
+  'prices.assign': company({ list: uuid, scope: oneOf('company', 'branch', 'customer'), branch: optional(uuid), customer: optional(uuid),
+    startsOn: optional(dateText), endsOn: optional(dateText) }),
+  'prices.unassign': company({ assignment: uuid }),
   'org.create_company': account({ group: optional(uuid), name, currency: match(/^[A-Z]{3}$/), timezone: match(/^[A-Za-z0-9_+/-]{3,60}$/),
     activity: place({ sector: match(/^[a-z][a-z0-9_]{1,39}$/) }), branch: place(), warehouse: place() }),
   'org.group_add_member': account({ group: uuid, user: uuid }),

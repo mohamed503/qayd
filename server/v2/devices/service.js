@@ -67,6 +67,27 @@ export class DeviceService {
     return { operator };
   }
 
+  /**
+   * R6-5: موافقة المشرف بإدخال رمزه على جهاز الكاشير. الاشتقاق كدخول الـPIN، ثم الإصدار في سياق المشرف داخل القاعدة.
+   * الرمز (6 أرقام) عشوائي، ولا يُخزَّن إلا بصمته مربوطة بالطلب؛ يعود للجهاز ليرفقه بالأمر المحمي خلال 120 ثانية.
+   */
+  async pinApprove({ pos, operator, request, membershipId, pin, hash }) {
+    const c = await this.#one('SELECT * FROM app.pin_challenge($1, $2)', [pos, membershipId]);
+    if (c.state === 'wait') throw fail(429, 'TOO_MANY', { retryAfter: c.wait_s });
+    if (c.state === 'device') throw fail(403, 'DEVICE_NOT_READY');
+    if (c.state === 'locked') throw fail(403, 'PIN_LOCKED');
+    if (c.state !== 'ok') throw fail(401, 'AUTH_FAILED');
+    const derived = await this.hasher.derive(pin, { scheme: 'argon2id', salt: c.salt, memory: c.p_memory, passes: c.p_passes, parallelism: c.p_parallelism, kid: c.p_kid });
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    const r = await this.#one('SELECT * FROM app.pos_pin_approve($1, $2, $3, $4, $5, $6)', [pos, operator, membershipId, derived, request, Buffer.from(hash(request, code), 'hex')]);
+    if (r.ok) return { request, code };
+    if (r.reason === 'PIN') throw r.locked ? fail(403, 'PIN_LOCKED') : fail(401, 'AUTH_FAILED');
+    if (r.reason === 'DEVICE' || r.reason === 'NO_CHALLENGE') throw fail(403, 'DEVICE_NOT_READY');
+    if (r.reason === 'NOT_FOUND') throw fail(404, 'NOT_FOUND');
+    if (r.reason === 'FORBIDDEN') throw fail(403, 'FORBIDDEN');
+    throw fail(409, 'STATE_CONFLICT', { details: { reason: r.reason } });
+  }
+
   async pinLogout(token, operator) {
     await this.#one('SELECT app.pin_logout($1, $2)', [token, operator]);
   }

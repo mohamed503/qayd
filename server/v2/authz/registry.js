@@ -125,6 +125,19 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/payroll-runs/{run}': { permissions: ['payroll.view', 'payroll.approve', 'reports.finance'], scope: 'branch', fn: 'app.read_payroll_run', page: 1, param: 'run' },
   '/api/v2/companies/{id}/advances': { permissions: ['payroll.view', 'payroll.approve', 'reports.finance'], scope: 'branch', fn: 'app.list_advances', page: 100 },
   '/api/v2/companies/{id}/approval-policies': { permissions: ['approvals.manage', 'reports.finance'], scope: 'any', fn: 'app.list_approval_policies', page: 100 },
+  // R6-5 نقطة البيع (الإدارة): الإعدادات والسياسات وطلبات الموافقة والورديات والدرج وقوائم الأسعار ومعاينتها.
+  // page: 0 = القائمة كلها (محدودة في الدالة) بلا ترقيم.
+  '/api/v2/companies/{id}/pos-settings': { permissions: ['pos.settings.manage', 'pos.view', 'pos.sell'], scope: 'any', fn: 'app.read_pos_settings', page: 1 },
+  '/api/v2/companies/{id}/pos-policies': { permissions: ['pos.policies.manage'], scope: 'any', fn: 'app.list_pos_policies', page: 0 },
+  '/api/v2/companies/{id}/pos-approval-requests': { permissions: ['pos.approve'], scope: 'register', fn: 'app.list_pos_approval_requests', page: 100 },
+  '/api/v2/companies/{id}/pos-shifts': { permissions: ['pos.shift.close_any', 'pos.sell'], scope: 'register', fn: 'app.list_pos_shifts', page: 0,
+    filters: [{ name: 'status', type: 'text', match: /^(open|pending|closed|review)$/ }, { name: 'register', type: 'uuid' }] },
+  '/api/v2/companies/{id}/pos-shifts/{shift}': { permissions: ['pos.shift.close_any', 'pos.sell'], scope: 'register', fn: 'app.read_pos_shift', page: 1, param: 'shift' },
+  '/api/v2/companies/{id}/pos-drawer': { permissions: ['pos.shift.close_any', 'pos.sell'], scope: 'register', fn: 'app.pos_drawer_status', page: 1, filters: [{ name: 'register', type: 'uuid' }] },
+  '/api/v2/companies/{id}/price-lists': { permissions: ['prices.view'], scope: 'any', fn: 'app.list_price_lists', page: 0 },
+  '/api/v2/companies/{id}/price-lists/{list}': { permissions: ['prices.view'], scope: 'any', fn: 'app.read_price_list', page: 1, param: 'list' },
+  '/api/v2/companies/{id}/price-preview': { permissions: ['prices.view'], scope: 'branch', fn: 'app.preview_price', page: 0,
+    filters: [{ name: 'variant', type: 'uuid' }, { name: 'unit', type: 'text' }, { name: 'customer', type: 'uuid' }, { name: 'branch', type: 'uuid' }, { name: 'date', type: 'date' }] },
   // العملات (R5-05)
   '/api/v2/companies/{id}/fx-rates': { permissions: ['fx.enter', 'fx.approve', 'reports.finance'], scope: 'any', fn: 'app.list_fx_rates', page: 100, filters: [{ name: 'status', type: 'text' }] },
   // R6-4 ج: Dinarix (الإعداد وآخر لقطة وحال كل عملة)
