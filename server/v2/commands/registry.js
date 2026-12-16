@@ -37,7 +37,8 @@ const scope = { branch: optional(uuid), warehouse: optional(uuid), register: opt
 const place = (extra = {}) => object({ name, ...extra }); // R6-1: الرقم من العدّاد
 
 // prepare: سرٌّ يحوّله الخادم قبل القاعدة (بصمة، لا نص)، ومفاتيحه في القاعدة dbKeys. reveal: ما يُعاد لصاحب الأمر وحده ولا يُخزَّن.
-const company = (payload, { needsVersion = false, prepare, dbKeys, reveal } = {}) => ({ scope: 'company', version: 1, payload: object(payload), needsVersion, prepare, dbKeys, reveal });
+// maxBody: حد جسم أكبر لأمر بعينه (الاستيراد)؛ يُقرأ الجسم بعد التحقق من الجلسة. timeoutMs: مهلة استعلام أطول له وحده (الافتراضي 5 ثوانٍ للدور).
+const company = (payload, { needsVersion = false, prepare, dbKeys, reveal, maxBody, timeoutMs } = {}) => ({ scope: 'company', version: 1, payload: object(payload), needsVersion, prepare, dbKeys, reveal, maxBody, timeoutMs });
 const required = text(3, 300);
 const pinText = (v, f) => (typeof v === 'string' && /^[0-9]{6}$/.test(v) ? v : bad(f));
 const codeOf = (x) => enrollmentCode(x.config.hmacKey, x.companyId, x.operationId);
@@ -87,7 +88,22 @@ const prLine = object({ invoice_line_no: int(1, 500), qty, warehouse: optional(u
   lots: optional(list(object({ lot: optional(uuid), lot_no: optional(code), expiry: optional(dateText), qty }), 200)),
   serials: optional(list(serialOut, 1000)), note: optional(text(1, 200)) });
 const positiveMeasure = (v, f) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e8 ? v : bad(f));
+const fieldValue = (v, f) => (v === null || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && [...v].length <= 200 && !/[\p{Cc}\p{Cs}]/u.test(v)) ? v : bad(f));
 const colKey = match(/^[a-z][a-z0-9_]{0,29}$/);
+// خلايا الاستيراد: نص أو رقم كما قُرئ من الملف؛ القاعدة تحكم عليها صفاً صفاً وتعيد الخطأ برقم الصف.
+const cellMap = (max) => (v, f) => {
+  if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).length > max) bad(f);
+  for (const [k, x] of Object.entries(v)) if ([...k].length < 1 || [...k].length > 60 || /[\p{Cc}\p{Cs}]/u.test(k)) bad(f); else fieldValue(x, f);
+  return v;
+};
+const importRow = object({ row: int(1, 1000000), name: optional(fieldValue), barcode: optional(fieldValue), sku: optional(fieldValue), unit: optional(fieldValue),
+  price: optional(fieldValue), cost: optional(fieldValue), attrs: optional(cellMap(10)), fields: optional(cellMap(30)),
+  packs: optional(list(object({ unit: fieldValue, contains: fieldValue, barcode: optional(fieldValue), price: optional(fieldValue) }), 5)) });
+const importBody = {
+  rows: list(importRow, 5000),
+  new_fields: optional(list(object({ key: match(/^[a-z][a-z0-9_]{1,25}$/), name: text(1, 60), type: oneOf('text', 'number', 'list', 'date', 'bool'), options: optional(list(text(1, 60), 100)) }), 30)),
+  kind: optional(oneOf('goods', 'material', 'service')), activity: optional(uuid), mapping: optional(cellMap(40)), fingerprint: optional(match(/^[0-9a-f]{32}$/)),
+};
 const widthsMap = (v, f) => {
   if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).length > 40) bad(f);
   for (const [k, w] of Object.entries(v)) if (!/^[a-z][a-z0-9_]{0,29}$/.test(k) || !Number.isInteger(w) || w < 30 || w > 600) bad(f);
@@ -263,6 +279,21 @@ export const COMMANDS = {
     match_tolerance_pct: optional(money), default_lc_method: optional(oneOf('value', 'qty', 'weight', 'volume', 'manual')), margin_alert_pct: optional(money) }) }),
   // R6-4 الجزء ب: أبعاد المتغير (وزن/حجم)، أوامر الشراء، أذونات الاستلام، التكاليف الإضافية، ومرتجع المشتريات
   'catalog.set_variant_measures': company({ variant: uuid, weight_kg: optional(positiveMeasure), volume_m3: optional(positiveMeasure) }),
+  // الكتالوج الاحترافي (K2، K6–K9): السلسلة على الصنف كله، والأب رقم مستوى سابق في القائمة نفسها
+  'catalog.set_packaging': company({ product: uuid, levels: list(object({ unit: text(1, 20), contains: positive, parent: optional(int(0, 9)), price: optional(money),
+    buy_default: optional(flag), sell_default: optional(flag), can_buy: optional(flag), can_sell: optional(flag) }), 10) }),
+  'catalog.change_base_unit': company({ product: uuid, unit: text(1, 20) }, { needsVersion: true }),
+  'catalog.add_unit_name': company({ name: text(1, 20), kind: oneOf('count', 'weight', 'length', 'volume') }),
+  'catalog.set_unit_name_status': company({ unit_name: uuid, status: oneOf('active', 'inactive') }, { needsVersion: true }),
+  'catalog.set_value_extras': company({ product: uuid, extras: list(object({ value: uuid, extra: money }), 200) }),
+  // الحقول المخصصة (K10–K12): النوع ثابت، والقيمة نص أو رقم أو منطقي أو null (حذف)، والقاعدة تفحصها بنوع الحقل.
+  'catalog.define_field': company({ key: match(/^[a-z][a-z0-9_]{1,25}$/), name: text(1, 60), type: oneOf('text', 'number', 'list', 'date', 'bool'),
+    options: optional(list(text(1, 60), 100)), invoice_column: optional(flag), print: optional(flag) }),
+  'catalog.update_field': company({ field: uuid, name: optional(text(1, 60)), options: optional(list(text(1, 60), 100)), invoice_column: optional(flag), print: optional(flag),
+    position: optional(int(0, 1000)), status: optional(oneOf('active', 'inactive')) }, { needsVersion: true }),
+  'catalog.set_field_values': company({ product: uuid, values: list(object({ field: uuid, value: fieldValue }), 30) }),
+  'catalog.import_preview': company(importBody, { maxBody: 3 * 1024 * 1024, timeoutMs: 30000 }),
+  'catalog.import': company(importBody, { maxBody: 3 * 1024 * 1024, timeoutMs: 60000 }),
   'po.save': company({ order: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, warehouse: uuid, supplier: optional(uuid),
     date: dateText, expected_date: optional(dateText), currency: optional(match(/^[A-Z]{3}$/)), rate_basis: optional(oneOf('official', 'market', 'actual')),
     rate: optional(fxRate), rate_reference: optional(text(1, 120)), note: optional(text(1, 500)), lines: list(poLine, 500) }),

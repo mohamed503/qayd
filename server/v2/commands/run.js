@@ -12,7 +12,7 @@ const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
 /** جواب من القاعدة نفسها (رمز SQLSTATE) وليس انقطاعاً ولا إيقافاً لها. */
 const answered = (err) => typeof err.code === 'string' && /^[0-9A-Z]{5}$/.test(err.code) && !/^(08|57P0)/.test(err.code) && err.severity !== undefined;
 
-async function once(pool, sql, params) {
+async function once(pool, sql, params, timeoutMs) {
   let client;
   try {
     client = await pool.connect();
@@ -23,12 +23,15 @@ async function once(pool, sql, params) {
   const onError = (err) => { broken = err; };
   client.on('error', onError);
   try {
+    // مهلة أطول لأمر بعينه (الاستيراد) على هذا الاتصال وحده، وتُعاد قبل إرجاعه للمجمع
+    if (timeoutMs) await client.query(`SET statement_timeout = ${Number(timeoutMs)}`);
     return (await client.query(sql, params)).rows[0];
   } catch (err) {
     if (answered(err)) throw err;
     broken = err;
     throw Object.assign(new OutcomeUnknownError('no answer'), { cause: err });
   } finally {
+    if (timeoutMs && !broken) await client.query('RESET statement_timeout').catch((err) => { broken = err; });
     client.removeListener('error', onError);
     client.release(broken);
   }
@@ -53,7 +56,7 @@ export async function runCommand({ pool, log }, { type, command, token, companyI
       attempts += 1;
       const t = process.hrtime.bigint();
       try {
-        row = await once(pool, SQL[command.scope], params);
+        row = await once(pool, SQL[command.scope], params, command.timeoutMs);
         break;
       } catch (err) {
         if (!RETRY.has(err.code) || attempts >= MAX_ATTEMPTS) throw err;

@@ -40,6 +40,14 @@ const COLS = [
   { key: 'note', label: 'ملاحظة السطر' },
 ];
 const SCREEN = 'purchases.lines';
+// K11: الحقول المخصصة المعلَّمة «عمود في الفاتورة» أعمدة اختيارية إضافية بمفتاح cf_<المفتاح>، تُقرأ قيمها من بطاقة الصنف.
+let cfDefs = [];
+const allCols = () => [...COLS, ...cfDefs.filter((f) => f.status === 'active' && f.invoice_column).map((f) => ({ key: `cf_${f.key}`, label: f.name, cf: f.key }))];
+const cfOfItem = (p) => Object.fromEntries((p.fields || []).map((x) => [cfDefs.find((d) => d.id === x.field)?.key, x.text]).filter(([k]) => k));
+// K11: تحت اسم الصنف في الطباعة: الحقول المعلَّمة «يظهر في الطباعة»، كلها في A4 وأول اثنين في الإيصال 80mm.
+const printedCf = (l, kind) => cfDefs.filter((f) => f.status === 'active' && f.print && l.cf?.[f.key]).slice(0, kind === 'receipt' ? 2 : 30).map((f) => `${f.name}: ${l.cf[f.key]}`).join(' · ');
+// K7: الوحدة المقترحة للشراء: افتراضي الشراء إن وُجد، والقائمة بلا الوحدات غير المتاحة للشراء.
+const buyUnits = (units, current) => (units || []).filter((u) => u.canBuy !== false || u.id === current);
 
 const gross = (l) => (fin(l.qty) && fin(l.price) ? round3(l.qty * l.price) : 0);
 const discAmt = (l) => (fin(l.disc) && l.disc > 0 ? round3((gross(l) * l.disc) / 100) : 0);
@@ -87,10 +95,12 @@ registerPage('purchase-invoices', (container) => {
 
   async function lookups() {
     if (warehouses.length) return;
-    const [w, s, t, b, p, st] = await Promise.all([
+    const [w, s, t, b, p, st, cf] = await Promise.all([
       loadWarehouses().catch(() => []), loadAll('/parties?role=supplier').catch(() => []),
       loadAll('/treasuries').catch(() => []), loadAll('/branches').catch(() => []),
-      list(`${base()}/ui-prefs?screen=${SCREEN}`).catch(() => null), list(`${base()}/invoice-settings?kind=purchase_invoice`).catch(() => null)]);
+      list(`${base()}/ui-prefs?screen=${SCREEN}`).catch(() => null), list(`${base()}/invoice-settings?kind=purchase_invoice`).catch(() => null),
+      loadAll('/item-fields').catch(() => [])]);
+    cfDefs = cf.sort((x, y) => x.position - y.position);
     warehouses = w.filter((x) => x.status === 'active');
     suppliers = s;
     treasuries = t.filter((x) => x.status !== 'inactive');
@@ -201,7 +211,7 @@ registerPage('purchase-invoices', (container) => {
       receipt: l.receipt || null, receipt_line: l.receipt_line || null, receiptNumber: l.receipt_number || null,
       receiptPrice: l.receipt_price != null ? Number(l.receipt_price) : null,
       priceDeviation: l.price_deviation_pct != null ? Number(l.price_deviation_pct) : null,
-      overrideReason: l.match_override_reason || null, returnedQty: Number(l.returned_qty || 0),
+      overrideReason: l.match_override_reason || null, returnedQty: Number(l.returned_qty || 0), cf: l.cf || {},
     };
   }
 
@@ -238,7 +248,7 @@ registerPage('purchase-invoices', (container) => {
 
   // أعمدة ظاهرة = تفضيل المستخدم (أو الافتراضي)، مع ما يفرضه المدير، بلا ما يمنعه
   function shown(key) {
-    const c = COLS.find((x) => x.key === key);
+    const c = allCols().find((x) => x.key === key);
     if (!c) return false;
     if (c.fixed) return true;
     const req = settings.settings.required_columns || [];
@@ -343,6 +353,10 @@ registerPage('purchase-invoices', (container) => {
         for (const k of ['unit', 'avail']) {
           const td = tr.querySelector(`td.qd-pi-c-${k}`);
           if (td && !td.contains(document.activeElement)) mount(td, lineCell(l, COLS.find((c) => c.key === k)));
+        }
+        for (const c of allCols().filter((x) => x.cf)) { // قيم الحقول المخصصة تصل بعد إضافة السطر
+          const td = tr.querySelector(`td.qd-pi-c-${c.key}`);
+          if (td) mount(td, lineCell(l, c));
         }
         const slot = tr.querySelector('.qd-pi-lastslot');
         if (slot) mount(slot, lastPriceHint(l));
@@ -461,7 +475,7 @@ registerPage('purchase-invoices', (container) => {
   // ——— الأصناف ———
   function linesView() {
     const dis = ro();
-    const cols = COLS.filter((c) => shown(c.key));
+    const cols = allCols().filter((c) => shown(c.key));
     const tracked = doc.lines.some((l) => l.tracking !== 'none');
     const rows = doc.lines.map((l, i) => h(`tr${lineOk(l) ? '' : '.qd-je-badline'}`, { 'data-i': String(i) },
       h('td.qd-muted', {}, String(i + 1)),
@@ -491,7 +505,7 @@ registerPage('purchase-invoices', (container) => {
       switch (c.key) {
         case 'unit': return dis || !l.units.length ? h('span', {}, l.unitName || l.baseUnit, l.factor > 1 ? h('span.qd-muted', {}, ` ×${qty(l.factor)}`) : null)
           : h('select.qd-inv-mini', { 'aria-label': 'الوحدة', on: { change: (e) => setUnit(l, e.target.value) } },
-            h('option', { value: '', selected: !l.unit }, l.baseUnit), ...l.units.map((u) => h('option', { value: u.id, selected: l.unit === u.id }, `${u.unit} ×${qty(u.factor)}`)));
+            h('option', { value: '', selected: !l.unit }, l.baseUnit), ...buyUnits(l.units, l.unit).map((u) => h('option', { value: u.id, selected: l.unit === u.id }, `${u.unit} ×${qty(u.factor)}`)));
         case 'qty': return dis ? qty(l.qty) : numIn(l, 'qty', 'الكمية');
         case 'bonus': return dis ? qty(l.bonus) : numIn(l, 'bonus', 'البونص');
         case 'price': return h('div', {}, dis ? money(l.price) : numIn(l, 'price', 'السعر'), h('span.qd-pi-lastslot', {}, lastPriceHint(l)));
@@ -503,7 +517,7 @@ registerPage('purchase-invoices', (container) => {
           : h('select.qd-inv-mini', { 'aria-label': 'مخزن السطر', on: { change: (e) => { l.warehouse = e.target.value || null; touch(); } } },
             h('option', { value: '', selected: !l.warehouse }, 'مخزن الفاتورة'), ...warehouses.map((w) => h('option', { value: w.id, selected: l.warehouse === w.id }, w.name)));
         case 'note': return dis ? (l.note || '—') : h('input.qd-inv-mini', { value: l.note, maxlength: 200, 'aria-label': 'ملاحظة السطر', on: { input: (e) => { l.note = e.target.value; touch(); } } });
-        default: return '';
+        default: return c.cf ? (l.cf?.[c.cf] || h('span.qd-muted', {}, '—')) : '';
       }
     };
     return cell(c);
@@ -634,14 +648,24 @@ registerPage('purchase-invoices', (container) => {
   }
 
   function newLine(p, v, unitId, q = 1) {
-    const u = (v.units || []).find((x) => x.id === unitId);
+    const u = unitId ? (v.units || []).find((x) => x.id === unitId) : (v.units || []).find((x) => x.buyDefault && x.canBuy !== false);
     const l = {
       variant: v.id, unit: u ? u.id : null, units: v.units || [], unitName: u ? u.unit : p.base_unit, factor: u ? Number(u.factor) : 1, baseUnit: p.base_unit,
       name: p.name, code: p.code, label: (p.variants || []).length > 1 ? v.label : null, qty: q, bonus: 0, price: NaN, disc: 0, tax: 0, warehouse: null, note: '',
-      tracking: p.tracking?.kind || 'none', expiry: Boolean(p.tracking?.expiry), lots: [], serials: [], lastPrice: undefined, avail: undefined,
+      tracking: p.tracking?.kind || 'none', expiry: Boolean(p.tracking?.expiry), lots: [], serials: [], lastPrice: undefined, avail: undefined, cf: cfOfItem(p),
     };
     if (shown('avail')) loadAvail(l);
+    if (!p.fields && p.id && cfDefs.some((f) => f.status === 'active' && (f.invoice_column || f.print))) loadCf(l, p.id);
     return l;
+  }
+
+  // نتيجة البحث بلا قيم الحقول المخصصة: تُقرأ من بطاقة الصنف وتُكتب في السطر دون إعادة رسم ما يُكتب فيه
+  async function loadCf(l, productId) {
+    try {
+      const full = await list(`${base()}/items/${productId}`);
+      l.cf = cfOfItem(full);
+      if (doc && doc.lines.includes(l)) live();
+    } catch { /* يبقى السطر بلا قيم حتى يُعاد فتح الفاتورة */ }
   }
 
   function addLine(line) {
@@ -724,7 +748,7 @@ registerPage('purchase-invoices', (container) => {
   async function columnsDialog() {
     const req = settings.settings.required_columns || [];
     const hid = settings.settings.hidden_columns || [];
-    const opt = COLS.filter((c) => !c.fixed);
+    const opt = allCols().filter((c) => !c.fixed);
     const chosen = new Set(opt.filter((c) => shown(c.key)).map((c) => c.key));
     const got = await openDialog((panel, close) => mount(panel, [h('h2', {}, 'أعمدة جدول الأصناف'),
       h('p.qd-muted', {}, 'اختيارك يُحفظ لك وحدك. الكمية والسعر والإجمالي ثابتة.'),
@@ -1051,9 +1075,10 @@ registerPage('purchase-invoices', (container) => {
       ...(kind === 'grn' ? [] : [['العملة', `${doc.currency}${doc.currency !== 'LYD' && fin(rateNow()) ? ` · السعر ${rateNow()}` : ''}`], ['الدفع', doc.settlement === 'cash' ? 'نقداً' : 'آجل']])];
     const priced = kind !== 'grn';
     const head = priced ? ['م', 'الصنف', 'الوحدة', 'الكمية', 'البونص', 'السعر', 'الخصم', 'الإجمالي'] : ['م', 'الصنف', 'الوحدة', 'الكمية', 'البونص', 'المخزن'];
+    const nameCell = (l) => { const n = l.label ? `${l.name} — ${l.label}` : l.name; const sub = printedCf(l, kind); return sub ? h('div', {}, h('b', {}, n), h('div.qd-pi-pcf', {}, sub)) : n; };
     const rows = doc.lines.map((l, i) => (priced
-      ? [i + 1, l.label ? `${l.name} — ${l.label}` : l.name, l.unitName, qty(l.qty), qty(l.bonus), money(l.price), money(discAmt(l)), money(netOf(l))]
-      : [i + 1, l.label ? `${l.name} — ${l.label}` : l.name, l.unitName, qty(l.qty), qty(l.bonus), whName(l.warehouse || doc.warehouse)]));
+      ? [i + 1, nameCell(l), l.unitName, qty(l.qty), qty(l.bonus), money(l.price), money(discAmt(l)), money(netOf(l))]
+      : [i + 1, nameCell(l), l.unitName, qty(l.qty), qty(l.bonus), whName(l.warehouse || doc.warehouse)]));
     const sums = priced ? h('div.qd-pi-psum', {}, h('div', {}, `قيمة الأصناف ${money(T.goods)}`), T.tax ? h('div', {}, `الضريبة ${money(T.tax)}`) : null, h('b', {}, `الإجمالي ${money(T.total)} ${curName(doc.currency)}`)) : null;
     const signs = kind === 'grn' ? h('div.qd-pi-psign', {}, h('div', {}, 'المستلم: ____________'), h('div', {}, 'أمين المخزن: ____________')) : null;
     printPurchaseDoc({ kind, title, statusChip: statusChip(doc.status), meta, head, rows, sums, signs });
@@ -1078,7 +1103,7 @@ registerPage('purchase-invoices', (container) => {
         sel('أساس سعر الصرف الافتراضي', 'default_rate_basis', Object.entries(BASIS)),
         sel('شكل الطباعة الافتراضي', 'print_format', [['a4', 'A4'], ['receipt80', 'إيصال 80mm']]),
         h('label.qd-inv-field', {}, h('span', {}, 'سماحية فرق سعر المطابقة الثلاثية (%)'), h('input.qd-inv-num', { inputmode: 'decimal', dir: 'ltr', value: String(s.match_tolerance_pct ?? 0), on: { change: (e) => { const v = num(e.target.value); s.match_tolerance_pct = fin(v) && v >= 0 ? v : 0; } } })),
-        h('fieldset.qd-inv-fs', {}, h('legend', {}, 'الأعمدة الاختيارية'), ...COLS.filter((c) => !c.fixed).map(colRow)),
+        h('fieldset.qd-inv-fs', {}, h('legend', {}, 'الأعمدة الاختيارية'), ...allCols().filter((c) => !c.fixed).map(colRow)),
         h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(undefined) } }, 'إلغاء'),
           h('button.qd-btn-primary', { type: 'button', on: { click: () => close(s) } }, 'حفظ'))]);
     });

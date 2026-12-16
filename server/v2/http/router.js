@@ -124,6 +124,8 @@ export const ROUTES = [
   }]),
 ].map(([method, path, auth, schema, run]) => ({
   method, path, auth, schema, run, command: path.includes('/commands/'),
+  // جسم أكبر من الحد العام لأمر بعينه (الاستيراد)، ولا يُقرأ إلا بعد التحقق من الجلسة.
+  maxBody: path.includes('/commands/') ? COMMANDS[path.slice(path.lastIndexOf('/') + 1)]?.maxBody : undefined,
   pattern: new RegExp(`^${path.replaceAll('.', '\\.').replace(/\{(\w+)\}/g, '(?<$1>[0-9A-Za-z-]{1,64})')}$`),
 }));
 
@@ -146,7 +148,7 @@ export function createHandler({ pool, config, log = () => {} }) {
     started.command = route.command;
     x.log = log;
     x.requestId = started.id;
-    if (route.schema) x.body = parse(route.schema, await readJson(req));
+    if (route.schema && !route.maxBody) x.body = parse(route.schema, await readJson(req));
     if (route.auth === 'device') {
       x.posToken = x.pos;
       x.operatorToken = x.operator;
@@ -157,6 +159,7 @@ export function createHandler({ pool, config, log = () => {} }) {
       if (!x.me || (route.auth === 'session' && x.me.pending)) throw new HttpError(401, 'SIGN_IN_REQUIRED');
       await service.touch(x.session);
     }
+    if (route.schema && route.maxBody) x.body = parse(route.schema, await readJson(req, route.maxBody));
     if (x.params.id !== undefined && !UUID.test(x.params.id)) throw route.path.includes('/companies/') ? new ContextDeniedError() : new HttpError(404, 'NOT_FOUND');
     for (const [k, v] of Object.entries(x.params)) if (k !== 'id' && !UUID.test(v)) throw new HttpError(404, 'NOT_FOUND');
     return route.run(service, x);

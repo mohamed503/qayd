@@ -69,13 +69,13 @@ function depth(v, d = 0) {
   return v && typeof v === 'object' ? Math.max(d + 1, ...Object.values(v).map((x) => depth(x, d + 1))) : d;
 }
 
-export async function readJson(req) {
-  if (Number(req.headers['content-length'] || 0) > MAX_BODY) throw new HttpError(413, 'BODY_TOO_LARGE');
+export async function readJson(req, max = MAX_BODY) {
+  if (Number(req.headers['content-length'] || 0) > max) throw new HttpError(413, 'BODY_TOO_LARGE');
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new HttpError(413, 'BODY_TOO_LARGE');
+    if (size > max) throw new HttpError(413, 'BODY_TOO_LARGE');
     chunks.push(chunk);
   }
   const text = Buffer.concat(chunks).toString('utf8');

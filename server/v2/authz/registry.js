@@ -23,6 +23,9 @@ export const COMPANY_READS = {
     { name: 'brand', type: 'text', match: /^(none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i }, { name: 'warehouse', type: 'uuid' }, { name: 'stock', type: 'text', match: /^(in|out|le)$/ }, { name: 'le', type: 'integer' }] }, // R6-2B
   '/api/v2/companies/{id}/brands': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_brands', page: 100 },
   '/api/v2/companies/{id}/items/{product}': { permissions: ['catalog.view'], scope: 'any', fn: 'app.read_item', page: 1, param: 'product' },
+  '/api/v2/companies/{id}/import-mapping': { permissions: ['catalog.manage'], scope: 'any', fn: 'app.read_import_mapping', page: 1 }, // K15
+  '/api/v2/companies/{id}/unit-names': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_unit_names', page: 500 }, // K8
+  '/api/v2/companies/{id}/item-fields': { permissions: ['catalog.view', 'procurement.view', 'procurement.invoice'], scope: 'any', fn: 'app.list_item_fields', page: 100 }, // K10–K11
   '/api/v2/companies/{id}/stock-balances': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_balances', page: 100, query: 'q', filters: [{ name: 'warehouse', type: 'uuid' }] },
   '/api/v2/companies/{id}/stock-movements': { permissions: ['inventory.view'], scope: 'warehouse', fn: 'app.list_movements', page: 100,
     filters: [{ name: 'variant', type: 'uuid' }, { name: 'warehouse', type: 'uuid' }, { name: 'type', type: 'text' }, { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },

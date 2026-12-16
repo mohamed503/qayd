@@ -115,7 +115,9 @@ export function classify(err, { command = false } = {}) {
     return reason === 'SERIAL_UNKNOWN' ? { code, details: { reason, serial: rest.join(':') } } : { code, details: { reason, warehouse: rest[0], serial: rest.slice(1).join(':') } };
   }
   // B6 و0068: أسباب تعرضها الواجهة برسالة واضحة (رمز ثابت بلا بيانات): الجرد المتتبع يلزمه التجميد، وحد الطلبات المفتوحة، والفرع المورّد لا يشارك التوفر أو بلا مخزن بيع.
-  if (code === 'STATE_CONFLICT' && ['TRACKED_COUNT_NEEDS_FREEZE', 'REQUEST_LIMIT', 'BRANCH_NOT_SHARING', 'SUPPLIER_NO_WAREHOUSE'].includes(detail)) return { code, details: { reason: detail } };
+  // K2/K8/K17: قفل الوحدة الأساسية، والاسم المكرر في القاموس أو الحقول، والمعاينة المتغيرة قبل الحفظ.
+  if (code === 'STATE_CONFLICT' && ['TRACKED_COUNT_NEEDS_FREEZE', 'REQUEST_LIMIT', 'BRANCH_NOT_SHARING', 'SUPPLIER_NO_WAREHOUSE',
+    'BASE_UNIT_LOCKED', 'DUPLICATE_NAME', 'FIELD_LIMIT', 'IMPORT_CHANGED', 'IMPORT_HAS_ERRORS'].includes(detail)) return { code, details: { reason: detail } };
   // R6-3: أسباب الفترات والقيود؛ HINT يميّز ما يجمعه DETAIL (الفترة المقفلة نهائياً أو مبدئياً أو قفل الفرع).
   if (code === 'STATE_CONFLICT' && ACCOUNTING_REASONS.has(detail)) {
     const m = /^([A-Z_]+)(?::(\d+))?$/.exec(String(err.hint ?? ''));

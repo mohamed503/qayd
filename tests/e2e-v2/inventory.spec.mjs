@@ -19,6 +19,7 @@ test('I1 صنف جديد بكرتونة: رقم وباركود داخلي يبد
   await dialog.getByRole('button', { name: 'حفظ الصنف' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('heading', { name })).toBeVisible();
+  await page.getByRole('tab', { name: 'الوحدات والتعبئة' }).click(); // R6-4 الكتالوج: الوحدات في تبويبها من بطاقة الصنف
   const units = page.locator('section', { has: page.getByRole('heading', { name: 'الوحدات والباركود' }) });
   await expect(units.locator('tbody tr')).toHaveCount(2);
   await expect(units.locator('tbody tr').nth(1)).toContainText('كرتونة');

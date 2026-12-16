@@ -17,7 +17,7 @@ const START = async () => {
 const last = async (app, action = null) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, (action = $1) DESC NULLS LAST, id DESC LIMIT 1', [action])).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي + 12 للجزء ب من المحاسبة + 11 لتسوية المصرف + 7 لفاتورة الشراء) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي + 12 للجزء ب من المحاسبة + 11 لتسوية المصرف + 7 لفاتورة الشراء + 12 للكتالوج الاحترافي) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -132,6 +132,43 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'catalog.set_reference_cost', { variant: v1, cost: 4, source: 'فاتورة' }, { action: 'reference_cost_set', entity: 'product_variant' });
   await run(boss, 'catalog.set_recipe', { variant: v1, components: [{ variant: v2, qty: 2 }] }, { action: 'recipe_set', entity: 'product_variant' });
   await run(boss, 'templates.apply', { template: 'clothing', activity: ID.activity(1) }, { action: 'template_applied', entity: 'template_application' });
+  // R6-4 الكتالوج الاحترافي (0089–0092): القاموس، التعبئة بالسلسلة، الوحدة الأساسية، فروق القيم، الحقول، والاستيراد
+  await run(boss, 'catalog.add_unit_name', { name: 'لفة', kind: 'count' }, { action: 'unit_name_added', entity: 'unit_name' });
+  const un = (await app.su.query("SELECT id, version FROM app.unit_names WHERE company_id = $1 AND name = 'لفة'", [ID.company(1)])).rows[0];
+  await run(boss, 'catalog.set_unit_name_status', { unit_name: un.id, status: 'inactive' }, { action: 'unit_name_updated', entity: 'unit_name', expected: un.version });
+  await run(boss, 'catalog.set_packaging', { product: prod.id, levels: [{ unit: 'علبة', contains: 6, can_buy: true, buy_default: true }] }, { action: 'product_packaging_set', entity: 'product' });
+  await run(boss, 'catalog.set_value_extras', { product: prod.id, extras: [{ value: vals[1], extra: 1.5 }] }, { action: 'product_value_extras_set', entity: 'product' });
+  const plain = await run(boss, 'catalog.create_product', { kind: 'goods', name: 'زيت C1', unit: 'قطعة', price: 3, options: [], variants: [{ values: [] }] }, { action: 'product_created', entity: 'product' });
+  await run(boss, 'catalog.change_base_unit', { product: plain.id, unit: 'لتر' }, { action: 'product_base_unit_changed', entity: 'product', expected: await version(app, 'products', plain.id) });
+  const fld = await run(boss, 'catalog.define_field', { key: 'origin', name: 'بلد المنشأ', type: 'list', options: ['ليبيا', 'تركيا'], invoice_column: true }, { action: 'item_field_defined', entity: 'item_field' });
+  await run(boss, 'catalog.update_field', { field: fld.id, print: true }, { action: 'item_field_updated', entity: 'item_field', expected: await version(app, 'item_field_definitions', fld.id) });
+  await run(boss, 'catalog.set_field_values', { product: plain.id, values: [{ field: fld.id, value: 'ليبيا' }] }, { action: 'product_fields_set', entity: 'product' });
+  const imp = { rows: [{ row: 2, name: 'صنف مستورد C1', unit: 'قطعة', price: 4, packs: [{ unit: 'كرتونة', contains: 24 }] }], new_fields: [] };
+  { // المعاينة لا تكتب شيئاً: لا حدث تدقيق ولا سجل أمني، والإعادة بالمعرّف نفسه ترد النتيجة نفسها
+    const products = async () => (await app.su.query('SELECT count(*)::int AS n FROM app.products')).rows[0].n;
+    const n0 = await products();
+    const op = v7();
+    const r = must(await boss.run('catalog.import_preview', imp, { op }), 200).body;
+    assert.deepEqual([r.status, r.replayed, r.result.preview.counts.products, r.result.preview.counts.packs, r.result.preview.errors], ['committed', false, 1, 1, []]);
+    assert.equal(await products(), n0);
+    // الإعادة ترد المرجع وحده (نوع ومعرّف) كسائر الأوامر، بلا أثر؛ والعدّادات للتنفيذ الأول
+    const replay = async (type, body, o, ref) => {
+      const before = await snapshot(app.su);
+      const again = must(await boss.run(type, body, { op: o }), 200).body;
+      assert.deepEqual([again.replayed, again.result], [true, ref], type);
+      assert.deepEqual(await snapshot(app.su), before, type);
+    };
+    await replay('catalog.import_preview', imp, op, { type: 'catalog_import_preview', id: op, version: null });
+    const body = { ...imp, fingerprint: r.result.preview.fingerprint };
+    const opI = v7();
+    const ri = must(await boss.run('catalog.import', body, { op: opI }), 200).body;
+    assert.deepEqual([ri.status, ri.replayed, ri.result.imported], ['committed', false, { products: 1, variants: 1, packs: 1, exists: 0 }]);
+    const e = await last(app, 'product_import_done');
+    assert.deepEqual([e.action, e.operation_id, e.actor_id, e.entity_type], ['product_import_done', opI, boss.id, 'product']);
+    await replay('catalog.import', body, opI, { type: 'catalog_import', id: opI, version: null });
+    done.add('catalog.import_preview');
+    done.add('catalog.import');
+  }
   // R4-2: دفتر المخزون
   const W = ID.warehouse(1);
   await run(boss, 'stock.open', { warehouse: W, lines: [{ variant: v2, qty: 5, cost: 2 }] }, { action: 'stock_opened', entity: 'stock_document' });

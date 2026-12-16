@@ -21,7 +21,7 @@ export function printMenuItems(onPrint, { a4Label = 'طباعة A4', showNoPrice
 export function printPurchaseDoc({ kind = 'a4', title, statusChip = null, meta = [], head = [], rows = [], sums = null, signs = null }) {
   const table = h('table.qd-pi-ptable', {},
     h('thead', {}, h('tr', {}, ...head.map((x) => h('th', {}, String(x))))),
-    h('tbody', {}, ...rows.map((r) => h('tr', {}, ...r.map((x) => h('td', {}, x == null ? '—' : String(x)))))));
+    h('tbody', {}, ...rows.map((r) => h('tr', {}, ...r.map((x) => h('td', {}, x == null ? '—' : x instanceof Node ? x : String(x)))))));
   const body = [
     h('div.qd-pi-phead', {}, h('h2', {}, title), statusChip),
     h('div.qd-pi-pmeta', {}, ...meta.map(([k, v]) => h('div', {}, h('span', {}, `${k}: `), h('b', {}, v == null ? '—' : String(v))))),

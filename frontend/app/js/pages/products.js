@@ -10,20 +10,15 @@ import { searchInput } from '../components/search.js';
 import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox, fieldErrorFor, unknownOutcomeNotice } from '../components/form.js';
-import { icon } from '../icons.js';
 import { money, int } from '../format.js';
+import { renderItemCard, barcodeCell, loadUnitNames } from './item-card.js';
 import { base, trackingChip, qty, num } from './inventory-common.js';
-import { handoff } from './movements.js';
 import { itemFilters, itemsQuery, forgetLookups } from '../components/item-picker.js';
 import { loadWarehouses } from './inventory-common.js';
 
 
 const FILTERS = [['', 'الكل'], ['serial', 'سيريال'], ['lot', 'دفعة']];
 
-const isInternal = (code) => /^200\d{10}$/.test(code || '');
-const barcodeCell = (code) => (code
-  ? h('span', {}, h('span.qd-code', { dir: 'ltr' }, code), isInternal(code) ? h('span.qd-chip.qd-inv-auto', {}, 'داخلي') : null)
-  : h('span.qd-muted', {}, '—'));
 
 const COLUMNS = [
   { key: 'name', label: 'الصنف', render: (p) => h('div', {}, h('div.qd-inv-name', {}, p.name), (p.category || p.brand) ? h('div.qd-muted.qd-inv-sub', {}, [p.category, p.brand].filter(Boolean).join(' · ')) : null) },
@@ -80,7 +75,9 @@ registerPage('products', (container) => {
   function showList() {
     mount(page, [
       h('div.qd-inv-head', {}, h('h1', {}, 'الأصناف'),
-        canManage ? h('button.qd-btn-primary', { type: 'button', on: { click: openAdd } }, '+ صنف جديد') : null),
+        canManage ? h('div.qd-kc-row', {},
+          h('button.qd-btn-secondary', { type: 'button', on: { click: () => navigate('#/inventory/import') } }, 'استيراد من Excel'),
+          h('button.qd-btn-primary', { type: 'button', on: { click: openAdd } }, '+ صنف جديد')) : null),
       h('div.qd-toolbar', {}, searchInput({ placeholder: 'ابحث بالاسم أو امسح الباركود...', onQuery: (v) => { f.q = v.trim(); load(); } })),
       chips,
       listBox,
@@ -88,58 +85,8 @@ registerPage('products', (container) => {
     paintChips();
   }
 
-  async function showItem(id) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
-    let p;
-    try {
-      p = await list(`${base()}/items/${id}`);
-    } catch (err) {
-      mount(page, [backButton(), errorBox(err.message)]);
-      return;
-    }
-    const service = p.kind === 'service';
-    const total = (p.balances || []).reduce((a, b) => a + Number(b.onHand), 0);
-    const hasValue = (p.balances || []).some((b) => b.value !== undefined);
-    const value = (p.balances || []).reduce((a, b) => a + Number(b.value || 0), 0);
-    const byWarehouse = new Map();
-    for (const b of p.balances || []) {
-      const w = byWarehouse.get(b.warehouse) || { name: b.name, onHand: 0 };
-      w.onHand += Number(b.onHand);
-      byWarehouse.set(b.warehouse, w);
-    }
-    const multi = (p.variants || []).length > 1;
-    const unitRows = (p.variants || []).flatMap((v) => {
-      const units = [{ id: null, unit: p.base_unit, factor: 1, price: v.price }, ...(v.units || [])];
-      return units.map((u) => {
-        const codes = (v.barcodes || []).filter((b) => (b.unit || null) === u.id).map((b) => b.barcode);
-        return h('tr', {},
-          h('td', {}, h('b', {}, u.unit), multi && v.label ? h('div.qd-muted.qd-inv-sub', {}, v.label) : null),
-          h('td', {}, `${qty(u.factor)} ${p.base_unit}`),
-          h('td', {}, codes.length ? codes.map((c) => h('div', {}, barcodeCell(c))) : h('span.qd-muted', {}, '—')),
-          h('td', {}, u.price == null ? '' : money(u.price)));
-      });
-    });
-    mount(page, [
-      backButton(),
-      h('div.qd-inv-ph', {},
-        h('div.qd-inv-ico', {}, icon('package', { size: 26 })),
-        h('div.qd-inv-grow', {}, h('h1', {}, p.name),
-          h('div.qd-inv-meta', {}, h('span.qd-code', { dir: 'ltr' }, p.code || ''), p.category ? h('span', {}, p.category) : null, p.brand ? h('span', {}, p.brand) : null,
-            trackingChip(p.tracking?.kind, { expiry: p.tracking?.expiry, service }))),
-        service ? null : h('button.qd-btn-secondary', { type: 'button', on: { click: () => { handoff.product = p; navigate('#/inventory/movements'); } } }, 'حركة الصنف')),
-      service ? null : h('div.qd-coa-facts.qd-inv-facts', {},
-        h('div.qd-coa-fact', {}, h('span', {}, 'الرصيد الكلي'), h('b', {}, `${qty(total)} ${p.base_unit}`)),
-        hasValue ? h('div.qd-coa-fact', {}, h('span', {}, 'قيمة الرصيد'), h('b', {}, money(value))) : null,
-        hasValue && total > 0 ? h('div.qd-coa-fact', {}, h('span', {}, 'متوسط التكلفة'), h('b', {}, money(value / total))) : null,
-        h('div.qd-coa-fact', {}, h('span', {}, 'سعر البيع'), h('b', {}, p.price == null ? '—' : money(p.price)))),
-      h('div.qd-inv-two', {},
-        service ? null : h('section.qd-card', {}, h('h2', {}, 'الرصيد حسب المخزن'),
-          byWarehouse.size ? h('table.qd-table', {}, h('tbody', {}, ...[...byWarehouse.values()].map((w) => h('tr', {},
-            h('td', {}, w.name), h('td', {}, h(`b${w.onHand === 0 ? '.qd-inv-zero' : ''}`, {}, qty(w.onHand))))))) : h('p.qd-muted', {}, 'لا رصيد بعد.')),
-        h('section.qd-card', {}, h('h2', {}, 'الوحدات والباركود'),
-          h('table.qd-table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'الوحدة'), h('th', {}, 'فيها'), h('th', {}, 'الباركود'), h('th', {}, 'السعر'))),
-            h('tbody', {}, ...unitRows)))),
-    ]);
+  function showItem(id, tab) {
+    return renderItemCard(page, id, { canManage, tab, backButton });
   }
 
   function backButton() {
@@ -157,6 +104,7 @@ registerPage('products', (container) => {
         after = pg.next || null;
       } while (after);
     } catch { /* الفئة اختيارية */ }
+    const unitNames = (await loadUnitNames()).filter((u) => u.status === 'active');
     let brands = [];
     try { const bp = await list(`${base()}/brands`); brands = (bp.items || []).filter((b) => b.status !== 'inactive'); } catch { /* البراند اختياري */ }
     const created = await openDialog((panel, close) => {
@@ -182,7 +130,8 @@ registerPage('products', (container) => {
         brand.value = id;
         forgetLookups();
       } } }, '+ براند');
-      const unit = h('input', { name: 'unit', value: 'قطعة', required: true, maxlength: 20 });
+      const dict = h('datalist', { id: 'qd-unit-names' }, ...unitNames.map((u) => h('option', { value: u.name })));
+      const unit = h('input', { name: 'unit', value: 'قطعة', required: true, maxlength: 20, list: 'qd-unit-names' });
       const price = h('input', { name: 'price', inputmode: 'decimal', dir: 'ltr', placeholder: '0.000' });
       const barcode = h('input', { name: 'barcode', dir: 'ltr', placeholder: 'فارغ = باركود داخلي يبدأ بـ 200', maxlength: 40 });
       const tracking = h('select', { name: 'tracking' },
@@ -191,7 +140,7 @@ registerPage('products', (container) => {
       const unitsBox = h('div.qd-inv-units');
       const extra = [];
       const addUnit = () => {
-        const row = { unit: h('input', { placeholder: 'كرتونة', maxlength: 20, 'aria-label': 'اسم الوحدة' }),
+        const row = { unit: h('input', { placeholder: 'كرتونة', maxlength: 20, 'aria-label': 'اسم الوحدة', list: 'qd-unit-names' }),
           factor: h('input', { inputmode: 'decimal', dir: 'ltr', placeholder: '12', 'aria-label': 'فيها من الوحدة الأساسية' }),
           price: h('input', { inputmode: 'decimal', dir: 'ltr', placeholder: 'السعر', 'aria-label': 'سعر الوحدة' }) };
         extra.push(row);
@@ -224,7 +173,7 @@ registerPage('products', (container) => {
         mount(err, errorBox(fe || r.error.message));
       };
       const form = h('form.qd-inv-form', { novalidate: true, on: { submit: (e) => { e.preventDefault(); if (!busy && name.value.trim()) send(); } } },
-        h('h2', {}, 'صنف جديد'),
+        h('h2', {}, 'صنف جديد'), dict,
         h('p.qd-muted', {}, 'رقم الصنف والباركود الفارغ يُعطيان تلقائياً عند الحفظ.'),
         field('اسم الصنف *', name),
         h('div.qd-inv-grid', {}, field('النوع', kind), field('الفئة', category), field('الوحدة الأساسية *', unit), field('سعر البيع', price)),

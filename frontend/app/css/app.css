@@ -658,3 +658,42 @@ table.stack td.line[dir="ltr"] { text-align: end; }
   table.stack td.line[data-l]::before { content: attr(data-l); color: var(--ds-text-secondary); font-size: 12px; flex: none; }
   input.qsearch { max-width: none; }
 }
+
+/* ——— R6-4 الكتالوج الاحترافي (K1–K17): بطاقة الصنف بتبويباتها، القاموس والحقول، الاستيراد ———
+   الحاويات بـ@container مثل الجزء ج، فتعمل في أي عرض. لا style مضمّن ولا ألوان ثابتة: كل شيء من رموز --ds-*. */
+.qd-kc-body, .qd-kd, .qd-ki { container: app / inline-size; }
+.qd-kc-stack { display: flex; flex-direction: column; gap: var(--ds-space-3); }
+.qd-kc-row { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); align-items: center; }
+.qd-kc-row > select, .qd-kc-row > input:not([type]) { flex: 1 1 140px; min-width: 0; }
+.qd-kc-lock { font-size: 11px; }
+.qd-kc-chain { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-2); margin: var(--ds-space-2) 0; }
+.qd-kc-ul { border: 1px solid var(--ds-border); border-radius: var(--ds-radius-sm); padding: 4px 10px; background: var(--ds-surface); }
+.qd-kc-ul small { color: var(--ds-text-secondary); }
+.qd-kc-base { font-weight: 700; }
+.qd-kc-arr { color: var(--ds-text-secondary); }
+.qd-kc-uom td { vertical-align: middle; }
+.qd-kc-baseu td { background: var(--ds-surface-subtle); }
+.qd-kc-tgl { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: var(--ds-space-2); white-space: nowrap; }
+.qd-kc-attr { margin: var(--ds-space-2) 0; }
+.qd-kc-vals, .qd-kc-flags { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); margin: var(--ds-space-1) 0; }
+.qd-kc-vchip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--ds-border); border-radius: var(--ds-radius-sm); padding: 2px 8px; }
+.qd-kc-vchip input { width: 64px; }
+.qd-kc-pv { border: 1px dashed var(--ds-border); border-radius: var(--ds-radius-sm); padding: 8px 10px; margin-top: var(--ds-space-2); }
+.qd-kd-unit { display: inline-flex; align-items: center; gap: 4px; }
+.qd-kd-off { opacity: 0.55; text-decoration: line-through; }
+.qd-kd-attrs { margin: 0 0 var(--ds-space-2); padding-inline-start: 18px; }
+.qd-ki-steps { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); list-style: none; padding: 0; margin: 0 0 var(--ds-space-3); }
+.qd-ki-steps li { padding: 4px 12px; border-radius: var(--ds-radius-sm); border: 1px solid var(--ds-border); color: var(--ds-text-secondary); }
+.qd-ki-steps li.qd-on { color: var(--ds-text-primary); font-weight: 700; border-color: currentColor; }
+.qd-ki-steps li.qd-done { color: var(--ds-text-primary); }
+.qd-ki-drop { display: flex; flex-direction: column; gap: 6px; border: 2px dashed var(--ds-border); border-radius: var(--ds-radius-sm); padding: var(--ds-space-4); margin-bottom: var(--ds-space-3); }
+.qd-ki-paste { width: 100%; font: inherit; }
+.qd-ki-map select { width: 100%; max-width: 320px; }
+.qd-pi-pcf { font-size: 0.85em; color: var(--ds-text-secondary); }
+@container app (max-width: 640px) {
+  .qd-kc-body .qd-inv-two, .qd-kd .qd-inv-two, .qd-kc-cf { grid-template-columns: 1fr; }
+  .qd-kc-body .qd-inv-grid { grid-template-columns: 1fr; }
+  .qd-kc-uom thead { display: none; }
+  .qd-kc-uom, .qd-kc-uom tbody, .qd-kc-uom tr, .qd-kc-uom td { display: block; width: 100%; }
+  .qd-kc-uom tr { border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); margin-bottom: var(--ds-space-2); padding: 6px 10px; }
+}

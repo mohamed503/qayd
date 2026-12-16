@@ -83,6 +83,8 @@ for (const t of FEED) CATALOG[t] = ['catalog_read', 'ops_access'];
 LEDGER.fx_feed_settings = ['ops_read', 'tenant'];
 LEDGER.fx_rates = ['ops_insert', 'ops_read', 'ops_update', 'tenant'];
 LEDGER.fx_rate_policies = ['ops_read', 'tenant'];
+// R6-4 الكتالوج الاحترافي: قاموس الوحدات، فروق أسعار القيم، الحقول المخصصة وقيمها، ومطابقة أعمدة الاستيراد — جداول شركة
+for (const t of ['unit_names', 'product_value_extras', 'item_field_definitions', 'product_field_values', 'catalog_import_mappings']) KATALOG[t] = ['tenant'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],

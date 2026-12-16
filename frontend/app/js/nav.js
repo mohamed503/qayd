@@ -40,6 +40,8 @@ export const TABS = [
     key: 'inventory', label: 'المخزون', icon: 'boxes', permissions: ['inventory.view', 'catalog.view'],
     sections: [
       { key: 'inventory-products', label: 'الأصناف', path: '#/inventory/products', page: 'products', batch: 'R6-2', permissions: ['catalog.view'] },
+      { key: 'inventory-import', label: 'استيراد الأصناف', path: '#/inventory/import', page: 'catalog-import', batch: 'R6-4 الكتالوج', permissions: ['catalog.manage'] },
+      { key: 'inventory-catalog-settings', label: 'القاموس والحقول', path: '#/inventory/catalog-settings', page: 'catalog-settings', batch: 'R6-4 الكتالوج', permissions: ['catalog.view'] },
       { key: 'inventory-balances', label: 'الأرصدة', path: '#/inventory/balances', page: 'balances', batch: 'R6-2', permissions: ['inventory.view'] },
       { key: 'inventory-movements', label: 'حركة الأصناف', path: '#/inventory/movements', page: 'movements', batch: 'R6-2', permissions: ['inventory.view'] },
       { key: 'inventory-transfers', label: 'المناقلة بين المخازن', path: '#/inventory/transfers', page: 'transfers', batch: 'R6-2 الجزء ب', permissions: ['inventory.view'] },

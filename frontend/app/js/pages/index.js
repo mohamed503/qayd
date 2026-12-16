@@ -5,6 +5,8 @@ import './print-test.js';
 import './branches.js';
 import './warehouses.js';
 import './products.js';
+import './catalog-settings.js';
+import './catalog-import.js';
 import './balances.js';
 import './movements.js';
 import './opening.js';
