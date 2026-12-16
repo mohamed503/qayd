@@ -169,6 +169,19 @@ registerPage('catalog-import', (container) => {
     return st.map.filter((m) => m.to.startsWith('newcf:')).map((m) => ({ key: `f_${hash6(norm(m.header))}`, name: m.header.slice(0, 60), type: m.to.slice(6),
       ...(m.to === 'newcf:list' ? { options: [...new Set(st.sheet.rows.map((r) => r.cells[st.map.indexOf(m)]).filter(Boolean))].slice(0, 100).map((x) => x.slice(0, 60)) } : {}) }));
   }
+  // الخلايا تصل نصوصاً (xlsx وCSV)، والخادم يطلب أرقام JSON للسعر والتكلفة والمحتوى: النص الرقمي الصالح يصير رقماً
+  // (بالأرقام العربية والفاصلة العشرية «٫» أيضاً)، وغيره يُرسل كما هو ليرفضه الخادم خطأَ صفٍّ برقمه.
+  const AR = '٠١٢٣٤٥٦٧٨٩';
+  const FA = '۰۱۲۳۴۵۶۷۸۹';
+  function asNumber(v) {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : String(v);
+    const t = String(v).trim().replace(/[٠-٩]/g, (d) => AR.indexOf(d)).replace(/[۰-۹]/g, (d) => FA.indexOf(d)).replace('٫', '.');
+    if (!/^-?\d+(\.\d+)?$/.test(t)) return v;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : v;
+  }
+  const NUMERIC = new Set(['price', 'cost']);
+
   function payload() {
     const nf = newFields();
     const keyOf = (m) => (m.to.startsWith('newcf:') ? nf.find((f) => f.name === m.header.slice(0, 60))?.key : m.to.slice(3));
@@ -180,15 +193,15 @@ registerPage('catalog-import', (container) => {
       st.map.forEach((m, i) => {
         const v = r.cells[i];
         if (!m.to || v === '' || v == null) return;
-        if (STD.some(([k]) => k === m.to)) o[m.to] = v;
+        if (STD.some(([k]) => k === m.to)) o[m.to] = NUMERIC.has(m.to) ? asNumber(v) : v;
         else if (m.to.startsWith('attr:')) attrs[m.to.slice(5)] = v;
         else if (m.to.startsWith('cf:') || m.to.startsWith('newcf:')) fields[keyOf(m)] = v;
         else {
           const [kind, unit] = [m.to.slice(0, m.to.indexOf(':')), m.to.slice(m.to.indexOf(':') + 1)];
           const pk = packs.get(unit) || { unit };
-          if (kind === 'pack') pk.contains = v;
+          if (kind === 'pack') pk.contains = asNumber(v);
           else if (kind === 'packbc') pk.barcode = v;
-          else pk.price = v;
+          else pk.price = asNumber(v);
           packs.set(unit, pk);
         }
       });
