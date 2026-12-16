@@ -30,7 +30,7 @@ test.describe('أقسام التبويب', () => {
   test('N5 شريط الأقسام: من «الإدارة» إلى «الفروع» بالنقر، والقسم الحالي معلَّم', async ({ page }) => {
     await open(page, '#/admin/company');
     const strip = page.getByRole('navigation', { name: 'الأقسام' });
-    await expect(strip.getByRole('link')).toHaveText(['الشركة', 'الفروع', 'المخازن', 'إعدادات الترقيم', 'المستخدمون والأدوار', 'الأجهزة', 'السياسات', 'تجربة الطباعة']);
+    await expect(strip.getByRole('link')).toHaveText(['الشركة', 'الفروع', 'المخازن', 'إعدادات الترقيم', 'إعدادات الفواتير', 'الصلاحيات', 'المستخدمون والأدوار', 'الأجهزة', 'السياسات', 'تجربة الطباعة']); // R6-4C: + قسمان للإدارة
     await expect(strip.getByRole('link', { name: 'الشركة' })).toHaveAttribute('aria-current', 'page');
     await strip.getByRole('link', { name: 'الفروع' }).click();
     await expect(page.getByRole('heading', { name: 'الفروع' })).toBeVisible();

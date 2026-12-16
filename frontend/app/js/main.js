@@ -109,7 +109,7 @@ function renderShell() {
     sectionNavEl.replaceChildren(...(sections.length < 2 ? [] : sections.map((s) => h(`a.qd-section-tab${s.path === activePath ? '.active' : ''}`, {
       href: s.path,
       'aria-current': s.path === activePath ? 'page' : null,
-    }, s.label)), ...(tab?.quick && sections.length > 1 && hasAny(tab.quick.permissions) ? [h('a.qd-section-tab.qd-section-quick', { href: tab.quick.path }, tab.quick.label)] : [])));
+    }, s.label))), ...(tab?.quick && sections.length > 1 && hasAny(tab.quick.permissions) ? [h('a.qd-section-tab.qd-section-quick', { href: tab.quick.path }, tab.quick.label)] : []));
     sectionNavEl.querySelector('.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 

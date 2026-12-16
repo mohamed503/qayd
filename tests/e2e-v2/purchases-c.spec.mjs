@@ -68,8 +68,12 @@ test('PC-UI1 سعر الموازي: لقطة اليوم، المعدن للعر�
     ON CONFLICT DO NOTHING`, [snap]);
   await dbQuery(`UPDATE app.fx_rates SET status = 'rejected', reason = 'حلّ محله مقترح أحدث'
     WHERE company_id = $1 AND currency = 'USD' AND source = 'dinarix' AND status = 'pending'`, [c]);
+  // المقترح مفتاحه (الشركة، العملة، اللقطة) فريد: كل تشغيل (الحاسوب ثم الجوال، أو إعادة التشغيل في اليوم نفسه) يأخذ لقطة
+  // «لا جديد اليوم» خاصة به، كما لو جلب العامل مرة أخرى بالتاريخ نفسه، فلا يتصادم مع مقترح سابق اعتُمد
+  const [{ id: ref }] = await dbQuery(`INSERT INTO app.fx_feed_snapshots (id, source, fetched_on, as_of, status)
+    SELECT app_private.new_id(), 'dinarix', d, d, 'unchanged' FROM (SELECT (now() AT TIME ZONE 'Africa/Tripoli')::date AS d) x RETURNING id`);
   await dbQuery(`INSERT INTO app.fx_rates (company_id, id, currency, rate_type, rate, effective_at, entered_by, second_required, source, source_ref)
-    VALUES ($1, app_private.new_id(), 'USD', 'market', 7.25, now(), NULL, false, 'dinarix', jsonb_build_object('snapshot', $2::uuid, 'side', 'sell'))`, [c, snap]);
+    VALUES ($1, app_private.new_id(), 'USD', 'market', 7.25, now(), NULL, false, 'dinarix', jsonb_build_object('snapshot', $2::uuid, 'side', 'sell'))`, [c, ref]);
 
   await open(page, '#/accounting/fx-feed');
   await expect(page.getByRole('heading', { name: 'سعر الموازي (Dinarix)' })).toBeVisible();
