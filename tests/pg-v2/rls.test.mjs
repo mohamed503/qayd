@@ -77,6 +77,12 @@ for (const t of ['bank_reconciliations', 'bank_matches', 'bank_statement_lines',
 for (const t of ['supplier_profiles', 'purchase_invoices', 'purchase_invoice_lines', 'user_ui_prefs', 'document_ui_settings']) LEDGER[t] = ['tenant'];
 // R6-4B: أوامر الشراء، أذونات الاستلام، التكاليف الإضافية، ومرتجع المشتريات
 for (const t of ['purchase_orders', 'purchase_order_lines', 'purchase_receipts', 'purchase_receipt_lines', 'landed_cost_types', 'landed_costs', 'landed_cost_invoices', 'landed_cost_lines', 'landed_cost_allocations', 'purchase_returns', 'purchase_return_lines']) LEDGER[t] = ['tenant'];
+// R6-4C: كاش Dinarix منصة (قراءة للمالك وكتابة العامل)، وإعداد الشركة، ومقترح العامل المعلّق في fx_rates (C1–C5)
+const FEED = ['fx_feed_snapshots', 'fx_feed_quotes']; // R6-4C: كاش المنصة تملؤه مهمة الجلب وحدها، فهو فارغ في القاعدة الجديدة
+for (const t of FEED) CATALOG[t] = ['catalog_read', 'ops_access'];
+LEDGER.fx_feed_settings = ['ops_read', 'tenant'];
+LEDGER.fx_rates = ['ops_insert', 'ops_read', 'ops_update', 'tenant'];
+LEDGER.fx_rate_policies = ['ops_read', 'tenant'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],
@@ -133,7 +139,7 @@ test('T5 بلا سياق ⇒ صفر في كل جدول من الكتالوج، �
   assert.deepEqual(tables, Object.keys(EXPECTED).sort());
   const app = await connect(name, 'qayd_app');
   for (const t of tables) {
-    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES || t in KATALOG || t in STOCK || t in RESERVE || t in MOVES || t in LOTS || t in SERIALS || t in REQUESTS || t in LEDGER, `${t} has rows`);
+    assert.ok(await count(su, t) > 0 || PLATFORM.includes(t) || t === 'invitations' || t in RBAC || t in OPS || t in DEVICES || t in KATALOG || t in STOCK || t in RESERVE || t in MOVES || t in LOTS || t in SERIALS || t in REQUESTS || t in LEDGER || FEED.includes(t), `${t} has rows`);
     await fails(app.query(`SELECT 1 FROM app.${t}`), '42501');
     await su.query('GRANT SELECT ON app.' + t + ' TO qayd_app'); // جدار RLS وحده، ثم نسحبه
     assert.equal(await count(app, t), 0, t);

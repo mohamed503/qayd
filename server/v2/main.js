@@ -19,4 +19,4 @@ await assertCommands(pool);
 const { listener } = createHandler({ pool, config, log });
 const server = http.createServer({ headersTimeout: 10000, requestTimeout: 15000, maxHeaderSize: 8192 }, listener);
 server.listen(config.port, '127.0.0.1', () => log({ level: 'info', event: 'listening', port: server.address().port }));
-new Worker({ pool: workerPool, origin: config.origin, mailer: { send: (m) => createMailer().sendMail(m) }, log }).start();
+new Worker({ pool: workerPool, origin: config.origin, mailer: { send: (m) => createMailer().sendMail(m) }, log, fxFeed: { apiKey: process.env.DINARIX_API_KEY } }).start();

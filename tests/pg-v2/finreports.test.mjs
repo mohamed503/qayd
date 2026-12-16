@@ -132,7 +132,7 @@ test('K4 (24) التجميع اليومي بعد إعادة البناء = ال�
   sameMovement(await tb(boss, `?from=${from}&to=${d}`), ref, 'بعد إعادة البناء');
   // العامل يشغّل المهمة من جدولها
   await su.query("UPDATE app.jobs SET available_at = now() - interval '1 second' WHERE kind LIKE 'ledger.%'");
-  for (let i = 0; i < 10 && await app.worker.jobOnce(); i += 1);
+  for (let i = 0; i < 12 && await app.worker.jobOnce(); i += 1); // R6-4C: 11 مهمة دورية مستحقة بإضافة fx.feed_fetch (كانت 10)
   const jobs = (await su.query("SELECT kind, status, last_code, available_at > now() AS later FROM app.jobs WHERE kind LIKE 'ledger.%' ORDER BY kind")).rows;
   assert.deepEqual(jobs.map((j) => [j.kind, j.status, j.last_code, j.later]), [['ledger.check', 'pending', null, true], ['ledger.daily_totals', 'pending', null, true], ['ledger.seal', 'pending', null, true]]);
   no500(app);

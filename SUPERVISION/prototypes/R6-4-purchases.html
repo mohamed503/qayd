@@ -34,9 +34,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 /* شريط التحكم بالنموذج (ليس جزءاً من التطبيق) */
 .proto{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px 12px;background:#0b1512;color:#e9f5f0;font-size:13px}
 .proto b{font-family:var(--display);margin-inline-end:8px}
-.seg{display:inline-flex;background:#1d2b27;border-radius:999px;padding:3px}
-.seg button{border:0;background:transparent;color:#bcd5cc;padding:6px 12px;border-radius:999px;cursor:pointer}
-.seg button.on{background:#e9f5f0;color:#0b1512;font-weight:600}
+.devseg{display:inline-flex;background:#1d2b27;border-radius:999px;padding:3px}
+.devseg button{border:0;background:transparent;color:#bcd5cc;padding:6px 12px;border-radius:999px;cursor:pointer}
+.devseg button.on{background:#e9f5f0;color:#0b1512;font-weight:600}
 .proto label{display:inline-flex;gap:6px;align-items:center;cursor:pointer;margin-inline-start:6px}
 .stage{display:flex;justify-content:center;padding:24px 12px 40px}
 .device{width:1280px;max-width:100%;height:820px;border-radius:14px;overflow:hidden;box-shadow:0 30px 60px -30px rgba(0,0,0,.45);background:var(--bg);container-type:inline-size;container-name:app;position:relative;transition:width .35s var(--ease)}
@@ -649,7 +649,7 @@ tr.baseu td{background:var(--subtle)}tr.pend td{background:var(--warn-bg)}
 .cfflags{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap}.pvline{border:1px dashed var(--border);border-radius:var(--r-sm);padding:8px 10px;margin-top:6px}.pvline .pc,.pv .cfp{font-size:11px;color:var(--muted)}
 .isteps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.isteps span{padding:4px 10px;border-radius:999px;background:var(--subtle);color:var(--muted);font-size:13px}.isteps .on{background:var(--accent-subtle);color:var(--accent);font-weight:600}.isteps .done{color:var(--text2)}
 .oneclick{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-.drop{border:2px dashed var(--border);border-radius:var(--r);padding:28px;text-align:center;color:var(--text2)}
+.drop{border:2px dashed var(--border);border-radius:var(--r-sm);padding:28px;text-align:center;color:var(--text2)}
 @container app (max-width:900px){.kgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container app (max-width:600px){.kgrid{grid-template-columns:1fr}.kgrid .wide{grid-column:auto}.kh .kt b{font-size:16px}.oneclick .btn{flex:1 1 100%}}
 </style>
@@ -657,7 +657,7 @@ tr.baseu td{background:var(--subtle)}tr.pend td{background:var(--warn-bg)}
 <body>
 <div class="proto">
   <b>نموذج للموافقة · المشتريات R6-4</b>
-  <div class="seg" id="dev">
+  <div class="devseg" id="dev">
     <button data-d="desktop" class="on">سطح المكتب</button>
     <button data-d="tablet">جهاز لوحي</button>
     <button data-d="phone">جوال</button>
@@ -1536,7 +1536,7 @@ function kStock(it){if(it.kind==='service')return '<div class="card place">ال�
   const keys=Object.keys(it.stock),tot=keys.reduce((s,k)=>s+it.stock[k].reduce((a,b)=>a+b,0),0),r=it.pk?replRow(it.pk):null;
   const last=!r||r.src==='noinv'?'<span class="chip c-plain">لا توجد فاتورة شراء سابقة</span>':`${money(r.L.p,r.L.c)} <div class="sub">${r.inv?r.inv.no+' · '+r.inv.date:'من بطاقة الصنف'}</div>`;
   const rep=!r||r.src==='noinv'?'<span class="chip c-plain">لا توجد فاتورة شراء سابقة</span>':`<b>${r.rc!=null?fmt(r.rc):'—'}</b> ${r.src==='appr'||r.src==='feed'?`<div class="sub">${r.src==='appr'?'موازٍ معتمد':'مقترح غير معتمد'} ${f2(r.rate)} · ${fat(r.at)}</div>`:''}`;
-  return `<div class="facts" style="margin-bottom:12px"><div><span>الرصيد في كل المخازن</span><b>${fmt(tot,0)} ${it.bu}</b></div><div><span>متوسط التكلفة المرجّح</span><b>${it.wac?fmt(it.wac):'—'}</b></div><div><span>آخر سعر شراء</span><b>${last}</b></div><div><span>الاستبدال اليوم</span><b>${rep}</b></div><div><span>الهامش</span><b>${r&&r.m!=null?`<span class="mg ${mClass(r.m)}">${f2(r.m)}%</span>`:'—'}</b></div></div>
+  return `<div class="facts" style="margin-bottom:12px"><div class="fact"><span>الرصيد في كل المخازن</span><b>${fmt(tot,0)} ${it.bu}</b></div><div class="fact"><span>متوسط التكلفة المرجّح</span><b>${it.wac?fmt(it.wac):'—'}</b></div><div class="fact"><span>آخر سعر شراء</span><b>${last}</b></div><div class="fact"><span>الاستبدال اليوم</span><b>${rep}</b></div><div class="fact"><span>الهامش</span><b>${r&&r.m!=null?`<span class="mg ${mClass(r.m)}">${f2(r.m)}%</span>`:'—'}</b></div></div>
   <div class="card"><h2>الرصيد لكل متغير ومخزن</h2><div class="tablewrap"><table class="stack"><thead><tr><th>المتغير</th>${Object.values(KWH).map(w=>`<th class="n">${w}</th>`).join('')}<th class="n">المجموع</th></tr></thead><tbody>
   ${keys.map(k=>`<tr><td class="first">${k?esc(k.replace(/\|/g,' · ')):'الصنف'}</td>${it.stock[k].map((q,i)=>`<td class="n line" data-l="${KWH[i+1]}">${fmt(q,0)}</td>`).join('')}<td class="n line" data-l="المجموع"><b>${fmt(it.stock[k].reduce((a,b)=>a+b,0),0)}</b></td></tr>`).join('')}</tbody></table></div>
   <div class="sub" style="padding:10px 14px">قراءة فقط. الكميات بالوحدة الأساسية، والتعبئة تظهر في المستندات. الاستبدال والهامش كما في «الهوامش» (C7).</div></div>`}
@@ -1611,7 +1611,7 @@ function impView(){const I=state.imp;
    <div class="qfill"><button class="btn primary" data-act="k_impPrev" ${pend?'disabled':''}>التالي: المعاينة التجريبية</button>${pend?`<span class="sub">قرّر ${pend} أعمدة أولاً.</span>`:'<span class="sub">المعاينة لا تكتب شيئاً.</span>'}</div></div>`}
   const c=impCalc(),canSave=!c.err.length||I.skipBad;
   return head('استيراد من Excel',null,`<button class="btn ghost sm" data-act="k_impBack">رجوع للمطابقة</button>`)+steps+
-   `<div class="facts" style="margin-bottom:12px"><div><span>أصناف جديدة</span><b>${c.items}</b></div><div><span>متغيرات</span><b>${c.variants}</b></div><div><span>وحدات تعبئة</span><b>${c.packs}</b></div><div><span>حقول جديدة</span><b>${c.newF}</b></div><div><span>قيم سمات جديدة</span><b>${c.newV+c.newA}</b></div></div>
+   `<div class="facts" style="margin-bottom:12px"><div class="fact"><span>أصناف جديدة</span><b>${c.items}</b></div><div class="fact"><span>متغيرات</span><b>${c.variants}</b></div><div class="fact"><span>وحدات تعبئة</span><b>${c.packs}</b></div><div class="fact"><span>حقول جديدة</span><b>${c.newF}</b></div><div class="fact"><span>قيم سمات جديدة</span><b>${c.newV+c.newA}</b></div></div>
    ${c.exist.length?`<div class="callout" style="margin-bottom:12px">الصف ${c.exist.join('، ')}: صنف موجود بالباركود نفسه، سيُتجاهل ولا يُعدَّل.</div>`:''}
    <div class="card" style="margin-bottom:12px"><h2>${c.err.length?`${c.err.length} أخطاء في ${c.bad} صفوف`:'لا أخطاء'}</h2>${c.err.length?`<div class="tablewrap"><table class="stack"><thead><tr><th>الصف</th><th>المشكلة</th></tr></thead><tbody>${c.err.map(([n,e])=>`<tr><td class="first">${n}</td><td class="line" data-l="المشكلة">${esc(e)}</td></tr>`).join('')}</tbody></table></div>
     <div class="qfill"><label class="tgl"><input type="checkbox" id="impSkip" ${I.skipBad?'checked':''}> استبعد الصفوف الخاطئة (${c.bad}) واحفظ الباقي</label><span class="sub">أو صحّح الملف وأعد اختياره.</span></div>`:''}</div>

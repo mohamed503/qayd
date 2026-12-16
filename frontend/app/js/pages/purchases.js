@@ -70,7 +70,9 @@ function menuButton(label, items, { cls = 'qd-btn-secondary', aria } = {}) {
 }
 
 registerPage('purchase-invoices', (container) => {
-  const canEdit = hasAny(['inventory.receive']);
+  const canEdit = hasAny(['procurement.invoice']);
+  const canLc = hasAny(['procurement.landed_cost']);
+  const canRet = hasAny(['procurement.return_draft', 'procurement.return']);
   const canSettings = hasAny(['settings.manage']);
   const page = h('div.qd-page.qd-pi');
   const filters = { status: '', q: '', from: '', to: '' };
@@ -785,7 +787,7 @@ registerPage('purchase-invoices', (container) => {
     const listLc = doc.links?.landed_cost_list || [];
     return h('div.qd-inv-je', {},
       h('p', {}, 'التكاليف الإضافية (الشحن، الجمارك، التخليص، المناولة) تُرسمل على تكلفة المخزون وفق IAS 2 بخمس طرق توزيع: القيمة، الكمية، الوزن، الحجم، أو يدوياً.'),
-      doc.status === 'posted' && canEdit ? h('p', {}, h('button.qd-btn-primary', { type: 'button', on: { click: () => { window.location.hash = `#/purchases/landed-costs?invoice=${doc.id}`; } } }, '+ سند تكاليف إضافية لهذه الفاتورة')) : null,
+      doc.status === 'posted' && canLc ? h('p', {}, h('button.qd-btn-primary', { type: 'button', on: { click: () => { window.location.hash = `#/purchases/landed-costs?invoice=${doc.id}`; } } }, '+ سند تكاليف إضافية لهذه الفاتورة')) : null,
       listLc.length ? h('ul.qd-inv-log', {}, ...listLc.map((x) => h('li', {},
         h('span.qd-code', { dir: 'ltr' }, x.number || 'مسودة'), ` · ${dateOnly(x.date)} · ${money(x.total_base)} د.ل · `,
         h('a', { href: `#/purchases/landed-costs?open=${x.id}` }, 'فتح السند'))))
@@ -804,7 +806,7 @@ registerPage('purchase-invoices', (container) => {
 
   async function openReturnsSmart(retList) {
     if (!retList.length) {
-      if (doc.status === 'posted' && canEdit) window.location.hash = `#/purchases/returns?invoice=${doc.id}`;
+      if (doc.status === 'posted' && canRet) window.location.hash = `#/purchases/returns?invoice=${doc.id}`;
       else toast('لا مرتجعات على هذه الفاتورة.');
       return;
     }
@@ -814,7 +816,7 @@ registerPage('purchase-invoices', (container) => {
       h('div.qd-inv-choices', {}, ...retList.map((x) => h('button.qd-btn-secondary', { type: 'button', on: { click: () => { close(); window.location.hash = `#/purchases/returns?open=${x.id}`; } } },
         `${x.number || 'مسودة'} · ${dateOnly(x.date)} · ${money(x.total_tx)} ${curName(doc.currency)}`))),
       h('div.qd-modal-actions', {},
-        doc.status === 'posted' && canEdit ? h('button.qd-btn-primary', { type: 'button', on: { click: () => { close(); window.location.hash = `#/purchases/returns?invoice=${doc.id}`; } } }, '+ مرتجع جديد') : null,
+        doc.status === 'posted' && canRet ? h('button.qd-btn-primary', { type: 'button', on: { click: () => { close(); window.location.hash = `#/purchases/returns?invoice=${doc.id}`; } } }, '+ مرتجع جديد') : null,
         h('button.qd-btn-secondary', { type: 'button', on: { click: () => close() } }, 'إغلاق')),
     ]));
   }

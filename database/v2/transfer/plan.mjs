@@ -10,8 +10,11 @@ export const TEMPLATE_KEY = { owner: 'owner', manager: 'company_manager', accoun
 export const KEY_MAP = Object.fromEntries(CANONICAL_PERMISSIONS.map((k) => [k, k === 'rbac.manage' ? ['members.invite', 'members.suspend', 'roles.manage'] : [k]]));
 // الزيادة الوحيدة المقبولة على قوائم rbac.js: ما بعد «|» في 0010 (قراءات ناقصة، حجوزات، طلب صنف).
 export const ADDITIONS = {
-  company_manager: 'branches.view invoices.view pos.view reservations.view reservations.create reservations.extend reservations.release reservations.handover reservations.record_collection stock.availability_others stock_requests.create stock_requests.respond',
-  accountant: 'branches.view invoices.view reservations.view',
+  company_manager: 'branches.view invoices.view pos.view reservations.view reservations.create reservations.extend reservations.release reservations.handover reservations.record_collection stock.availability_others stock_requests.create stock_requests.respond'
+    // R6-4C (0085، 0088): مفاتيح المشتريات الوظيفية وتغذية الأسعار
+    + ' fx.feed_settings procurement.invoice procurement.landed_cost procurement.order procurement.receive procurement.return_draft',
+  accountant: 'branches.view invoices.view reservations.view'
+    + ' fx.feed_settings procurement.invoice procurement.landed_cost procurement.return_draft', // R6-4C
   cashier: 'branches.view invoices.view pos.view stock.availability_others stock_requests.create',
 };
 export const DEFAULTS = { currency: 'LYD', timezone: 'Africa/Tripoli' };

@@ -19,8 +19,8 @@ const createRole = async (w, u, permissions, limits = []) => {
 test('P7 نطاق أضيق من المفتاح: رفض يسمّيه، وتعديل دور يكسر منحاً قائماً يُرفض', async () => {
   const w = await world();
   const u = await w.user();
-  await w.violates(w.grantCmd(w.OWNER, u.membership, 'company_manager', { branch: A }), '^SCOPE_TOO_NARROW:catalog.manage,inventory.edit_catalog$');
-  await w.violates(w.grantCmd(w.OWNER, u.membership, 'accountant', { branch: A }), '^SCOPE_TOO_NARROW:payroll.view$');
+  await w.violates(w.grantCmd(w.OWNER, u.membership, 'company_manager', { branch: A }), '^SCOPE_TOO_NARROW:catalog.manage,fx.feed_settings,inventory.edit_catalog$'); // R6-4C: + fx.feed_settings (شركة)
+  await w.violates(w.grantCmd(w.OWNER, u.membership, 'accountant', { branch: A }), '^SCOPE_TOO_NARROW:fx.feed_settings,payroll.view$'); // R6-4C: + fx.feed_settings (شركة)
   await w.violates(w.grantCmd(w.OWNER, u.membership, 'cashier', { warehouse: ID.warehouse(1) }), '^SCOPE_TOO_NARROW:branches.view,customers.manage,customers.view,invoices.view,orders.create,orders.view$');
   await w.violates(w.grantCmd(w.OWNER, u.membership, 'warehouse_keeper', { register: ID.register(1) }), 'SCOPE_TOO_NARROW:.*inventory.view');
   await w.violates(w.grantCmd(w.OWNER, u.membership, 'cashier', { activity: ID.activity(1) }), '^NOT_BY_ACTIVITY:.*customers.view');

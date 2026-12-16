@@ -40,7 +40,7 @@ export function pool(database, options = {}) {
 /** إدراج شركات كثيرة بلا مالك ولا فرع افتراضي (قياس وخطط فقط). */
 export const BULK = `ALTER TABLE app.companies DISABLE TRIGGER t90_owner_new; ALTER TABLE app.companies DISABLE TRIGGER t91_default_new;
   ALTER TABLE app.branches DISABLE TRIGGER t91_default;`;
-export const ROLE = Object.fromEntries(['owner', 'company_manager', 'branch_manager', 'accountant', 'cashier', 'warehouse_keeper', 'reservations_officer', 'courier_settler']
+export const ROLE = Object.fromEntries(['owner', 'company_manager', 'branch_manager', 'accountant', 'cashier', 'warehouse_keeper', 'reservations_officer', 'courier_settler', 'purchasing_officer'] // R6-4C: + مسؤول المشتريات (…009)
   .map((k, i) => [k, `00000000-0000-7000-9000-00000000000${i + 1}`]));
 
 /** u2 مالك ثانٍ لشركة 1، فيُوقَف u1 بلا كسر «آخر مالك». */

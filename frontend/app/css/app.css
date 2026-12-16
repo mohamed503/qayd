@@ -483,7 +483,7 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
 .qd-fin-adj { display: flex; gap: var(--ds-space-3); flex-wrap: wrap; align-items: end; margin-top: var(--ds-space-3); }
 /* R6-3 الجزء ج: التقارير المالية. المسافة البادئة بالأصناف (لا style في الصفحة بسبب CSP). */
 .qd-rep-hub { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--ds-space-3); margin: var(--ds-space-3) 0; }
-.qd-rep-card { display: flex; flex-direction: column; gap: 6px; text-align: start; padding: var(--ds-space-4); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); background: var(--ds-surface); color: var(--ds-text); font: inherit; cursor: pointer; text-decoration: none; }
+.qd-rep-card { display: flex; flex-direction: column; gap: 6px; text-align: start; padding: var(--ds-space-4); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); background: var(--ds-surface); color: var(--ds-text-primary); font: inherit; cursor: pointer; text-decoration: none; }
 .qd-rep-card:hover, .qd-rep-card:focus-visible { border-color: var(--ds-accent); }
 .qd-rep-card b { font-size: var(--ds-text-md, 1rem); }
 .qd-rep-card span { font-size: var(--ds-text-sm); }
@@ -630,4 +630,31 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
   .qd-pi-lines td.qd-pi-del { position: absolute; inset-inline-end: 0; top: var(--ds-space-2); width: auto; padding: 0; }
   .qd-pi-lines td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--ds-text-secondary); }
   .qd-pi-lines .qd-inv-mini, .qd-pi-lines input.qd-inv-num { width: 100%; max-width: none; }
+}
+
+/* ——— R6-4 الجزء ج (C14): شاشات Dinarix والهوامش وتقارير المشتريات والإعدادات والصلاحيات ———
+   كل قاعدة استجابة بـ@container app لا @media، فتعمل في أي حاوية. table.stack: على الجوال تصير السطور بطاقات وتظهر تسمية كل خلية .line من data-l. */
+.qd-fxf, .qd-margins, .qd-preps, .qd-invset, .qd-perms { container: app / inline-size; }
+.qd-section-quick { margin-inline-start: auto; color: var(--ds-text-secondary); }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ds-space-3); margin: var(--ds-space-3) 0; }
+.facts > .fact { background: var(--ds-surface); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.facts > .fact b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.qd-fxf-stale { color: var(--ds-text-secondary); font-weight: 600; }
+.qd-fxf-cur { display: flex; flex-wrap: wrap; gap: var(--ds-space-2) var(--ds-space-4); margin: var(--ds-space-2) 0; }
+input.qsearch { width: 100%; max-width: 360px; padding: 8px 12px; border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); background: var(--ds-surface); color: var(--ds-text-primary); font: inherit; }
+.qd-margins-tools { display: flex; flex-wrap: wrap; gap: var(--ds-space-3); align-items: center; margin: var(--ds-space-3) 0; }
+.qd-table-wrap { overflow-x: auto; }
+table.stack { width: 100%; border-collapse: collapse; }
+table.stack th, table.stack td { padding: 8px 10px; border-bottom: 1px solid var(--ds-border); text-align: start; vertical-align: top; }
+table.stack td.line[dir="ltr"] { text-align: end; }
+.qd-prep-total { margin: var(--ds-space-3) 0; }
+.qd-perm-yes { color: var(--ds-accent); font-weight: 700; }
+@container app (max-width: 640px) {
+  .facts { grid-template-columns: 1fr; }
+  table.stack thead { display: none; }
+  table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: 100%; }
+  table.stack tr { border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); margin-bottom: var(--ds-space-2); padding: 6px 10px; }
+  table.stack td.line { border: 0; padding: 4px 0; display: flex; justify-content: space-between; gap: var(--ds-space-3); text-align: start; }
+  table.stack td.line[data-l]::before { content: attr(data-l); color: var(--ds-text-secondary); font-size: 12px; flex: none; }
+  input.qsearch { max-width: none; }
 }

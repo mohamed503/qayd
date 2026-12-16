@@ -341,6 +341,7 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'fx.approve', { rate: fxX.id, decision: 'approve', reason: 'اعتماد C1' }, { action: 'fx_rate_self_approved', entity: 'fx_rate' });
   const yX = (await app.su.query("SELECT ((now() AT TIME ZONE 'Africa/Tripoli')::date - 1)::text AS d")).rows[0].d;
   await run(boss, 'fx.revalue', { as_of: yX }, { action: 'fx_revalued', entity: 'fx_revaluation' });
+  await run(boss, 'fx.feed_settings', { enabled: false, currencies: ['USD'] }, { action: 'fx_feed_settings_set', entity: 'fx_feed_settings' }); // R6-4C (C3)
   // R6-3B: خزينة بالدولار بحساب يُنشأ تلقائياً، وصرف عملة إليها
   const tUsdX = must(await boss.run('treasuries.create', { kind: 'bank', name: 'مصرف C1 دولار', branch: ID.branch(1), currency: 'USD' }), 200).body.result;
   await run(boss, 'treasury.exchange', { from: tX.id, to: tUsdX.id, amount_from: 10, amount_to: 2, reference: 'FX-C1' }, { action: 'treasury_exchange_posted', entity: 'treasury_exchange' });
@@ -433,7 +434,8 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     operation: 'journal.post', min_amount: 5, steps: [{ permission: 'orders.view', approvers: 1 }], request: id, decision: 'approve', expense: id, net: 5, tax: 0, settlement: 'cash',
     employee: id, month: '2026-01-01', run: id,
     period: id, year: id, tax_regime: 'none', // R5-7
-    due_date: '2026-02-15', direction: 'debit', advance: false, treasury_id: id }; // R5-8
+    due_date: '2026-02-15', direction: 'debit', advance: false, treasury_id: id, // R5-8
+    enabled: false, currencies: ['XAU'] }; // R6-4C: المعدن ليس عملة ⇒ لا يُحفظ شيء ولو مرّ المخطط
   const place = { activity: { name: 'x', sector: 'shop' }, branch: { name: 'x' }, warehouse: { name: 'x' } }; // R6-1
   const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}), ...(type === 'journal.post' ? { lines: [{ account: id, debit: '10.000', branch: id }, { account: id, credit: '10.000', branch: id }] } : {}), ...(type === 'accounts.require_dimension' ? { dimension: 'truck' } : {}), ...(type === 'parties.create' ? { kind: 'person' } : {}), ...(type === 'treasuries.create' ? { kind: 'safe' } : {}) });
   const evil = ["'; DROP TABLE app.roles; --", '\u0000', '\ud800', 'A'.repeat(700), 0, -1, 1e308, true, [], {}, [[1]], { $ne: null }, '<script>'];
@@ -449,7 +451,7 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     for (const k of c.payload.keys) {
       for (const v of evil) {
         if (['name', 'reason', 'label', 'unit', 'source', 'description'].includes(k) && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // نص حر سليم
-        if (Array.isArray(v) && v.length === 0 && ['grants', 'permissions', 'limits', 'values', 'options', 'components'].includes(k)) continue; // قائمة فارغة سليمة
+        if (Array.isArray(v) && v.length === 0 && ['grants', 'permissions', 'limits', 'values', 'options', 'components', 'currencies'].includes(k)) continue; // قائمة فارغة سليمة (R6-4C: + currencies)
         if (type === 'receivables.set_allowance' && k === 'target' && v === 0) continue; // مخصص صفري هدف سليم
         const r = await send({ ...good(type), [k]: v });
         assert.ok([403, 404, 409, 422].includes(r.status), `${type} ${k} ${JSON.stringify(v)}: ${r.status} ${r.text}`);

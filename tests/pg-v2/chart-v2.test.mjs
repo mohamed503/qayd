@@ -16,7 +16,7 @@ const accounts = async (su, company = C1) => (await su.query(`WITH RECURSIVE t A
 test('CV1 شركة جديدة ⇒ أربعة مستويات، كل رقم بعرض مستواه، لا قفزة تحت أي أب، وكل دور له حساب', async () => {
   const { su } = await database();
   const rows = await accounts(su);
-  assert.equal(rows.length, 82);
+  assert.equal(rows.length, 83); // R6-4B: + 1103004
   assert.deepEqual([...new Set(rows.map((r) => r.level))].sort(), [1, 2, 3, 4]);
   for (const r of rows) {
     assert.equal(r.code.length, WIDTH[r.level], `عرض ${r.code}`);

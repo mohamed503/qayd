@@ -68,7 +68,7 @@ async function execCmd(msg, type, body, { id = 'new', mfa = false, onRetrySucces
 // 1) أوامر الشراء — purchase-orders (#/purchases/orders)
 // =========================================================================
 registerPage('purchase-orders', (container) => {
-  const canEdit = hasAny(['inventory.receive']);
+  const canEdit = hasAny(['procurement.order']);
   const page = h('div.qd-page.qd-pi');
   const filters = { status: '', q: '' };
   const msg = h('div');
@@ -276,7 +276,7 @@ registerPage('purchase-orders', (container) => {
 // 2) أذونات الاستلام — purchase-receipts (#/purchases/receipts)
 // =========================================================================
 registerPage('purchase-receipts', (container) => {
-  const canEdit = hasAny(['inventory.receive']);
+  const canEdit = hasAny(['procurement.receive']);
   const page = h('div.qd-page.qd-pi');
   const filters = { status: '', q: '' };
   const msg = h('div');
@@ -506,7 +506,7 @@ registerPage('purchase-receipts', (container) => {
 // 3) التكاليف الإضافية — landed-costs (#/purchases/landed-costs)
 // =========================================================================
 registerPage('landed-costs', (container) => {
-  const canEdit = hasAny(['inventory.receive']);
+  const canEdit = hasAny(['procurement.landed_cost']);
   const page = h('div.qd-page.qd-pi');
   const filters = { status: '', q: '', from: '', to: '' };
   const msg = h('div');
@@ -743,7 +743,8 @@ registerPage('landed-costs', (container) => {
 // 4) مرتجع المشتريات — purchase-returns (#/purchases/returns)
 // =========================================================================
 registerPage('purchase-returns', (container) => {
-  const canEdit = hasAny(['inventory.receive']);
+  const canEdit = hasAny(['procurement.return_draft']);
+  const canPost = hasAny(['procurement.return']); // الترحيل والعكس للمشتريات والمحاسب، والمسودة لأمين المخزن (C10)
   const page = h('div.qd-page.qd-pi');
   const filters = { status: '', q: '', from: '', to: '' };
   const msg = h('div');
@@ -853,8 +854,9 @@ registerPage('purchase-returns', (container) => {
     if (doc.status === 'draft' && canEdit) {
       if (doc.id) actions.push(h('button.qd-btn-danger.qd-pi-sec', { type: 'button', disabled: busy, on: { click: remove } }, 'حذف'));
       actions.push(h('button.qd-btn-secondary', { type: 'button', disabled: busy, on: { click: save } }, 'حفظ'));
-      actions.push(h('button.qd-btn-primary', { type: 'button', disabled: busy || !activeLines.length || doc.reason.trim().length < 3, on: { click: post } }, 'ترحيل المرتجع'));
-    } else if (doc.status === 'posted' && canEdit) {
+      if (canPost) actions.push(h('button.qd-btn-primary', { type: 'button', disabled: busy || !activeLines.length || doc.reason.trim().length < 3, on: { click: post } }, 'ترحيل المرتجع'));
+      else actions.push(h('span.qd-muted.qd-inv-sub', {}, 'مسودة لأمين المخزن: يرحّلها مسؤول المشتريات أو المحاسب.'));
+    } else if (doc.status === 'posted' && canPost) {
       actions.push(h('button.qd-btn-danger', { type: 'button', disabled: busy, on: { click: reverse } }, 'عكس المرتجع'));
     }
 

@@ -1,6 +1,7 @@
 // العامل (R2-03 §8): إيجار ثم إرسال خارج أي معاملة ثم تثبيت. مرة على الأقل. يعمل داخل الخادم عند الإطلاق ويُفصل بالقياس.
 import { newToken, sha256 } from '../auth/tokens.js';
 import { MAIL } from './mail.js';
+import { runFeed } from '../integrations/fx-feed/feed.js';
 
 const errorCode = (err) => {
   const c = String(err?.code || err?.name || 'ERROR').toUpperCase().replace(/[^A-Z0-9_]/g, '_').slice(0, 40);
@@ -27,11 +28,14 @@ const CURSOR_JOBS = {
 };
 
 export class Worker {
-  /** @param {{ pool: import('pg').Pool, origin: string, mailer: { send: Function }, log?: Function, jobs?: object, topics?: object, batch?: number, perLane?: number, leaseSeconds?: number, pollMs?: number, sendTimeoutMs?: number }} o */
-  constructor({ pool, origin, mailer, log = () => {}, jobs = {}, topics = {}, batch = 50, perLane = 10, leaseSeconds = 60, pollMs = 2000, sendTimeoutMs = 30000 }) {
+  /** fxFeed: { apiKey, adapter } — المفتاح من بيئة الخادم وحدها (C2)، ولا يُسجَّل. */
+  /** @param {{ pool: import('pg').Pool, origin: string, mailer: { send: Function }, log?: Function, jobs?: object, topics?: object, batch?: number, perLane?: number, leaseSeconds?: number, pollMs?: number, sendTimeoutMs?: number, fxFeed?: { apiKey?: string, adapter?: object } }} o */
+  constructor({ pool, origin, mailer, log = () => {}, jobs = {}, topics = {}, batch = 50, perLane = 10, leaseSeconds = 60, pollMs = 2000, sendTimeoutMs = 30000, fxFeed = {} }) {
     Object.assign(this, { pool, origin, mailer, log, batch, perLane, leaseSeconds, pollMs, sendTimeoutMs });
     this.jobs = { ...Object.fromEntries(Object.entries(JOBS).map(([k, sql]) => [k, (j) => this.#batches(sql, j)])),
-      ...Object.fromEntries(Object.entries(CURSOR_JOBS).map(([k, sql]) => [k, (j) => this.#cursor(sql, j)])), ...jobs };
+      ...Object.fromEntries(Object.entries(CURSOR_JOBS).map(([k, sql]) => [k, (j) => this.#cursor(sql, j)])),
+      // سعر الموازي (R6-4 ج): مرة في اليوم، والفشل لقطة برمزها لا استثناء
+      'fx.feed_fetch': async () => { await runFeed({ pool: this.pool, apiKey: fxFeed.apiKey, adapter: fxFeed.adapter, log: this.log }); }, ...jobs };
     // الإرسال أطول من الإيجار = إرسال مزدوج.
     if (sendTimeoutMs >= leaseSeconds * 1000) throw new Error('WORKER_LEASE');
     // تنبيه الأستاذ (ختم مكسور أو بند إقفال مانع): سجل خطأ للمراقبة، والرسالة مرجع فقط

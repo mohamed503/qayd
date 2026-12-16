@@ -211,6 +211,7 @@ export const COMMANDS = {
   'fx.enter': company({ currency: match(/^[A-Z]{3}$/), rate_type: oneOf('official', 'market'), rate: match(/^[0-9]{1,10}(\.[0-9]{1,10})?$/), effective_at: time }),
   'fx.approve': company({ rate: uuid, decision: oneOf('approve', 'reject'), reason }),
   'fx.revalue': company({ as_of: dateText }),
+  'fx.feed_settings': company({ enabled: flag, currencies: optional(list(match(/^[A-Z]{3}$/), 60)), version: optional(int(1, 2 ** 31 - 1)) }),
   // الموافقات والمصروفات والرواتب (R5-06)
   'approvals.set_policy': company({ operation: oneOf('journal.post', 'journal.reverse', 'receivables.write_off', 'periods.reopen', 'payroll.approve', 'expenses.create',
     'payments.disburse', 'treasury.exchange'),
@@ -259,7 +260,7 @@ export const COMMANDS = {
     version: optional(int(1, 2 ** 31 - 1)), settings: object({ required_columns: optional(list(colKey, 40)),
     hidden_columns: optional(list(colKey, 40)), require_supplier_no: optional(flag), default_settlement: optional(oneOf('credit', 'cash')),
     default_rate_basis: optional(oneOf('official', 'market', 'actual')), print_format: optional(oneOf('a4', 'receipt80')), show_last_price: optional(flag),
-    match_tolerance_pct: optional(money), default_lc_method: optional(oneOf('value', 'qty', 'weight', 'volume', 'manual')) }) }),
+    match_tolerance_pct: optional(money), default_lc_method: optional(oneOf('value', 'qty', 'weight', 'volume', 'manual')), margin_alert_pct: optional(money) }) }),
   // R6-4 الجزء ب: أبعاد المتغير (وزن/حجم)، أوامر الشراء، أذونات الاستلام، التكاليف الإضافية، ومرتجع المشتريات
   'catalog.set_variant_measures': company({ variant: uuid, weight_kg: optional(positiveMeasure), volume_m3: optional(positiveMeasure) }),
   'po.save': company({ order: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, warehouse: uuid, supplier: optional(uuid),
