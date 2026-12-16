@@ -96,7 +96,8 @@ test('P21 لا طريق آخر لتوقيع سياق', async () => {
   assert.deepEqual(can.rows.map((r) => r.r), ['qayd_auth', 'qayd_context']);
   // الوحيد بين دوال qayd_auth الذي يستدعيها، وبلا EXECUTE لأحد
   const callers = (await w.su.query("SELECT p.proname AS f, pg_get_userbyid(p.proowner) AS o FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname LIKE 'app%' AND p.prosrc LIKE '%sign_context%' AND p.proname NOT LIKE 't\\_%' ORDER BY 1")).rows;
-  assert.deepEqual(callers, [{ f: 'begin_context', o: 'qayd_context' }, { f: 'cmd_create_company', o: 'qayd_auth' }]);
+  // R6-5 (0094، 0095): سياق الكاشير من جلسة جهاز حية + مشغّل حي على نقطة البيع نفسها، وموافقة المشرف بـPIN على الجهاز نفسه
+  assert.deepEqual(callers, [{ f: 'begin_context', o: 'qayd_context' }, { f: 'begin_operator_context', o: 'qayd_auth' }, { f: 'cmd_create_company', o: 'qayd_auth' }, { f: 'pos_pin_approve', o: 'qayd_auth' }]);
   for (const f of ['app_private.cmd_create_company(bytea, uuid, text, text, text, jsonb, jsonb, jsonb)', 'app_private.create_company_rows(uuid, text, text, text, jsonb, jsonb, jsonb)']) {
     assert.equal((await w.su.query("SELECT has_function_privilege('qayd_app', $1, 'EXECUTE') AS x", [f])).rows[0].x, false);
   }
@@ -249,7 +250,7 @@ test('P25 مدير المنصة: صفر صفوف في كل جدول ومسار،
   await enableMfa(app, x);
   assert.equal(await is(), true);
   for (const path of Object.keys(COMPANY_READS)) {
-    const url = path.replace('{id}', ID.company(1)).replace('{member}', uid(1051)).replace('{role}', ROLE.cashier).replace('{product}', uid(1)).replace('{warehouse}', ID.warehouse(1)).replace('{document}', uid(1)).replace('{reservation}', uid(1)).replace('{transfer}', uid(1)).replace('{count}', uid(1)).replace('{lot}', uid(1)).replace('{unit}', uid(1)).replace('{request}', uid(1)).replace('{account}', uid(1)).replace('{entry}', uid(1)).replace('{party}', uid(1)).replace('{payment}', uid(1)).replace('{period}', uid(1)).replace('{draft}', uid(1)).replace('{run}', uid(1)).replace('{reconciliation}', uid(1)).replace('{invoice}', uid(1)).replace('{supplier}', uid(1)).replace('{order}', uid(1)).replace('{receipt}', uid(1)).replace('{landed_cost}', uid(1)).replace('{return}', uid(1));
+    const url = path.replace('{id}', ID.company(1)).replace('{member}', uid(1051)).replace('{role}', ROLE.cashier).replace('{product}', uid(1)).replace('{warehouse}', ID.warehouse(1)).replace('{document}', uid(1)).replace('{reservation}', uid(1)).replace('{transfer}', uid(1)).replace('{count}', uid(1)).replace('{lot}', uid(1)).replace('{unit}', uid(1)).replace('{request}', uid(1)).replace('{account}', uid(1)).replace('{entry}', uid(1)).replace('{party}', uid(1)).replace('{payment}', uid(1)).replace('{period}', uid(1)).replace('{draft}', uid(1)).replace('{run}', uid(1)).replace('{reconciliation}', uid(1)).replace('{invoice}', uid(1)).replace('{supplier}', uid(1)).replace('{order}', uid(1)).replace('{receipt}', uid(1)).replace('{landed_cost}', uid(1)).replace('{return}', uid(1)).replace('{shift}', uid(1)).replace('{list}', uid(1)); // R6-5
     assert.equal(must(await x.get(url), 403).body.error, 'COMPANY_FORBIDDEN', path);
   }
   for (const n of [1, 2, 3]) await fails(w.app.query('SELECT * FROM app.begin_context($1, $2)', [x.session, ID.company(n)]), '28000');

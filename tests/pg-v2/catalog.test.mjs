@@ -26,23 +26,25 @@ const GROUPS = {
   branches: [words('stock.availability_others stock_requests.create stock_requests.respond'), 3],
   // R6-4C (C10، C3): تقسيم المشتريات بمفاتيح وظيفية، وإعداد سعر الموازي
   procurement: [words('procurement.order procurement.receive procurement.invoice procurement.landed_cost procurement.return_draft fx.feed_settings'), 6],
+  // R6-5 (0093): موافقة المشرف، وسياسات الإجراءات وإعدادات نقطة البيع، وقوائم الأسعار
+  pos: [words('pos.approve pos.policies.manage pos.settings.manage prices.view prices.manage'), 5],
 };
 const ALL = Object.values(GROUPS).flatMap(([k]) => k);
 const UNBUILT = ['pharmacy', 'rental', 'integrations'].flatMap((g) => GROUPS[g][0]);
 const HIGH = words(`company.manage company.export members.invite members.suspend roles.manage coa.manage accounting.rules.manage templates.apply payroll.view payroll.manage payroll.approve
   journal.post journal.reverse periods.close periods.reopen writeoff.approve reservations.write_off fx.approve bank.reconcile approvals.manage integrations.manage devices.approve devices.transfer guests.export tracking.view payments.disburse`);
 const SCOPE = {
-  register: words('pos.sell pos.shift.open pos.shift.close_own pos.shift.close_any pos.discount pos.exchange pos.view stock.availability_others stock_requests.create catalog.view'),
+  register: words('pos.approve pos.sell pos.shift.open pos.shift.close_own pos.shift.close_any pos.discount pos.exchange pos.view stock.availability_others stock_requests.create catalog.view'),
   warehouse: words('inventory.view inventory.receive inventory.adjust inventory.dispose transfers.create transfers.approve audit.count audit.approve stock.lot_override stock_requests.respond procurement.receive procurement.return_draft'),
   company: words(`coa.manage periods.close periods.reopen payroll.view payroll.manage payroll.approve accounting.rules.manage templates.apply capabilities.manage integrations.manage
-    company.manage company.export members.suspend catalog.manage inventory.edit_catalog group.reports.view group.companies.create group.members.manage fx.feed_settings`),
+    company.manage company.export members.suspend catalog.manage inventory.edit_catalog group.reports.view group.companies.create group.members.manage fx.feed_settings pos.policies.manage pos.settings.manage prices.manage`),
 };
 const READ = ALL.filter((k) => /\.(view|export)$/.test(k)).concat('reports.finance', 'stock.availability_others');
 const sorted = (a) => [...a].sort();
 
-test('P1 112 مفاتيح بأسمائها ونطاقها وخطرها، وإقلاع بمفتاح مجهول يفشل', async () => {
+test('P1 117 مفاتيح بأسمائها ونطاقها وخطرها، وإقلاع بمفتاح مجهول يفشل', async () => {
   for (const [g, [keys, n]] of Object.entries(GROUPS)) assert.equal(keys.length, n, g);
-  assert.equal(new Set(ALL).size, 112); // R6-4C: 106 + 6
+  assert.equal(new Set(ALL).size, 117); // R6-4C: 106 + 6، R6-5: + 5
   const { name, su } = await database({ seeded: false });
   const rows = (await su.query('SELECT * FROM app.permissions')).rows;
   const keys = (f) => sorted(rows.filter(f).map((r) => r.key));
@@ -53,7 +55,7 @@ test('P1 112 مفاتيح بأسمائها ونطاقها وخطرها، وإق�
   assert.deepEqual(keys((r) => r.when_read_only), sorted([...READ, 'pos.shift.close_own']));
   assert.deepEqual(keys((r) => r.when_suspended), ['company.export']);
   for (const [s, list] of Object.entries(SCOPE)) assert.deepEqual(keys((r) => r.finest_scope === s), sorted(list), s);
-  assert.equal(keys((r) => r.finest_scope === 'branch').length, 112 - Object.values(SCOPE).flat().length); // R6-4C: 106 + 6
+  assert.equal(keys((r) => r.finest_scope === 'branch').length, 117 - Object.values(SCOPE).flat().length); // R6-4C: 106 + 6، R6-5: + 5
   assert.ok(rows.filter((r) => /^(customers|members|roles|payroll|coa|journal|company|periods)\./.test(r.key)).every((r) => !r.by_activity));
   assert.ok(rows.filter((r) => /^(pos|inventory|orders|reservations)\./.test(r.key)).every((r) => r.by_activity));
   const sod = (await su.query('SELECT permission_a || $1 || permission_b AS p, level FROM app.sod_rules ORDER BY 1', [' x '])).rows;
@@ -94,7 +96,7 @@ test('P2 القوالب الثمانية كما كُتبت، وفرقها عن r
   const legacy = (r) => Object.entries(DEFAULT_ROLE_PERMISSIONS[r]).filter(([, v]) => v).map(([k]) => k);
   // R6-4C (0088): المفاتيح الوظيفية للمشتريات في القوالب (C10)
   const proc = words('procurement.order procurement.receive procurement.invoice procurement.landed_cost procurement.return_draft');
-  assert.deepEqual(T.company_manager, sorted([...legacy('manager'), ...reads, ...reserve, 'reservations.record_collection', ...others, 'stock_requests.respond', ...proc, 'fx.feed_settings']));
+  assert.deepEqual(T.company_manager, sorted([...legacy('manager'), ...reads, ...reserve, 'reservations.record_collection', ...others, 'stock_requests.respond', ...proc, 'fx.feed_settings', ...words('pos.approve pos.policies.manage pos.settings.manage prices.view prices.manage')])); // R6-5: + 5
   assert.deepEqual(T.accountant, sorted([...legacy('accountant'), 'branches.view', 'invoices.view', 'reservations.view', 'procurement.invoice', 'procurement.landed_cost', 'procurement.return_draft', 'fx.feed_settings']));
   assert.deepEqual(T.cashier, sorted([...legacy('staff'), ...reads, ...others]));
   assert.deepEqual(legacy('owner').filter((k) => !T.owner.includes(k)), ['rbac.manage']); // توزع على members.* وroles.manage
@@ -102,7 +104,8 @@ test('P2 القوالب الثمانية كما كُتبت، وفرقها عن r
   // الجديدة بلا أصل في rbac.js
   assert.deepEqual(T.branch_manager, sorted([...words(`catalog.view customers.view customers.manage orders.view orders.create orders.manage orders.refund invoices.view invoices.create payments.collect
     inventory.view inventory.receive inventory.adjust transfers.create transfers.approve audit.count procurement.view logistics.view expenses.create branches.view pos.view
-    pos.sell pos.shift.open pos.shift.close_own pos.shift.close_any pos.discount pos.exchange reservations.record_collection stock_requests.respond`), ...reserve, ...others, ...proc, 'procurement.return']));
+    pos.sell pos.shift.open pos.shift.close_own pos.shift.close_any pos.discount pos.exchange reservations.record_collection stock_requests.respond`), ...reserve, ...others, ...proc, 'procurement.return',
+    'pos.approve', 'prices.view'])); // R6-5: موافقة المشرف وعرض الأسعار
   assert.deepEqual(T.warehouse_keeper, sorted(words('catalog.view inventory.view inventory.receive transfers.create audit.count stock_requests.respond procurement.receive procurement.return_draft').concat(others)));
   assert.deepEqual(T.purchasing_officer, sorted(words(`catalog.view inventory.view branches.view stock.availability_others procurement.view procurement.order procurement.receive
     procurement.invoice procurement.landed_cost procurement.return procurement.return_draft procurement.manage_suppliers`))); // R6-4C: دور جديد
@@ -112,8 +115,11 @@ test('P2 القوالب الثمانية كما كُتبت، وفرقها عن r
     assert.deepEqual(list.filter((x) => UNBUILT.includes(x) || x.startsWith('group.')), [], k);
     if (k !== 'owner') assert.deepEqual(list.filter((x) => ['branches.manage', 'coa.manage', 'payroll.manage'].includes(x)), [], k);
   }
-  assert.deepEqual((await su.query('SELECT r.key, l.limit_key, l.value::float AS v FROM app.role_limits l JOIN app.roles r ON r.id = l.role_id ORDER BY 1')).rows,
-    [{ key: 'company_manager', limit_key: 'pos.discount_max_pct', v: 15 }, { key: 'owner', limit_key: 'pos.discount_max_pct', v: 100 }]);
+  // R6-5: سقوف موافقة المشرف (0093)؛ والترتيب بالمفتاح ثم الحد لأن للدور الواحد الآن أكثر من حد
+  assert.deepEqual((await su.query('SELECT r.key, l.limit_key, l.value::float AS v FROM app.role_limits l JOIN app.roles r ON r.id = l.role_id ORDER BY 1, 2')).rows,
+    [{ key: 'branch_manager', limit_key: 'pos.approve_cash_difference_max', v: 50 }, { key: 'branch_manager', limit_key: 'pos.approve_discount_max_pct', v: 30 },
+      { key: 'company_manager', limit_key: 'pos.approve_cash_difference_max', v: 100 }, { key: 'company_manager', limit_key: 'pos.approve_discount_max_pct', v: 50 },
+      { key: 'company_manager', limit_key: 'pos.discount_max_pct', v: 15 }, { key: 'owner', limit_key: 'pos.approve_discount_max_pct', v: 100 }, { key: 'owner', limit_key: 'pos.discount_max_pct', v: 100 }]);
   // القالب يُمنح بنطاقه الطبيعي: كاشير ومدير فرع على فرع، وأمين مخزن على مخزن
   const finest = Object.fromEntries((await su.query('SELECT key, finest_scope AS f FROM app.permissions')).rows.map((r) => [r.key, r.f]));
   const rank = ['company', 'branch', 'warehouse', 'register'];

@@ -17,7 +17,7 @@ const START = async () => {
 const last = async (app, action = null) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, (action = $1) DESC NULLS LAST, id DESC LIMIT 1', [action])).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي + 12 للجزء ب من المحاسبة + 11 لتسوية المصرف + 7 لفاتورة الشراء + 12 للكتالوج الاحترافي) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي + 12 للجزء ب من المحاسبة + 11 لتسوية المصرف + 7 لفاتورة الشراء + 12 للكتالوج الاحترافي + 16 لنقطة البيع وقوائم الأسعار) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -382,6 +382,30 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   // R6-3B: خزينة بالدولار بحساب يُنشأ تلقائياً، وصرف عملة إليها
   const tUsdX = must(await boss.run('treasuries.create', { kind: 'bank', name: 'مصرف C1 دولار', branch: ID.branch(1), currency: 'USD' }), 200).body.result;
   await run(boss, 'treasury.exchange', { from: tX.id, to: tUsdX.id, amount_from: 10, amount_to: 2, reference: 'FX-C1' }, { action: 'treasury_exchange_posted', entity: 'treasury_exchange' });
+  // R6-5: نقطة البيع (الإعدادات، الميزان، المجموعات، السياسة، الوردية بفرق افتتاح يراجعه مالك آخر، الموافقة، الإيداع والعهدة، والإغلاق) وقوائم الأسعار
+  const regP = must(await boss.run('org.create_register', { branch: ID.branch(1), warehouse: W, name: 'كاشير POS C1' }), 200).body.result;
+  const drawerP = must(await boss.run('treasuries.create', { kind: 'drawer', name: 'درج POS C1', branch: ID.branch(1), register: regP.id }), 200).body.result;
+  must(await boss.run('opening.post', { event: 'opening_treasury', branch: ID.branch(1), date: dayX, amount: 50, treasury_id: drawerP.id }), 200);
+  await run(boss, 'pos.set_settings', { cash_difference_max: 5, scan_sound: true }, { action: 'pos_settings_set', entity: 'pos_settings' });
+  await run(boss, 'pos.set_scale_plu', { variant: v2, plu: '00777' }, { action: 'scale_plu_set', entity: 'product_variant' });
+  await run(boss, 'pos.set_quick_groups', { groups: [{ name: 'سريعة C1', color: 'emerald', products: [plain.id] }] }, { action: 'pos_quick_groups_set', entity: 'pos_quick_group' });
+  await run(boss, 'pos.set_policy', { role: ROLE.cashier, action: 'cash_move', mode: 'cap', cap: 100 }, { action: 'pos_policy_set', entity: 'pos_action_policy' });
+  const shP = await run(boss, 'pos.open_shift', { register: regP.id, openingCount: 49 }, { action: 'pos_shift_opened', entity: 'pos_shift' });
+  await run(keeperX, 'pos.review_opening_difference', { shift: shP.id }, { action: 'pos_opening_reviewed', entity: 'pos_shift' });
+  const apP = await run(boss, 'pos.request_approval', { action: 'cash_move', shift: shP.id, kind: 'drop', amount: 10 }, { action: 'pos_approval_requested', entity: 'pos_approval_token' });
+  await run(keeperX, 'pos.issue_approval', { request: apP.id }, { action: 'pos_approval_issued', entity: 'pos_approval_token' });
+  await run(boss, 'pos.cash_drop', { shift: shP.id, amount: 10, reason: 'إيداع C1' }, { action: 'pos_cash_dropped', entity: 'pos_shift' });
+  // الإيداع في الطريق إلى الخزنة حتى تستلمه (وإلا منع إقفال الفترة)
+  const dropP = (await app.su.query("SELECT id FROM app.treasury_transfers WHERE from_treasury_id = $1 AND status = 'sent'", [drawerP.id])).rows[0].id;
+  must(await keeperX.run('treasury.receive_transfer', { transfer: dropP, counted: 10 }), 200);
+  const flP = must(await keeperX.run('treasury.transfer', { from: tX.id, to: drawerP.id, amount: 5 }), 200).body.result;
+  await run(boss, 'pos.receive_float', { shift: shP.id, transfer: flP.id }, { action: 'pos_float_received', entity: 'pos_shift' });
+  await run(boss, 'pos.close_shift', { shift: shP.id, count: 44 }, { action: 'pos_shift_closed', entity: 'pos_shift' });
+  const plP = await run(boss, 'prices.create_list', { name: 'قائمة C1' }, { action: 'price_list_created', entity: 'price_list' });
+  await run(boss, 'prices.update_list', { list: plP.id, name: 'قائمة C1 ب' }, { action: 'price_list_updated', entity: 'price_list', expected: 1 });
+  await run(boss, 'prices.set_items', { list: plP.id, items: [{ variant: v2, unit: 'قطعة', price: 9 }] }, { action: 'price_list_items_set', entity: 'price_list' });
+  const asP = await run(boss, 'prices.assign', { list: plP.id, scope: 'branch', branch: ID.branch(1) }, { action: 'price_list_assigned', entity: 'price_list_assignment' });
+  await run(boss, 'prices.unassign', { assignment: asP.id }, { action: 'price_list_unassigned', entity: 'price_list_assignment' });
   // R5-6: الموافقات والمصروفات والسلف والرواتب
   await run(boss, 'approvals.set_policy', { operation: 'expenses.create', steps: [{ permission: 'approvals.manage', approvers: 1 }] }, { action: 'approval_policy_set', entity: 'approval_policy' });
   const reqX = await run(boss, 'expenses.create', { branch: ID.branch(1), date: dayX, net: 5, settlement: 'cash', treasury: tX.id, description: 'مصروف C1' }, { action: 'approval_requested', entity: 'approval_request' });
@@ -488,8 +512,9 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     for (const k of c.payload.keys) {
       for (const v of evil) {
         if (['name', 'reason', 'label', 'unit', 'source', 'description'].includes(k) && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // نص حر سليم
-        if (Array.isArray(v) && v.length === 0 && ['grants', 'permissions', 'limits', 'values', 'options', 'components', 'currencies'].includes(k)) continue; // قائمة فارغة سليمة (R6-4C: + currencies)
+        if (Array.isArray(v) && v.length === 0 && ['grants', 'permissions', 'limits', 'values', 'options', 'components', 'currencies', 'groups'].includes(k)) continue; // قائمة فارغة سليمة (R6-4C: + currencies، R6-5: + groups تمسح المجموعات)
         if (type === 'receivables.set_allowance' && k === 'target' && v === 0) continue; // مخصص صفري هدف سليم
+        if (type === 'pos.set_settings' && (v === 0 || v === true)) continue; // R6-5: حد صفري (لا خصم ولا فرق) وعلَم مفعَّل قيمتان سليمتان
         const r = await send({ ...good(type), [k]: v });
         assert.ok([403, 404, 409, 422].includes(r.status), `${type} ${k} ${JSON.stringify(v)}: ${r.status} ${r.text}`);
         assert.doesNotMatch(r.text, /syntax|relation|PL\/pgSQL|node_modules|invalid input|constraint/i);

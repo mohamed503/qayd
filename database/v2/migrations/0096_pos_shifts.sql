@@ -906,6 +906,10 @@ BEGIN
   RETURN NEXT;
 END $$;
 
+-- الفحص الدوري للعامل (worker_ledger_check بدور qayd_ops) يقرأ بند الورديات المفتوحة: قراءة فقط، كجداول الإقفال في 0050.
+CREATE POLICY ops_read ON app.pos_shifts FOR SELECT TO qayd_ops USING (true);
+GRANT SELECT ON app.pos_shifts TO qayd_ops;
+
 -- الإقفال الداخلي (للأمر ولإقفال السنة): L6 حصري ← الفترة ← الترتيب ← القائمة ← الحالة ← اللقطة ← الختم
 CREATE OR REPLACE FUNCTION app_private.close_period(p_op uuid, p_period uuid) RETURNS integer
 LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, app, pg_temp AS $$
