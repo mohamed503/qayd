@@ -660,7 +660,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
     'cashSales', 0, 'cashReturns', 0,
     'expected', CASE WHEN s.status <> 'open' THEN s.expected WHEN p_supervisor THEN app_private.pos_drawer_book(s.treasury_id) END,
     'counted', s.closed_count, 'difference', s.close_difference, 'countedAt', s.counted_at, 'closedAt', s.closed_at,
-    'approvedBy', s.approved_by)
+    'approvedBy', CASE WHEN s.approved_by IS NOT NULL THEN jsonb_build_object('id', s.approved_by, 'name', (SELECT u.display_name FROM app.users u WHERE u.id = s.approved_by)) END)
 $$;
 
 CREATE FUNCTION app.pos_drawer_status(p_register uuid DEFAULT NULL)

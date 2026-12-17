@@ -26,7 +26,7 @@ registerPage('pos-shift', (container) => {
 
   async function loadReqs() {
     if (!canApprove) return;
-    try { s.reqs = (await get(`${cbase()}/pos-approval-requests`)).body.items || []; } catch (e) { s.reqs = []; s.err = posError(e); }
+    try { s.reqs = (await get(`${cbase()}/pos-approval-requests`)).body.items || []; s.err = ''; } catch (e) { s.reqs = []; s.err = posError(e); }
     paintReqs();
   }
   function paintReqs() {
@@ -35,21 +35,28 @@ registerPage('pos-shift', (container) => {
       s.reqs.length ? h('div.qp-reqs', {}, ...s.reqs.map((r) => h('div.qp-req', { 'data-request': r.id },
         h('div', {}, h('b', {}, ACTION[r.action] || r.action), r.value !== null && r.value !== undefined ? h('span', {}, ` · ${['line_discount', 'invoice_discount'].includes(r.action) ? `${Number(r.value)}%` : money(r.value)}`) : null,
           h('div.qd-muted', {}, `${r.requested_by} · ${r.register} · ${dateTime(r.requested_at)}`)),
-        h('button.qd-btn-primary', { type: 'button', on: { click: () => issue(r) } }, 'أصدر رمزاً')))) : h('p.qp-empty', {}, 'لا طلبات الآن.')]);
+        h('button.qd-btn-primary', { type: 'button', on: { click: () => issue(r) } }, 'أصدر رمزاً'))))
+        : s.err ? h('p.qd-form-error', { role: 'alert' }, s.err) : h('p.qp-empty', {}, 'لا طلبات الآن.')]);
   }
   async function issue(r) {
     const out = await run('pos.issue_approval', { request: r.id });
     if (!out?.code) return;
     const until = Date.now() + 120000;
-    await openDialog((panel, close) => {
-      const left = h('span');
-      const tick = () => { const sec = Math.max(0, Math.ceil((until - Date.now()) / 1000)); left.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; if (!sec) close(); };
-      tick();
-      const t = setInterval(tick, 1000);
-      mount(panel, [h('h2', {}, `رمز الموافقة: ${ACTION[r.action] || r.action}`), h('p.qd-muted', {}, `أمله على ${r.requested_by}. يسقط بعد `, left),
-        h('div.qp-bigcode', { dir: 'ltr', 'aria-label': 'رمز الموافقة' }, out.code),
-        h('div.qd-modal-actions', {}, h('button.qd-btn-primary', { type: 'button', on: { click: () => { clearInterval(t); close(); } } }, 'تم'))]);
-    });
+    // يتوقف العدّاد دائماً عند الإغلاق، ولو أُغلق الحوار بـEsc أو بالنقر خارجه
+    let t;
+    try {
+      await openDialog((panel, close) => {
+        const left = h('span');
+        const tick = () => { const sec = Math.max(0, Math.ceil((until - Date.now()) / 1000)); left.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; if (!sec) { clearInterval(t); close(); } };
+        t = setInterval(tick, 1000);
+        tick();
+        mount(panel, [h('h2', {}, `رمز الموافقة: ${ACTION[r.action] || r.action}`), h('p.qd-muted', {}, `أمله على ${r.requested_by}. يسقط بعد `, left),
+          h('div.qp-bigcode', { dir: 'ltr', 'aria-label': 'رمز الموافقة' }, out.code),
+          h('div.qd-modal-actions', {}, h('button.qd-btn-primary', { type: 'button', on: { click: () => { clearInterval(t); close(); } } }, 'تم'))]);
+      });
+    } finally {
+      clearInterval(t);
+    }
     loadReqs();
   }
 

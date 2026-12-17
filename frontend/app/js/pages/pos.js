@@ -103,6 +103,7 @@ class Terminal {
     this.scanBuf = '';
     this.scanAt = 0;
     this.onKey = this.onKey.bind(this);
+    this.onDocClick = this.onDocClick.bind(this);
   }
 
   // ── أدوات الخادم ──
@@ -128,7 +129,8 @@ class Terminal {
 
   start() {
     document.addEventListener('keydown', this.onKey);
-    window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/pos')) { document.removeEventListener('keydown', this.onKey); location.reload(); } }, { once: true });
+    document.addEventListener('click', this.onDocClick);
+    window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/pos')) { document.removeEventListener('keydown', this.onKey); document.removeEventListener('click', this.onDocClick); location.reload(); } }, { once: true });
     if (this.me.operator) this.enter();
     else this.lock();
   }
@@ -245,8 +247,9 @@ class Terminal {
       if (!q) this.st.all = rows;
       this.st.rows = rows;
     } catch (e) {
-      if (e.code === 'PIN_REQUIRED') this.locked();
       this.st.rows = [];
+      if (e.code === 'PIN_REQUIRED') { this.locked(); return; }
+      toast(posError(e), { kind: 'error' });
     }
   }
 
@@ -544,8 +547,9 @@ class Terminal {
   }
 
   async requote() {
+    clearTimeout(this.quoteT);
     const st = this.st;
-    if (!st.cart.lines.length) { st.quote = null; st.quoteErr = null; this.dropApproval('فُرّغت السلة'); this.paintCart(); return; }
+    if (!st.cart.lines.length) { this.quoteSeq = (this.quoteSeq || 0) + 1; st.quote = null; st.quoteKey = undefined; st.quoteErr = null; this.dropApproval('فُرّغت السلة'); this.paintCart(); return; }
     const seq = (this.quoteSeq = (this.quoteSeq || 0) + 1);
     const cart = this.cartPayload();
     const key = JSON.stringify(cart);
@@ -559,6 +563,7 @@ class Terminal {
     } catch (e) {
       if (seq !== this.quoteSeq) return;
       if (e.code === 'PIN_REQUIRED') { this.locked(); return; }
+      st.quote = null;
       st.quoteKey = key;
       st.quoteErr = e.details?.reason === 'NO_PRICE' ? `السطر ${e.details?.line ?? ''}: لا سعر بيع لهذا الصنف أو الوحدة.` : posError(e);
     }
@@ -572,7 +577,7 @@ class Terminal {
   }
 
   quoteLine(i) {
-    return this.fresh() ? this.st.quote?.lines?.[i] || null : null;
+    return this.fresh() && !this.st.quoteErr ? this.st.quote?.lines?.[i] || null : null;
   }
 
   paintCart() {
@@ -584,24 +589,27 @@ class Terminal {
     if (tabCnt) tabCnt.textContent = String(cnt);
     const fresh = this.fresh();
     const q = fresh && !st.quoteErr ? st.quote : null;
+    // «…» تعني انتظار التسعير، و«—» تعني أن التسعير فشل لهذه السلة (لا تبقى «…» عالقة)
+    const err = Boolean(fresh && st.quoteErr);
+    const pend = err ? '—' : '…';
     const sl = this.activeLine();
     const heldList = this.held();
     const lines = st.cart.lines.map((l, i) => {
       const k = this.key(l);
       const ql = this.quoteLine(i);
       const info = this.info.get(l.variant) || {};
-      const src = ql ? (SOURCE[ql.source] || ql.source) + (ql.derived ? ' · مشتق من الأساسية' : '') : '…';
+      const src = ql ? (SOURCE[ql.source] || ql.source) + (ql.derived ? ' · مشتق من الأساسية' : '') : pend;
       return h(`div.qp-line${st.active === k ? '.sel' : ''}${st.flash === k ? '.flash' : ''}`, { role: 'button', tabindex: '0', 'data-line': k, 'aria-pressed': st.active === k ? 'true' : 'false',
         on: { click: (e) => { if (e.target.closest('button')) return; this.select(k); }, keydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) this.select(k); } } },
       h('div.info', {}, h('div.nm', {}, h('b', {}, info.name || '…'), info.label ? h('span.sub', {}, info.label) : null, h('span.un', {}, l.unit)),
-        h('div.src', {}, icon('tag', { size: 12 }), ` ${src} · `, h('span', {}, ql ? money(ql.price) : '…'),
+        h('div.src', {}, icon('tag', { size: 12 }), ` ${src} · `, h('span', {}, ql ? money(ql.price) : pend),
           l.discount ? h(`span.qd-chip${l.approval ? '.qd-chip-warn' : '.qd-chip-success'}`, {}, `خصم ${l.discount}%${l.approval ? ' بموافقة' : ''}`) : null,
           l.price !== undefined ? h('span.qd-chip.qd-chip-warn', {}, 'سعر يدوي') : null, l.via === 'scale' ? h('span.qd-chip', {}, 'ملصق ميزان') : null)),
       h('span.qbox', {},
         h('button', { type: 'button', 'aria-label': `أنقص ${info.name || ''}`, on: { click: () => { this.select(k, false); this.bump(-1); } } }, '−'),
         h('span', {}, qtyText(l.qty, info.weighed)),
         h('button', { type: 'button', 'aria-label': `زِد ${info.name || ''}`, on: { click: () => { this.select(k, false); this.bump(1); } } }, '+')),
-      h('b.amt', {}, ql ? money(ql.net) : '…'));
+      h('b.amt', {}, ql ? money(ql.net) : pend));
     });
     const arm = sl && st.delArm === this.key(sl);
     const dis = !sl;
@@ -632,14 +640,15 @@ class Terminal {
         h('button.qd-btn-secondary', { type: 'button', disabled: !cnt, on: { click: () => this.clearCart() } }, 'تفريغ السلة')),
       heldList.length ? h('div.qp-held', {}, ...heldList.map((x, i) => h('button.vp.sm', { type: 'button', on: { click: () => this.resume(i) } }, icon('clock', { size: 14 }), ` معلّقة ${i + 1} · ${x.cart.lines.length} سطر${x.total == null ? '' : ` · ${money(x.total)}`}`))) : null,
       ban,
-      st.quoteErr && fresh ? h('p.qd-form-error', { role: 'alert' }, st.quoteErr) : null,
+      err ? h('p.qd-form-error', { role: 'alert' }, st.quoteErr, ' ',
+        h('button.qd-link-btn', { type: 'button', on: { click: () => { st.quoteKey = undefined; st.quoteErr = null; this.paintCart(); this.requote(); } } }, 'إعادة المحاولة')) : null,
       h('div.qp-lines', {}, ...(lines.length ? lines : [h('p.qp-empty', {}, 'السلة فارغة. امسح باركوداً أو اختر صنفاً من الأصناف.')])),
       acts,
       h('div.qp-tot', {},
         h('div.r', {}, h('span', {}, `المجموع الفرعي (${cnt} صنف)`), h('b', {}, `${money(gross)} د.ل`)),
         h('div.r', {}, h('button.discbtn', { type: 'button', disabled: !cnt, on: { click: () => this.invoiceDiscount() } }, `خصم الفاتورة${st.cart.discount ? ` ${st.cart.discount}%` : ''} والسطور (اضغط للتعديل)`),
           h('b.amber', {}, `−${money(disc)} د.ل`)),
-        h('div.r.grand', {}, h('span', {}, 'الإجمالي الصافي المستحق'), h('b', {}, cnt && !q ? '…' : `${money(q ? q.total : 0)} د.ل`)),
+        h('div.r.grand', {}, h('span', {}, 'الإجمالي الصافي المستحق'), h('b', {}, cnt && !q ? pend : `${money(q ? q.total : 0)} د.ل`)),
         h('div.r.small', {}, h('span', {}, st.settings?.rounding_step ? `نقداً بعد التقريب: ${money(q ? q.cash_total : 0)} (${rd > 0 ? '+' : ''}${money(rd)})` : 'تقريب النقد معطّل: النقد = الإجمالي'),
           h('span', {}, 'بصمة السلة ', h('span.fp', { dir: 'ltr' }, q?.fingerprint ? `${q.fingerprint.slice(0, 8)}…` : '—'))),
         ),
@@ -819,8 +828,9 @@ class Terminal {
   dropApproval(why, silent = false) {
     const st = this.st;
     if (!st.approval) return;
-    const label = st.approval.label;
+    const { label, action } = st.approval;
     st.approval = null;
+    if (action === 'invoice_discount') st.cart.discount = 0;
     for (const l of st.cart.lines) {
       if (l.approval) { if (l.discount) delete l.discount; if (l.price !== undefined) delete l.price; l.approval = false; }
     }
@@ -970,6 +980,17 @@ class Terminal {
     } catch { /* بلا صوت */ }
   }
 
+  /** P31: النقر خارج قائمة «أدوات ▾» وزرها يغلقها. */
+  onDocClick(e) {
+    if (!this.st.tools) return;
+    const t = e.target;
+    // زر «أدوات ▾» يعيد رسم الشريط في معالجه، فيصل النقر هنا وهدفه مفصول عن الصفحة: لا يُعدّ نقراً خارج القائمة
+    if (!(t instanceof Node) || !t.isConnected) return;
+    if (this.menuEl?.contains(t) || this.topEl?.querySelector('.tools')?.contains(t)) return;
+    this.st.tools = false;
+    this.paintTop();
+  }
+
   /** لوحة المفاتيح: الاختصارات، والتقاط القارئ خارج الحقول (إعادة بعد 800ms). */
   onKey(e) {
     if (!this.me?.operator || !document.body.contains(this.topEl || null)) return;
@@ -986,7 +1007,7 @@ class Terminal {
       if (this.scanBuf) { e.preventDefault(); const v = this.scanBuf; this.scanBuf = ''; this.entry(v); }
       return;
     }
-    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const now = Date.now();
       if (now - this.scanAt > 800) this.scanBuf = '';
       this.scanAt = now;
@@ -1109,7 +1130,10 @@ class Terminal {
     const s = this.shift();
     if (!s || !s.mine || s.status !== 'open') { toast('حركة الصندوق على ورديتك المفتوحة فقط', { kind: 'error' }); return; }
     let floats = [];
-    try { floats = (await this.read('/floats')).items || []; } catch { floats = []; }
+    try { floats = (await this.read('/floats')).items || []; } catch (e) {
+      if (e.code === 'PIN_REQUIRED') { this.locked(); return; }
+      toast(posError(e), { kind: 'error' });
+    }
     const res = await openDialog((panel, close) => {
       const m = { kind: 'drop' };
       const amt = h('input', { inputmode: 'decimal', placeholder: '0.000', 'aria-label': 'المبلغ' });
@@ -1158,7 +1182,10 @@ class Terminal {
   }
 
   async refreshDrawer() {
-    try { this.st.drawer = await this.read('/drawer'); } catch (e) { if (e.code === 'PIN_REQUIRED') { this.locked(); return; } }
+    try { this.st.drawer = await this.read('/drawer'); } catch (e) {
+      if (e.code === 'PIN_REQUIRED') { this.locked(); return; }
+      toast(posError(e), { kind: 'error' });
+    }
     this.paintAll();
   }
 
