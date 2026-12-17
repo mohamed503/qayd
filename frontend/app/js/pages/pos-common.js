@@ -11,13 +11,15 @@ import { unknownOutcomeNotice } from '../components/form.js';
 export const cbase = () => `/api/v2/companies/${getState().companyId}`;
 
 /**
- * أمر شركة من شاشات الإدارة والمشرف: يعيد جسم الرد ({ result: {type,id,version}, code? }) أو null بعد عرض الخطأ.
+ * أمر شركة من شاشات الإدارة والمشرف: يعيد جسم الرد ({ id, type, version, result: {…}, code? }) أو null بعد عرض الخطأ.
  * expectedVersion للأوامر ذات النسخة، وmsg وعاء اختياري للخطأ بدل الإشعار.
  */
 export async function run(type, payload, { expectedVersion, msg, intent } = {}) {
   if (msg) mount(msg, []);
   const r = await command(`${cbase()}/commands/${type}`, payload, { intent: intent || `${type}:${JSON.stringify(payload)}`, expectedVersion });
-  if (r.ok) return r.result || {};
+  // جسم الرد { result: {type,id,version}, code? }: يُعاد كما هو (الرمز المكشوف في أعلاه) مع id وtype وversion في أعلاه أيضاً،
+  // فيصلح r.id وr.result?.id كلاهما (كما في finance-common).
+  if (r.ok) { const body = r.result || {}; return body.result ? { ...body.result, ...body } : body; }
   if (r.unknown) {
     return openDialog((panel, close) => mount(panel, [h('h2', {}, 'لم تصل نتيجة العملية'),
       unknownOutcomeNotice(r.retry, { onSuccess: () => { toast('تمّت العملية.'); close({}); }, onError: (e) => { toast(posError(e), { kind: 'error' }); close(null); } }),

@@ -102,7 +102,9 @@ registerPage('price-lists', (container) => {
     if (!r) return;
     toast('أُنشئت القائمة', { kind: 'success' });
     await loadLists();
-    openList(r.result?.id);
+    // المعرّف من الرد، وإلا من القائمة المحدَّثة بالاسم (رقم القائمة الأكبر)
+    const id = r.result?.id || r.id || s.lists.filter((l) => l.name === name).sort((a, b) => b.no - a.no)[0]?.id;
+    if (id) await openList(id); else paint();
   }
   async function renameList(d) {
     const name = await askText('تعديل اسم القائمة', 'الاسم', d.name);

@@ -109,51 +109,69 @@ test.describe('المالك: شاشات الإدارة والمبيعات', () =
     await cmd(page, 'treasuries.create', { kind: 'drawer', name: `درج ${regName}`, branch, register: reg });
     await cmd(page, 'pins.set', { pin: '583920' });
     const label = tag(info, 'متصفح');
-    const code = (await cmd(page, 'devices.issue_code', { label })).code;
+    // تنظيف دائم (ولو فشل الاختبار في منتصفه): تُغلق وردية نقطة البيع هذه بعدٍّ صفري من الجهاز، وإلا مباشرة في القاعدة،
+    // ثم يُلغى الجهاز؛ فلا تبقى لسالم وردية مفتوحة تمنع فتح غيرها في المشروع التالي (وردية واحدة لكل كاشير).
+    const cleanup = async () => {
+      const shifts = await dbQuery("SELECT id FROM app.pos_shifts WHERE company_id = $1 AND register_id = $2 AND status <> 'closed'", [company, reg]);
+      for (const { id } of shifts) {
+        const r = await page.request.post('/api/v2/pos/commands/pos.close_shift', {
+          headers: { origin: ORIGIN, 'x-qayd-request': '1' }, data: { operationId: newOperationId(), version: 1, payload: { shift: id, count: 0 } },
+        }).catch(() => null);
+        if (!r || r.status() !== 200) {
+          await dbQuery(`UPDATE app.pos_shifts SET status = 'closed', closed_count = 0, expected = 0, close_difference = 0,
+            counted_by = opened_by, counted_at = now(), closed_at = now() WHERE company_id = $1 AND id = $2 AND status <> 'closed'`, [company, id]);
+        }
+      }
+      await dbQuery("UPDATE app.devices SET status = 'revoked' WHERE company_id = $1 AND label = $2", [company, label]);
+    };
+    try {
+      const code = (await cmd(page, 'devices.issue_code', { label })).code;
 
-    // تسجيل هذا المتصفح جهازاً: مفتاح ECDSA يُولَّد في المتصفح ولا يغادره.
-    await open(page, '#/pos');
-    await page.getByLabel('رمز التسجيل').fill(code);
-    await page.getByRole('button', { name: 'سجّل هذا المتصفح' }).click();
-    await expect(page.getByText(/سُجّل الجهاز|الجهاز بانتظار الإدارة/)).toBeVisible();
-    const [dev] = await dbQuery('SELECT id, version FROM app.devices WHERE company_id = $1 AND label = $2', [company, label]);
-    await cmd(page, 'devices.approve', { device: dev.id, register: reg }, Number(dev.version));
+      // تسجيل هذا المتصفح جهازاً: مفتاح ECDSA يُولَّد في المتصفح ولا يغادره.
+      await open(page, '#/pos');
+      await page.getByLabel('رمز التسجيل').fill(code);
+      await page.getByRole('button', { name: 'سجّل هذا المتصفح' }).click();
+      await expect(page.getByText(/سُجّل الجهاز|الجهاز بانتظار الإدارة/)).toBeVisible();
+      const [dev] = await dbQuery('SELECT id, version FROM app.devices WHERE company_id = $1 AND label = $2', [company, label]);
+      await cmd(page, 'devices.approve', { device: dev.id, register: reg }, Number(dev.version));
 
-    // زر «افتح شاشة الكاشير» يعيد التحميل على #/pos: الجهاز يدخل بمفتاحه وتظهر شاشة القفل بملء الشاشة.
-    // (page.goto إلى العنوان نفسه لا يعيد التحميل لأن الصفحة عليه أصلاً.)
-    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'افتح شاشة الكاشير' }).click()]);
-    await expect(page.locator('.qp-lock')).toBeVisible();
-    await page.locator('.qp-op', { hasText: 'سالم' }).click();
-    for (const d of '583920') await page.locator('.qp-pad').getByRole('button', { name: d, exact: true }).click();
-    await expect(page.locator('.qp-top')).toBeVisible();
+      // زر «افتح شاشة الكاشير» يعيد التحميل على #/pos: الجهاز يدخل بمفتاحه وتظهر شاشة القفل بملء الشاشة.
+      // (page.goto إلى العنوان نفسه لا يعيد التحميل لأن الصفحة عليه أصلاً.)
+      await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'افتح شاشة الكاشير' }).click()]);
+      await expect(page.locator('.qp-lock')).toBeVisible();
+      await page.locator('.qp-op', { hasText: 'سالم' }).click();
+      for (const d of '583920') await page.locator('.qp-pad').getByRole('button', { name: d, exact: true }).click();
+      await expect(page.locator('.qp-top')).toBeVisible();
 
-    // أزرار الشريط العلوي لا تقل عن 40 عرضاً و44 ارتفاعاً (P31 وملاحظة الجوال).
-    for (const box of await page.locator('.qp-top .tb').evaluateAll((els) => els.filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().toJSON()))) {
-      expect(box.width).toBeGreaterThanOrEqual(39.5);
-      expect(box.height).toBeGreaterThanOrEqual(43.5);
+      // أزرار الشريط العلوي لا تقل عن 40 عرضاً و44 ارتفاعاً (P31 وملاحظة الجوال).
+      for (const box of await page.locator('.qp-top .tb').evaluateAll((els) => els.filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().toJSON()))) {
+        expect(box.width).toBeGreaterThanOrEqual(39.5);
+        expect(box.height).toBeGreaterThanOrEqual(43.5);
+      }
+
+      // فتح الوردية برصيد افتتاحي صفر.
+      await page.locator('.qp-top').getByRole('tab', { name: 'الوردية والدرج' }).click();
+      await page.getByRole('button', { name: 'افتح الوردية' }).click();
+      await expect(page.locator('.qp-top').getByRole('tab', { name: 'شاشة البيع' })).toHaveAttribute('aria-selected', 'true');
+
+      // مسح الباركود من خانة البحث: سطر بسعر يحسبه الخادم.
+      await page.locator('#qp-scan').fill(S().barcode);
+      await page.locator('#qp-scan').press('Enter');
+      const mobile = (await page.locator('.qp-mtabs').filter({ visible: true }).count()) > 0;
+      if (mobile) {
+        await expect(page.locator('.qp-mtabs .cnt')).toHaveText('1');
+        await page.locator('.qp-mtabs').getByRole('tab', { name: /السلة/ }).click();
+      }
+      await expect(page.locator('.qp-line')).toHaveCount(1);
+      // التسعير من الخادم يصل بعد 120ms ويعيد رسم السلة: ننتظر بصمته قبل القياس، ونقيس في خطوة واحدة.
+      await expect(page.locator('.qp-tot .fp')).not.toHaveText('—');
+      await expect(page.locator('.qp-tot .grand')).toContainText(/\d/);
+      await expect(page.locator('.discbtn')).toBeVisible();
+      expect(await page.locator('.discbtn').evaluate((e) => e.getBoundingClientRect().height)).toBeGreaterThanOrEqual(35.5);
+      await noOverflow(page);
+    } finally {
+      await cleanup();
     }
-
-    // فتح الوردية برصيد افتتاحي صفر.
-    await page.locator('.qp-top').getByRole('tab', { name: 'الوردية والدرج' }).click();
-    await page.getByRole('button', { name: 'افتح الوردية' }).click();
-    await expect(page.locator('.qp-top').getByRole('tab', { name: 'شاشة البيع' })).toHaveAttribute('aria-selected', 'true');
-
-    // مسح الباركود من خانة البحث: سطر بسعر يحسبه الخادم.
-    await page.locator('#qp-scan').fill(S().barcode);
-    await page.locator('#qp-scan').press('Enter');
-    const mobile = (await page.locator('.qp-mtabs').filter({ visible: true }).count()) > 0;
-    if (mobile) {
-      await expect(page.locator('.qp-mtabs .cnt')).toHaveText('1');
-      await page.locator('.qp-mtabs').getByRole('tab', { name: /السلة/ }).click();
-    }
-    await expect(page.locator('.qp-line')).toHaveCount(1);
-    await expect(page.locator('.qp-tot .grand')).toContainText(/\d/);
-    const disc = await page.locator('.discbtn').boundingBox();
-    expect(disc.height).toBeGreaterThanOrEqual(35.5);
-    await noOverflow(page);
-
-    // تنظيف: لا يبقى جهاز ولا وردية تؤثر في مواصفات أخرى.
-    await dbQuery("UPDATE app.devices SET status = 'revoked' WHERE company_id = $1 AND id = $2", [company, dev.id]).catch(() => {});
   });
 });
 
