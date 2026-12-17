@@ -124,7 +124,6 @@ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, app, pg_temp AS $$
         coalesce(l ->> 'source', ''), trim_scale(coalesce((l ->> 'discount')::numeric, 0))) AS line
       FROM jsonb_array_elements(coalesce(p_lines, '[]')) l) x))
 $$;
-GRANT EXECUTE ON FUNCTION app.pos_cart_fingerprint(uuid, uuid, uuid, uuid, numeric, jsonb) TO qayd_app;
 
 -- سقف الموافق للفعل: الخصم بالنسبة، والفروق بالمال؛ غيرهما بلا سقف. الحد الصفري من الدور يعني «من الإعدادات».
 CREATE FUNCTION app_private.pos_approver_cap(p_action text, p_branch uuid, p_register uuid) RETURNS numeric

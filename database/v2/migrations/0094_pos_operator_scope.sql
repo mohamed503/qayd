@@ -152,3 +152,27 @@ BEGIN
   PERFORM set_config('app.op', '', true);
 END $$;
 GRANT EXECUTE ON FUNCTION app.run_operator_command(bytea, bytea, uuid, text, integer, jsonb, integer, timestamptz, uuid) TO qayd_app;
+
+-- 3. حالة الرمز السري لكل عضو (P10، «الإدارة ← الرمز السري»): معيَّن، أو غير معيَّن، أو مقفل بعد 5 محاولات.
+-- جدول الرموز ملك qayd_auth، فالمساعد يقرأ الحالة وحدها (لا ملح ولا متحقق) للأعضاء الذين تعيدهم list_members بنطاقها.
+SET LOCAL ROLE qayd_auth;
+CREATE FUNCTION app_private.member_pin_states(p_company uuid, p_members uuid[])
+RETURNS TABLE (membership_id uuid, state text, set_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
+  SELECT p.membership_id, CASE WHEN p.locked_at IS NOT NULL THEN 'locked' ELSE 'set' END, p.set_at
+  FROM app.member_pins p WHERE p.company_id = p_company AND p_company = app.company_id() AND p.membership_id = ANY (p_members)
+$$;
+GRANT EXECUTE ON FUNCTION app_private.member_pin_states(uuid, uuid[]) TO qayd_owner;
+SET LOCAL ROLE qayd_owner;
+
+CREATE FUNCTION app.list_member_pins(p_after uuid) RETURNS TABLE (id uuid, display_name text, status text, pin text, pin_set_at timestamptz)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
+BEGIN
+  PERFORM app_private.require_any('members.suspend');
+  RETURN QUERY
+  WITH m AS (SELECT * FROM app.list_members(p_after))
+  SELECT m.id, m.display_name, m.status, coalesce(s.state, 'none'), s.set_at
+  FROM m LEFT JOIN app_private.member_pin_states(app.company_id(), ARRAY(SELECT m.id FROM m)) s ON s.membership_id = m.id
+  ORDER BY m.id;
+END $$;
+GRANT EXECUTE ON FUNCTION app.list_member_pins(uuid) TO qayd_app;

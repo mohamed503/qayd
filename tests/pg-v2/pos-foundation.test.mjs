@@ -477,7 +477,7 @@ test('POS14 الرمز والميزان والسلة: باركود المتغي�
   const one = must(await lookup('6211000000017'), 200).body;
   assert.deepEqual([one.kind, one.variant_id, num(one.quantity), num(one.price), one.unit], ['barcode', a.variant, 1, 2.5, 'قطعة']);
   const ctn = must(await lookup('6211000000024'), 200).body;
-  assert.deepEqual([ctn.kind, ctn.unit, num(ctn.factor), num(ctn.price), ctn.derived], ['unit_barcode', 'كرتونة', 12, 30, true]);
+  assert.deepEqual([ctn.kind, ctn.unit, num(ctn.factor), num(ctn.price), ctn.by_factor], ['unit_barcode', 'كرتونة', 12, 30, true]);
   assert.equal(why(await lookup('NOPE-1'), 409, 'STATE_CONFLICT'), 'CODE_UNKNOWN');
 
   // الميزان: مطفأ ⇒ الملصق رمز مجهول؛ مفعّل ⇒ وزن/سعر من الملصق
@@ -519,5 +519,24 @@ test('POS14 الرمز والميزان والسلة: باركود المتغي�
   assert.deepEqual(groups.map((g) => [g.name, g.color]), [['ألبان', 'sky']]);
   const cat = must(await dev.read(`/catalog?q=${encodeURIComponent('حليب')}`), 200).body.items;
   assert.deepEqual(cat.map((x) => [x.variant_id, x.groups.length, x.plu]), [[a.variant, 1, null]]);
+  no500(f.app);
+});
+
+test('POS15 شاشة «الرمز السري»: حالة كل عضو (معيَّن، غير معيَّن، مقفل بعد 5)، والمسح يعيده غير معيَّن، ولا ملح ولا متحقق في الرد، والكاشير ممنوع', async () => {
+  const f = await fresh('نقطة بيع 15');
+  const r = await f.register();
+  const a = await f.staff('cashier', { pin: PIN.cashier });
+  const b = await f.staff('cashier', { pin: PIN.cashier2 });
+  const c = await f.staff('cashier');
+  const dev = await f.device(r.id);
+  for (let i = 0; i < 5; i += 1) must(await dev.pin(b.membership, '000000'), i < 4 ? 401 : 403);
+  const state = async () => Object.fromEntries(must(await f.get('/member-pins'), 200).body.items.map((x) => [x.id, x.pin]));
+  const s = await state();
+  assert.deepEqual([s[a.membership], s[b.membership], s[c.membership]], ['set', 'locked', 'none']);
+  const raw = JSON.stringify(must(await f.get('/member-pins'), 200).body);
+  assert.doesNotMatch(raw, /salt|verifier|attempts/);
+  must(await f.run('pins.clear', { membership: b.membership, reason: 'أُقفل بعد محاولات خاطئة' }), 200);
+  assert.equal((await state())[b.membership], 'none');
+  must(await a.read('/member-pins'), 403);
   no500(f.app);
 });

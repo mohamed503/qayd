@@ -168,6 +168,8 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view', 'registers.manage'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },
   '/api/v2/companies/{id}/members': { permissions: ['members.invite', 'members.suspend'], scope: 'grant', fn: 'app.list_members', page: 100 },
+  // R6-5 (P10): حالة الرمز السري لكل عضو لشاشة «الإدارة ← الرمز السري»
+  '/api/v2/companies/{id}/member-pins': { permissions: ['members.suspend'], scope: 'grant', fn: 'app.list_member_pins', page: 100 },
   '/api/v2/companies/{id}/members/{member}/grants': { permissions: ['members.invite', 'members.suspend'], scope: 'grant', fn: 'app.list_member_grants', page: 50, param: 'member' },
   '/api/v2/companies/{id}/roles': { permissions: ['roles.manage'], scope: 'any', fn: 'app.list_roles', page: 100 },
   '/api/v2/companies/{id}/audit': { permissions: ['audit.view'], scope: 'company', fn: 'app.list_audit', page: 100 },

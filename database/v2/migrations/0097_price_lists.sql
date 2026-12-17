@@ -321,7 +321,7 @@ ALTER TABLE app.command_types FORCE ROW LEVEL SECURITY;
 -- المرشحون كلهم مرتبين (للمعاينة)، والأول هو الفائز. level: 1 زبون، 2 فرع، 3 شركة. rank: 1 متغير بالوحدة، 2 صنف بالوحدة،
 -- 3 متغير بالأساسية × العامل، 4 صنف بالأساسية × العامل.
 CREATE FUNCTION app_private.price_candidates(p_variant uuid, p_unit text, p_customer uuid, p_branch uuid, p_date date)
-RETURNS TABLE (pos integer, price numeric, source text, list_id uuid, list_name text, level integer, rank integer, derived boolean,
+RETURNS TABLE (pos integer, price numeric, source text, list_id uuid, list_name text, level integer, rank integer, by_factor boolean,
   assignment_id uuid, starts_on date, unit text, factor numeric)
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
 DECLARE
@@ -376,20 +376,20 @@ BEGIN
   v_card := CASE WHEN u.id IS NOT NULL AND u.price IS NOT NULL THEN u.price ELSE round(coalesce(v.price, pr.price) * v_factor, 3) END;
   IF v_card IS NOT NULL THEN
     pos := 1000; price := v_card; source := 'card'; list_id := NULL; list_name := NULL; level := 4; rank := NULL;
-    derived := u.id IS NOT NULL AND u.price IS NULL; assignment_id := NULL; starts_on := NULL; unit := v_unit; factor := v_factor;
+    by_factor := u.id IS NOT NULL AND u.price IS NULL; assignment_id := NULL; starts_on := NULL; unit := v_unit; factor := v_factor;
     RETURN NEXT;
   END IF;
 END $$;
 
 CREATE FUNCTION app_private.resolve_price_core(p_variant uuid, p_unit text, p_customer uuid, p_branch uuid, p_date date,
-  OUT price numeric, OUT source text, OUT list_id uuid, OUT level integer, OUT derived boolean, OUT unit text, OUT factor numeric)
+  OUT price numeric, OUT source text, OUT list_id uuid, OUT level integer, OUT by_factor boolean, OUT unit text, OUT factor numeric)
 LANGUAGE sql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
-  SELECT k.price, k.source, k.list_id, k.level, k.derived, k.unit, k.factor
+  SELECT k.price, k.source, k.list_id, k.level, k.by_factor, k.unit, k.factor
   FROM app_private.price_candidates(p_variant, p_unit, p_customer, p_branch, p_date) k ORDER BY k.pos LIMIT 1
 $$;
 
 CREATE FUNCTION app.resolve_price(p_variant uuid, p_unit text, p_customer uuid, p_branch uuid, p_date date DEFAULT NULL,
-  OUT price numeric, OUT source text, OUT list_id uuid, OUT level integer, OUT derived boolean, OUT unit text, OUT factor numeric)
+  OUT price numeric, OUT source text, OUT list_id uuid, OUT level integer, OUT by_factor boolean, OUT unit text, OUT factor numeric)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
 BEGIN
   IF app_private.operator_register() IS NULL THEN
@@ -397,20 +397,26 @@ BEGIN
   ELSE
     PERFORM app_private.require('pos.sell', p_branch, NULL, app_private.operator_register());
   END IF;
-  SELECT * INTO price, source, list_id, level, derived, unit, factor
+  SELECT * INTO price, source, list_id, level, by_factor, unit, factor
   FROM app_private.resolve_price_core(p_variant, p_unit, p_customer, p_branch, coalesce(p_date, app_private.company_today(app.company_id())));
 END $$;
 GRANT EXECUTE ON FUNCTION app.resolve_price(uuid, text, uuid, uuid, date) TO qayd_app;
 
 -- معاينة السعر: المرشحون مرتبين والفائز أولاً.
 CREATE FUNCTION app.preview_price(p_variant uuid, p_unit text, p_customer uuid, p_branch uuid, p_date date DEFAULT NULL)
-RETURNS TABLE (pos integer, price numeric, source text, list_id uuid, list_name text, level integer, rank integer, derived boolean,
+RETURNS TABLE (pos integer, price numeric, source text, list_id uuid, list_name text, level integer, rank integer, by_factor boolean,
   assignment_id uuid, starts_on date, unit text, factor numeric, winner boolean)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
 BEGIN
   PERFORM app_private.require('prices.view', p_branch);
+  IF p_variant IS NULL THEN
+    RETURN; -- بلا متغير لا معاينة
+  END IF;
   RETURN QUERY SELECT k.*, row_number() OVER (ORDER BY k.pos) = 1
   FROM app_private.price_candidates(p_variant, p_unit, p_customer, p_branch, coalesce(p_date, app_private.company_today(app.company_id()))) k ORDER BY k.pos;
+EXCEPTION WHEN SQLSTATE 'QDVAL' THEN
+  -- متغير أو وحدة لا تخص الشركة: «غير موجود» كأي معرّف مجهول في قراءة
+  RAISE EXCEPTION 'not found' USING ERRCODE = 'P0002';
 END $$;
 GRANT EXECUTE ON FUNCTION app.preview_price(uuid, text, uuid, uuid, date) TO qayd_app;
 
@@ -479,7 +485,7 @@ END $$;
 -- البحث بالرمز: باركود المتغير (الأساسية)، باركود وحدة التعبئة، ملصق الميزان؛ وإلا CODE_UNKNOWN.
 CREATE FUNCTION app.pos_lookup_code(p_code text, p_customer uuid DEFAULT NULL, p_register uuid DEFAULT NULL)
 RETURNS TABLE (kind text, variant_id uuid, product_name text, variant_label text, unit text, factor numeric, quantity numeric,
-  price numeric, source text, derived boolean, weighed boolean)
+  price numeric, source text, by_factor boolean, weighed boolean)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
 DECLARE
   r app.pos_registers := app_private.pos_read_register(p_register);
@@ -490,6 +496,7 @@ DECLARE
   pz record;
   v_unit text;
 BEGIN
+  PERFORM app_private.require_any('pos.sell'); -- والقرار بالنطاق في pos_read_register
   IF v_code IS NULL OR char_length(v_code) NOT BETWEEN 1 AND 64 THEN
     PERFORM app_private.invalid('code');
   END IF;
@@ -520,7 +527,7 @@ BEGIN
   END IF;
   SELECT pr.name, v.label INTO product_name, variant_label FROM app.product_variants v JOIN app.products pr ON pr.company_id = v.company_id AND pr.id = v.product_id
   WHERE v.company_id = c AND v.id = pos_lookup_code.variant_id;
-  unit := pz.unit; factor := pz.factor; price := pz.price; source := pz.source; derived := pz.derived;
+  unit := pz.unit; factor := pz.factor; price := pz.price; source := pz.source; by_factor := pz.by_factor;
   RETURN NEXT;
 END $$;
 GRANT EXECUTE ON FUNCTION app.pos_lookup_code(text, uuid, uuid) TO qayd_app;
@@ -534,10 +541,11 @@ DECLARE
   c uuid := r.company_id;
   v_today date := app_private.company_today(app.company_id());
 BEGIN
+  PERFORM app_private.require_any('pos.sell'); -- والقرار بالنطاق في pos_read_register
   RETURN QUERY
   SELECT v.id, pr.name, v.label, v.sku,
     coalesce((SELECT sb.on_hand FROM app.stock_balances sb WHERE sb.company_id = c AND sb.warehouse_id = r.default_warehouse_id AND sb.variant_id = v.id), 0)::numeric,
-    (SELECT jsonb_agg(jsonb_build_object('unit', z.unit, 'factor', z.factor, 'price', z.price, 'source', z.source, 'derived', z.derived) ORDER BY z.factor)
+    (SELECT jsonb_agg(jsonb_build_object('unit', z.unit, 'factor', z.factor, 'price', z.price, 'source', z.source, 'derived', z.by_factor) ORDER BY z.factor)
      FROM (SELECT k.* FROM app_private.resolve_price_core(v.id, NULL, p_customer, r.branch_id, v_today) k
            UNION ALL
            SELECT k.* FROM app.variant_units u CROSS JOIN LATERAL app_private.resolve_price_core(v.id, u.unit, p_customer, r.branch_id, v_today) k
@@ -573,6 +581,7 @@ DECLARE
   v_fp_lines jsonb := '[]';
   v_today date := app_private.company_today(app.company_id());
 BEGIN
+  PERFORM app_private.require_any('pos.sell'); -- والقرار بالنطاق في pos_read_register
   IF jsonb_typeof(p_cart) IS DISTINCT FROM 'object' OR jsonb_typeof(p_cart -> 'lines') IS DISTINCT FROM 'array' OR jsonb_array_length(p_cart -> 'lines') > 500 THEN
     PERFORM app_private.invalid('cart');
   END IF;
@@ -608,7 +617,7 @@ BEGIN
     v_net := round(v_qty * v_price * (1 - v_ldisc / 100), 3);
     subtotal := subtotal + v_net;
     v_out := v_out || jsonb_build_array(jsonb_build_object('variant', e ->> 'variant', 'unit', pz.unit, 'factor', pz.factor, 'qty', v_qty,
-      'price', v_price, 'source', v_src, 'list', pz.list_id, 'derived', pz.derived, 'discount', v_ldisc, 'net', v_net,
+      'price', v_price, 'source', v_src, 'list', pz.list_id, 'derived', pz.by_factor, 'discount', v_ldisc, 'net', v_net,
       'overCap', v_ldisc > coalesce(discount_cap, 0)));
     v_fp_lines := v_fp_lines || jsonb_build_array(jsonb_build_object('variant', e ->> 'variant',
       'unit', CASE WHEN pz.factor = 1 THEN 'base' ELSE pz.unit END, 'qty', v_qty, 'price', v_price, 'source', v_src, 'discount', v_ldisc));
@@ -633,6 +642,7 @@ DECLARE
   q text := nullif(app_private.norm_value(coalesce(p_query, '')), '');
   v_today date := app_private.company_today(app.company_id());
 BEGIN
+  PERFORM app_private.require_any('pos.sell'); -- والقرار بالنطاق في pos_read_register
   IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 500 THEN
     PERFORM app_private.invalid('limit');
   END IF;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
-import { BULK, connect, database, fails, token, uid, ID } from './harness.mjs';
+import { BULK, connect, database, fails, token, uid, ID, ROLE } from './harness.mjs';
 
 const FKS = `SELECT c.conname AS name, c.conrelid::regclass::text AS src, c.confrelid::regclass::text AS dst,
   c.confdeltype AS del, c.confupdtype AS upd,
@@ -337,11 +337,41 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       SELECT o.company_id, o.product_id, o.definition_id, v.id, 1 FROM app.product_options o JOIN app.attribute_values v ON v.company_id = o.company_id AND v.definition_id = o.definition_id
       WHERE o.company_id = '${ID.company(1)}' ORDER BY o.product_id, v.id LIMIT 1;
     INSERT INTO app.catalog_import_mappings (company_id, id, mapping) VALUES ('${ID.company(1)}', '${uid(981321)}', '{}');`);
+  // R6-5: لكل شركة إعدادات نقطة البيع ومجموعة سريعة بصنف وسياسة إجراء، ووردية مقفلة بفئات وحركة درج ورمز موافقة صادر، وقائمة أسعار بصنف وتعيين فرع؛
+  // وتحويل خزائن ثانٍ في الشركة الأولى لنسخ حركة الدرج (مفتاحها التحويل)
+  await su.query(`INSERT INTO app.treasury_transfers (company_id, id, from_treasury_id, to_treasury_id, amount, sent_by, sent_entry_id)
+    SELECT company_id, '${uid(981405)}', from_treasury_id, to_treasury_id, amount, sent_by, sent_entry_id FROM app.treasury_transfers WHERE company_id = '${ID.company(1)}' AND id = '${uid(988451)}'`);
+  for (const n of [1, 2]) {
+    const v = (x) => `'${x}'`;
+    const [c, u1, u2, sh, tk, gr, pl, pi, pa] = [ID.company(n), ID.user(1), ID.user(2), uid(981410 + n), uid(981420 + n), uid(981430 + n), uid(981440 + n), uid(981450 + n), uid(981460 + n)].map(v);
+    const variant = v(uid(981010 + n));
+    await su.query(`INSERT INTO app.pos_settings (company_id) VALUES (${c});
+      INSERT INTO app.pos_quick_groups (company_id, id, name) VALUES (${c}, ${gr}, 'سريعة');
+      INSERT INTO app.pos_quick_group_items (company_id, group_id, product_id) SELECT ${c}, ${gr}, product_id FROM app.product_variants WHERE company_id = ${c} AND id = ${variant};
+      INSERT INTO app.pos_action_policies (company_id, role_id, action, mode, cap) VALUES (${c}, '${ROLE.cashier}', 'cash_move', 'cap', 10);
+      INSERT INTO app.pos_shifts (company_id, id, register_id, treasury_id, branch_id, year, no, status, opened_by, opening_book, opening_count, opening_difference,
+          opening_reviewed_by, opening_reviewed_at, closed_count, expected, close_difference, counted_by, counted_at, closed_at)
+        SELECT ${c}, ${sh}, r.id, (SELECT id FROM app.treasuries WHERE company_id = ${c} ORDER BY id LIMIT 1), r.branch_id, 2026, 1, 'closed', ${u1}, 0, 0, 0,
+          ${u1}, now(), 0, 0, 0, ${u1}, now(), now()
+        FROM app.pos_registers r WHERE r.company_id = ${c} ORDER BY r.id LIMIT 1;
+      INSERT INTO app.pos_shift_counts (company_id, shift_id, phase, denomination, quantity) VALUES (${c}, ${sh}, 'close', 5, 0);
+      INSERT INTO app.pos_approval_tokens (company_id, id, register_id, shift_id, action, value, fingerprint, requested_by, code_hash, approved_by, via, issued_at, expires_at)
+        SELECT ${c}, ${tk}, register_id, ${sh}, 'cash_move', 1, sha256('t7'), ${u1}, sha256('c7'), ${u2}, 'code', '2026-01-01T00:00:00Z', '2026-01-01T00:02:00Z'
+        FROM app.pos_shifts WHERE company_id = ${c} AND id = ${sh};
+      INSERT INTO app.pos_shift_moves (company_id, transfer_id, shift_id, kind, amount, approval_id, created_by)
+        SELECT ${c}, id, ${sh}, 'drop', 1, ${tk}, ${u1} FROM app.treasury_transfers WHERE company_id = ${c} AND id = '${uid(988450 + n)}';
+      INSERT INTO app.price_lists (company_id, id, no, name, currency, created_by) VALUES (${c}, ${pl}, 1, 'قائمة', 'LYD', ${u1});
+      INSERT INTO app.price_list_items (company_id, id, list_id, product_id, variant_id, unit, price)
+        SELECT ${c}, ${pi}, ${pl}, product_id, id, 'قطعة', 1 FROM app.product_variants WHERE company_id = ${c} AND id = ${variant};
+      INSERT INTO app.price_list_assignments (company_id, id, list_id, scope, branch_id, starts_on, created_by)
+        SELECT ${c}, ${pa}, ${pl}, 'branch', id, '2026-01-01', ${u1} FROM app.branches WHERE company_id = ${c} ORDER BY id LIMIT 1;`);
+  }
   const fks = (await su.query(FKS)).rows;
-  assert.equal(fks.length, 530); // R6-4 الكتالوج: +8 (القاموس والحقول والمطابقة: الشركة؛ أب الوحدة؛ فرق القيمة: الخيار والقيمة؛ قيمة الحقل: الصنف والحقل) // R6-4C: +3 (سطر اللقطة، وإعداد الشركة: الشركة والمعدِّل) // R6-4B: +61 مفتاحاً أجنبياً لأوامر الشراء والاستلام والتكاليف والمرتجع // R6-4A: ‏24 (ملف المورد: الشركة، المورد، المعدِّل؛ فاتورة الشراء: الشركة، الفرع، المخزن، المورد، الخزينة، مستند المخزون، مستند العكس، السند، المُرحِّل، العاكس، المنشئ، المعدِّل؛ سطرها: الشركة، الفاتورة، المتغير، الوحدة، المخزن؛ تفضيلات الأعمدة: الشركة، المستخدم؛ إعدادات الفاتورة: الشركة، المعدِّل) · R6-3C: ‏12 (التسوية: الشركة، الخزينة؛ المطابقة: الشركة، التسوية؛ سطر الكشف: الشركة، التسوية، الخزينة، المطابقة؛ سطر الدفتر المطابَق: الشركة، المطابقة، سطر القيد، التسوية) · R6-3B: ‏39 (عكس السند، سند الحساب العام، سطر التسوية، إقفال التحويل وصرف العملة، حساب المصروف وعكسه، سداد السلف وإلغاء المسير، مسودات السندات) · R6-3: ‏6 (مسودة القيد: الشركة، الفرع، القيد، طلب الموافقة؛ مسودة الافتتاح: الشركة، الفرع) · R6-2B: ‏7 (البراند: الشركة، والصنف ببراند؛ قطع التحويل: الشركة، السطر، القطعة؛ مسودة المناقلة: الوجهة؛ مسودة الطلب: الفرع) · R6-2: ‏3 (مسودة أول المدة: الشركة، المخزن، المستند) · R6-1: ‏4 (العروض 2، العدّاد 1، نوع المستند 1) · R5-7: ‏20 (اللقطة 4، التجميع 3، العلامة 1، الختم 2، القائمة 2، رموز الضريبة 1، أسعارها 2، مجموعاتها 1، قواعدها 2، لقطتها 2) · R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
+  assert.equal(fks.length, 570); // R6-5: +40 (نقطة البيع: الإعدادات والمجموعات وسياسات الإجراءات ورموز الموافقة والورديات وفئاتها وحركات الدرج؛ وقوائم الأسعار وأصنافها وتعييناتها) // R6-4 الكتالوج: +8 (القاموس والحقول والمطابقة: الشركة؛ أب الوحدة؛ فرق القيمة: الخيار والقيمة؛ قيمة الحقل: الصنف والحقل) // R6-4C: +3 (سطر اللقطة، وإعداد الشركة: الشركة والمعدِّل) // R6-4B: +61 مفتاحاً أجنبياً لأوامر الشراء والاستلام والتكاليف والمرتجع // R6-4A: ‏24 (ملف المورد: الشركة، المورد، المعدِّل؛ فاتورة الشراء: الشركة، الفرع، المخزن، المورد، الخزينة، مستند المخزون، مستند العكس، السند، المُرحِّل، العاكس، المنشئ، المعدِّل؛ سطرها: الشركة، الفاتورة، المتغير، الوحدة، المخزن؛ تفضيلات الأعمدة: الشركة، المستخدم؛ إعدادات الفاتورة: الشركة، المعدِّل) · R6-3C: ‏12 (التسوية: الشركة، الخزينة؛ المطابقة: الشركة، التسوية؛ سطر الكشف: الشركة، التسوية، الخزينة، المطابقة؛ سطر الدفتر المطابَق: الشركة، المطابقة، سطر القيد، التسوية) · R6-3B: ‏39 (عكس السند، سند الحساب العام، سطر التسوية، إقفال التحويل وصرف العملة، حساب المصروف وعكسه، سداد السلف وإلغاء المسير، مسودات السندات) · R6-3: ‏6 (مسودة القيد: الشركة، الفرع، القيد، طلب الموافقة؛ مسودة الافتتاح: الشركة، الفرع) · R6-2B: ‏7 (البراند: الشركة، والصنف ببراند؛ قطع التحويل: الشركة، السطر، القطعة؛ مسودة المناقلة: الوجهة؛ مسودة الطلب: الفرع) · R6-2: ‏3 (مسودة أول المدة: الشركة، المخزن، المستند) · R6-1: ‏4 (العروض 2، العدّاد 1، نوع المستند 1) · R5-7: ‏20 (اللقطة 4، التجميع 3، العلامة 1، الختم 2، القائمة 2، رموز الضريبة 1، أسعارها 2، مجموعاتها 1، قواعدها 2، لقطتها 2) · R5-6: ‏29 (المنصة 1، السياسة 2، الخطوات 3، الطلب 3، القرار 2، المصروف 6، المسير 5، سطره 3، السلفة 4) · R5-5: ‏6 (السياسة 1، الأسعار 4، إعادة التقييم 1) · R5-4: ‏36 (الأدوار 3، الخزائن 4، رصيدها 2، رصيد الطرف 3، سطور القيد 2، البنود 4، التخصيص 4، السند 3، جزؤه 4، التحويل 7) · R5-3: ‏10 (قاعدة ترحيل المخزون 4، حساب نوع المخزن 2، التخفيض 4) · R5-1: ‏35 للمحرك · R3-5: ‏9 للأجهزة وPIN · R4-1: ‏22 للكتالوج · R4-2: ‏11 للمخزون · R4-3: ‏17 للحجوزات
   // قيد CHECK أو trigger يسبق المفتاح الأجنبي (P3 وP24 يفحصان صفوف المجموعة)
   // R6-4 الكتالوج: فرق القيمة يحمل التعريف في مفتاحيه، فتعريف الشركة الأخرى يرفضه مفتاح خيار الصنف قبل مفتاح القيمة
-  const SHADOWED = /^(group_member_permissions_permission_key|product_value_extras_company_id_definition_id_value_id|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|treasuries_company_id_(fkey|account_id|register_id)|dimension_set_items_company_id_definition_id_value_id|document_taxes_)/;
+  // R6-5: صنف قائمة الأسعار يحمل الصنف في مفتاحي الصنف والمتغير، فصنف الشركة الأخرى يرفضه مفتاح الصنف قبل مفتاح المتغير
+  const SHADOWED = /^(price_list_items_company_id_product_id_variant_id|group_member_permissions_permission_key|product_value_extras_company_id_definition_id_value_id|group_grants_permission_key|sod_rules_permission|role_limits_limit_key|role_limits_role_id|role_permissions_role_id|invitation_grants_company_id_fkey|role_grants_company_id_fkey|invitation_grants_role_id|categories_company_id_parent_id|variant_values_company_id_product_id_definition_id|variant_values_company_id_definition_id_value_id|variant_barcodes_company_id_variant_id_unit_id|stock_movements_company_id_warehouse_id_variant_id|stock_movements_company_id_document_id|stock_claims_company_id_cart_id|stock_claims_transfer_fkey|stock_claims_request_fkey|journal_lines_|treasuries_company_id_(fkey|account_id|register_id)|dimension_set_items_company_id_definition_id_value_id|document_taxes_)/;
   // R4-3: claim الحجز بسلة أيضاً يرفضه قيد المصدر الواحد قبل المفتاح
   // R4-2: الحركة لا تُدرج إلا تالية لرصيدها (الحارس قبل المفتاحين)
   // R4-1: عمق التصنيف يُحسب من أبيه قبل المفتاح، وعمودا المتغير يسبقان الأضيق في جدولي القيم والباركود
@@ -450,6 +480,12 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.src === 'app.device_assignments') Object.assign(row, { ended_at: new Date(), ended_by: uid(1), epoch: 900 + k });
     if (fk.src === 'app.device_sessions') row.revoked_at = new Date();
     if (fk.src === 'app.operator_sessions') Object.assign(row, { ended_at: new Date(), end_reason: 'logout' });
+    // R6-5: رقم الوردية وقائمة الأسعار واسمها ووحدة الصنف جديدة، وحركة الدرج على تحويل آخر، وتعيين الزبون بنطاقه، كي لا يسبق التفردُ أو قيدُ النطاق المفتاحَ الأجنبي
+    if (fk.src === 'app.pos_shifts') row.no = 900 + k;
+    if (fk.src === 'app.price_lists') Object.assign(row, { no: 900 + k, name: `L${k}` });
+    if (fk.src === 'app.price_list_items') row.unit = `U${k}`;
+    if (fk.src === 'app.pos_shift_moves' && !fk.cols.includes('transfer_id') && row.company_id === ID.company(1)) row.transfer_id = uid(981405);
+    if (fk.src === 'app.price_list_assignments' && fk.cols.includes('party_id')) Object.assign(row, { scope: 'customer', branch_id: null });
     // R5-1: بيانات المنصة (القوالب والأحداث) بلا شركة: لا نسخة لشركة أخرى
     if (PLATFORM.includes(fk.src)) continue;
     if (fk.cols.length === 2 && fk.cols[0] !== 'company_id') {
@@ -479,7 +515,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     if (fk.name === 'payroll_runs_company_id_branch_id_fkey' && err.constraint === 'document_counters_company_id_branch_id_fkey') continue;
     assert.ok(fks.some((x) => x.name === err.constraint && x.src === fk.src && (fk.cols.length > 1 ? x.name === fk.name : x.cols.includes(fk.cols[0]))), `${fk.name}: ${err.constraint}`);
   }
-  assert.equal(crossed, 298); // R6-4 الكتالوج: +5 مركّبة (أب الوحدة، فرق القيمة ×2، قيمة الحقل ×2) // R6-4B: +42 مفتاحاً مركّباً لأوامر الشراء والاستلام والتكاليف والمرتجع // R6-4A: ‏12 مركّبة (مورد الملف؛ فرع الفاتورة ومخزنها ومورّدها وخزينتها ومستندا مخزونها وسندها؛ فاتورة السطر ومتغيره ووحدته ومخزنه) · R6-3C: ‏8 مركّبة (خزينة التسوية، تسوية المطابقة، تسوية سطر الكشف وخزينته ومطابقته، مطابقة سطر الدفتر وسطر قيده وتسويته) · R6-3B: ‏26 مركّبة (الجداول الخمسة الجديدة، وقيد التسوية، وقيد إقفال التحويل، وحساب المصروف ومركز تكلفته وقيد عكسه، وفكّ التخصيص...) · R6-3: ‏4 مركّبة (مسودة القيد: الفرع والقيد وطلب الموافقة؛ مسودة الافتتاح: الفرع) · R6-2B: ‏5 مركّبة (الصنف ببراند، سطر التحويل، القطعة، وجهة المناقلة، فرع الطلب) · R6-2: ‏2 مركّبة (المخزن والمستند) · R5-7: ‏10 مركّبة · R5-6: ‏18 مركّبة · R5-4: ‏24 مركّبة · R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
+  assert.equal(crossed, 318); // R6-5: +20 مركّبة (نقطة البيع ورمزها ووردياتها وحركاتها، وقوائم الأسعار وأصنافها وتعييناتها) // R6-4 الكتالوج: +5 مركّبة (أب الوحدة، فرق القيمة ×2، قيمة الحقل ×2) // R6-4B: +42 مفتاحاً مركّباً لأوامر الشراء والاستلام والتكاليف والمرتجع // R6-4A: ‏12 مركّبة (مورد الملف؛ فرع الفاتورة ومخزنها ومورّدها وخزينتها ومستندا مخزونها وسندها؛ فاتورة السطر ومتغيره ووحدته ومخزنه) · R6-3C: ‏8 مركّبة (خزينة التسوية، تسوية المطابقة، تسوية سطر الكشف وخزينته ومطابقته، مطابقة سطر الدفتر وسطر قيده وتسويته) · R6-3B: ‏26 مركّبة (الجداول الخمسة الجديدة، وقيد التسوية، وقيد إقفال التحويل، وحساب المصروف ومركز تكلفته وقيد عكسه، وفكّ التخصيص...) · R6-3: ‏4 مركّبة (مسودة القيد: الفرع والقيد وطلب الموافقة؛ مسودة الافتتاح: الفرع) · R6-2B: ‏5 مركّبة (الصنف ببراند، سطر التحويل، القطعة، وجهة المناقلة، فرع الطلب) · R6-2: ‏2 مركّبة (المخزن والمستند) · R5-7: ‏10 مركّبة · R5-6: ‏18 مركّبة · R5-4: ‏24 مركّبة · R5-3: ‏3 للتخفيض · R5-1: ‏9 للمحرك
   // ضابط: النسخة السليمة تُقبل
   const good = await pick('app.warehouses', 1);
   await insertCopy(su, 'app.warehouses', { ...good, id: uid(798000), code: 'OK' });

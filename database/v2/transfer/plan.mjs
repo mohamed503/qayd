@@ -12,7 +12,9 @@ export const KEY_MAP = Object.fromEntries(CANONICAL_PERMISSIONS.map((k) => [k, k
 export const ADDITIONS = {
   company_manager: 'branches.view invoices.view pos.view reservations.view reservations.create reservations.extend reservations.release reservations.handover reservations.record_collection stock.availability_others stock_requests.create stock_requests.respond'
     // R6-4C (0085، 0088): مفاتيح المشتريات الوظيفية وتغذية الأسعار
-    + ' fx.feed_settings procurement.invoice procurement.landed_cost procurement.order procurement.receive procurement.return_draft',
+    + ' fx.feed_settings procurement.invoice procurement.landed_cost procurement.order procurement.receive procurement.return_draft'
+    // R6-5 (0093): مفاتيح نقطة البيع الإدارية وقوائم الأسعار
+    + ' pos.approve pos.policies.manage pos.settings.manage prices.manage prices.view',
   accountant: 'branches.view invoices.view reservations.view'
     + ' fx.feed_settings procurement.invoice procurement.landed_cost procurement.return_draft', // R6-4C
   cashier: 'branches.view invoices.view pos.view stock.availability_others stock_requests.create',

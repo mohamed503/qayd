@@ -674,11 +674,15 @@ DECLARE
   s app.pos_shifts;
   prev app.pos_shifts;
 BEGIN
+  IF NOT app_private.can('pos.shift.close_any') THEN
+    PERFORM app_private.require_any('pos.sell');
+  END IF;
   IF v_op IS NOT NULL AND v_reg <> v_op THEN
     RAISE EXCEPTION 'operator scope' USING ERRCODE = 'QDOPS';
   END IF;
+  -- بلا نقطة بيع (جلسة الشركة بلا معامل): لا صف، فيرد المسار «غير موجود» بدل خطأ تحقق في قراءة
   IF v_reg IS NULL THEN
-    PERFORM app_private.invalid('register');
+    RETURN;
   END IF;
   r := app_private.pos_register_row(v_reg);
   supervisor := app_private.can('pos.shift.close_any', r.branch_id, NULL, r.id);
@@ -704,6 +708,9 @@ CREATE FUNCTION app.list_pos_shifts(p_status text DEFAULT NULL, p_register uuid 
 RETURNS TABLE (shift jsonb, branch_id uuid, register_name text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
 BEGIN
+  IF NOT app_private.can('pos.shift.close_any') THEN
+    PERFORM app_private.require_any('pos.sell');
+  END IF;
   IF p_status IS NOT NULL AND p_status NOT IN ('open', 'pending', 'closed', 'review') THEN
     PERFORM app_private.invalid('status');
   END IF;
@@ -730,7 +737,9 @@ DECLARE
 BEGIN
   SELECT * INTO s FROM app.pos_shifts x WHERE x.company_id = app.company_id() AND x.id = p_shift;
   IF s.id IS NULL THEN
-    PERFORM app_private.require_any('pos.sell');
+    IF NOT app_private.can('pos.shift.close_any') THEN
+      PERFORM app_private.require_any('pos.sell');
+    END IF;
     RAISE EXCEPTION 'not found' USING ERRCODE = 'P0002';
   END IF;
   IF v_op IS NOT NULL AND v_op <> s.register_id THEN

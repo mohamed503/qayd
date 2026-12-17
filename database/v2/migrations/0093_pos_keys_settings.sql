@@ -85,7 +85,6 @@ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, app, pg_temp AS $$
     WHEN p_mode = 'customer' THEN (sign(p_amount) * floor(abs(p_amount) / p_step) * p_step)::numeric(18,3)
     ELSE (round(p_amount / p_step) * p_step)::numeric(18,3) END
 $$;
-GRANT EXECUTE ON FUNCTION app.cash_round(numeric, numeric, text) TO qayd_app;
 
 -- 3. رقم الميزان على المتغير (فريد في الشركة)، وقراءة ملصق EAN-13 بخانة تحقق صحيحة ----------------------------
 ALTER TABLE app.product_variants ADD COLUMN plu text CHECK (plu ~ '^[0-9]{4,6}$');
@@ -113,7 +112,6 @@ BEGIN
     RAISE EXCEPTION 'scale plu unknown' USING ERRCODE = 'QDSTA', DETAIL = 'SCALE_PLU_UNKNOWN';
   END IF;
 END $$;
-GRANT EXECUTE ON FUNCTION app.parse_scale_label(uuid, text) TO qayd_app;
 
 -- 4. المجموعات السريعة لشاشة الكاشير (بالمنتج وحده: لا عمود متغير يقفل الوحدة الأساسية) ---------------------------
 CREATE TABLE app.pos_quick_groups (

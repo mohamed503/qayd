@@ -86,7 +86,13 @@ test('T3 كل دالة: search_path بـ pg_temp أخيراً وبلا PUBLIC، 
     // R6-2B: ثابت «لا قطعة تبقى في حالة النقل» المؤجل يعمل عند COMMIT بهوية المالك
     'check_serial_moving',
     // R6-2B: التخفيض يسأل qayd_authz هل دخلت الجلسة بالرمز (مثل session_fresh)
-    'session_mfa'];
+    'session_mfa',
+    // R6-5: نقطة بيع المشغّل يقرؤها المالك من جلسات المشغّل (جدول qayd_auth) لحصر الأوامر والقراءات بنقطة بيعه
+    'operator_register',
+    // R6-5: حالة الرمز السري (معيَّن/مقفل) يقرؤها المالك من جدول الرموز (qayd_auth) لشاشة «الرمز السري»، بلا ملح ولا متحقق
+    'member_pin_states',
+    // R6-5: إصدار رمز الموافقة يستدعيه أيضاً باب الـPIN على الجهاز (pos_pin_approve، ملك qayd_auth) بهوية المالك
+    'pos_issue_approval_core'];
   for (const r of definer.rows) assert.equal(r.d, r.x || HELPERS.includes(r.f), r.f);
   // مخالفات متعمدة
   await su.query("CREATE FUNCTION app.bad1() RETURNS int LANGUAGE sql SET search_path = pg_catalog, app AS 'SELECT 1'; REVOKE ALL ON FUNCTION app.bad1() FROM PUBLIC");
@@ -107,7 +113,7 @@ test('T20 qayd_worker دوال worker_ وحدها، وqayd_support بلا وصو
   const own = (await su.query("SELECT p.proname AS f FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname LIKE 'app%' AND has_function_privilege('qayd_worker', p.oid, 'EXECUTE')")).rows;
   assert.ok(own.length >= 8 && own.every((r) => r.f.startsWith('worker_')));
   const ops = (await su.query("SELECT DISTINCT table_name AS t, string_agg(DISTINCT column_name, ',') AS c FROM information_schema.column_privileges WHERE grantee = 'qayd_ops' AND table_schema = 'app' GROUP BY 1 ORDER BY 1")).rows;
-  assert.deepEqual(ops.map((r) => r.t), ['account_daily_totals', 'account_operations', 'accounts', 'approval_requests', 'audit_changes', 'audit_events', 'audit_seals', 'audit_state', 'claim_lots', 'claim_serials', 'close_checks', 'companies', 'fx_feed_quotes', 'fx_feed_settings', 'fx_feed_snapshots', 'fx_rate_policies', 'fx_rates', 'fx_revaluations', 'inbox', 'jobs', 'journal_entries', 'journal_lines', 'ledger_seals', 'ledger_watermarks', 'lot_balances', 'open_items', 'operations', 'outbox', 'outbox_attempts', 'outbox_topics', 'party_balances', 'periods', 'product_variants', 'products', 'reservation_events', 'reservation_policies', 'reservations', 'serial_units', 'stock_balances', 'stock_claims', 'stock_documents', 'stock_issues', 'stock_movements', 'stock_posting_rules', 'stock_requests', 'stock_transfer_lines', 'stock_transfers', 'treasuries', 'treasury_balances', 'treasury_transfers', 'users', 'warehouses'] /* R5-7: قراءة الأستاذ ومصادر قائمة الإقفال، وكتابة التجميع والعلامة والختم والقائمة؛ R6-4C: كاش Dinarix وإعداد الشركة وسياسة الصرف ومقترحها المعلّق */);
+  assert.deepEqual(ops.map((r) => r.t), ['account_daily_totals', 'account_operations', 'accounts', 'approval_requests', 'audit_changes', 'audit_events', 'audit_seals', 'audit_state', 'claim_lots', 'claim_serials', 'close_checks', 'companies', 'fx_feed_quotes', 'fx_feed_settings', 'fx_feed_snapshots', 'fx_rate_policies', 'fx_rates', 'fx_revaluations', 'inbox', 'jobs', 'journal_entries', 'journal_lines', 'ledger_seals', 'ledger_watermarks', 'lot_balances', 'open_items', 'operations', 'outbox', 'outbox_attempts', 'outbox_topics', 'party_balances', 'periods', 'pos_shifts', 'product_variants', 'products', 'reservation_events', 'reservation_policies', 'reservations', 'serial_units', 'stock_balances', 'stock_claims', 'stock_documents', 'stock_issues', 'stock_movements', 'stock_posting_rules', 'stock_requests', 'stock_transfer_lines', 'stock_transfers', 'treasuries', 'treasury_balances', 'treasury_transfers', 'users', 'warehouses'] /* R5-7: قراءة الأستاذ ومصادر قائمة الإقفال، وكتابة التجميع والعلامة والختم والقائمة؛ R6-4C: كاش Dinarix وإعداد الشركة وسياسة الصرف ومقترحها المعلّق؛ R6-5: الورديات المفتوحة لبند الإقفال */);
   assert.deepEqual(ops.filter((r) => ['companies', 'users'].includes(r.t)).map((r) => r.c), ['base_currency,id,timezone', 'id']); // R5-7: عملة الشركة ومنطقتها الزمنية لقائمة الإقفال
   await fails(connect(name, 'qayd_support'));
   await su.query('SET ROLE qayd_support');

@@ -85,6 +85,10 @@ LEDGER.fx_rates = ['ops_insert', 'ops_read', 'ops_update', 'tenant'];
 LEDGER.fx_rate_policies = ['ops_read', 'tenant'];
 // R6-4 الكتالوج الاحترافي: قاموس الوحدات، فروق أسعار القيم، الحقول المخصصة وقيمها، ومطابقة أعمدة الاستيراد — جداول شركة
 for (const t of ['unit_names', 'product_value_extras', 'item_field_definitions', 'product_field_values', 'catalog_import_mappings']) KATALOG[t] = ['tenant'];
+// R6-5: إعدادات نقطة البيع ومجموعاتها السريعة وسياسات الإجراءات ورموز الموافقة والورديات وقوائم الأسعار جداول شركة؛ والعامل يقرأ الورديات لبند الإقفال
+for (const t of ['pos_settings', 'pos_quick_groups', 'pos_quick_group_items', 'pos_action_policies', 'pos_approval_tokens', 'pos_shift_counts', 'pos_shift_moves',
+  'price_lists', 'price_list_items', 'price_list_assignments']) LEDGER[t] = ['tenant'];
+LEDGER.pos_shifts = ['ops_read', 'tenant'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],
