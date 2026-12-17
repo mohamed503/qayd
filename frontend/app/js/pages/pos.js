@@ -61,7 +61,8 @@ function enrolCard(ready) {
     go.disabled = true;
     try {
       const rec = await enrollDevice(code.value);
-      mount(msg, h('p.qd-form-notice', {}, `سُجّل الجهاز. بصمته ${rec.fingerprint}. اعتمده وعيّنه لنقطة بيع من الإدارة ثم افتح الشاشة.`));
+      mount(msg, [h('p.qd-form-notice', {}, `سُجّل الجهاز. بصمته ${rec.fingerprint}. اعتمده وعيّنه لنقطة بيع من الإدارة ثم افتح الشاشة.`),
+        h('div.qd-modal-actions', {}, h('button.qd-btn-primary', { type: 'button', on: { click: () => location.reload() } }, 'افتح شاشة الكاشير'))]);
       try { await signInDevice(rec); location.reload(); } catch { /* ينتظر الاعتماد */ }
     } catch (e) {
       mount(msg, h('p.qd-form-error', { role: 'alert' }, e.code === 'CODE_INVALID' ? 'الرمز غير صحيح أو انتهت صلاحيته (15 دقيقة).' : posError(e)));

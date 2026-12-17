@@ -74,6 +74,8 @@ test.describe('المالك: شاشات الإدارة والمبيعات', () =
     await pins.nth(1).fill('583920');
     await page.locator('dialog').getByRole('button', { name: 'احفظ الرمز' }).click();
     await expect(page.locator('dialog')).toHaveCount(0);
+    // الحوار يُغلق قبل أن يصل الأمر؛ رسالة النجاح تعني أن الخادم حفظ الرمز.
+    await expect(page.getByText('حُفظ رمزك السري')).toBeVisible();
     const rows = await dbQuery(`SELECT count(*)::int AS n FROM app.member_pins p JOIN app.company_memberships m ON m.company_id = p.company_id AND m.id = p.membership_id
       JOIN app.user_identities i ON i.user_id = m.user_id WHERE p.company_id = $1 AND i.subject = $2`, [S().companyId, S().users.owner.email]);
     expect(rows[0].n).toBe(1);
@@ -81,7 +83,7 @@ test.describe('المالك: شاشات الإدارة والمبيعات', () =
 
   test('PF4 قائمة أسعار جديدة من الواجهة، ثم معاينة السعر تعرض المرشحين', async ({ page }, info) => {
     await open(page, '#/sales/price-lists');
-    await page.getByRole('button', { name: /قائمة أسعار جديدة/ }).first().click();
+    await page.getByRole('button', { name: '+ قائمة أسعار' }).click();
     const name = tag(info, 'قائمة');
     await page.locator('dialog input').fill(name);
     await page.locator('dialog').getByRole('button', { name: 'حفظ' }).click();
@@ -117,8 +119,9 @@ test.describe('المالك: شاشات الإدارة والمبيعات', () =
     const [dev] = await dbQuery('SELECT id, version FROM app.devices WHERE company_id = $1 AND label = $2', [company, label]);
     await cmd(page, 'devices.approve', { device: dev.id, register: reg }, Number(dev.version));
 
-    // إعادة التحميل على #/pos: الجهاز يدخل بمفتاحه وتظهر شاشة القفل بملء الشاشة.
-    await page.goto('/#/pos');
+    // زر «افتح شاشة الكاشير» يعيد التحميل على #/pos: الجهاز يدخل بمفتاحه وتظهر شاشة القفل بملء الشاشة.
+    // (page.goto إلى العنوان نفسه لا يعيد التحميل لأن الصفحة عليه أصلاً.)
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'افتح شاشة الكاشير' }).click()]);
     await expect(page.locator('.qp-lock')).toBeVisible();
     await page.locator('.qp-op', { hasText: 'سالم' }).click();
     for (const d of '583920') await page.locator('.qp-pad').getByRole('button', { name: d, exact: true }).click();
