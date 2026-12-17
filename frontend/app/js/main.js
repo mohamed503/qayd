@@ -12,6 +12,8 @@ import { renderOnboarding } from './pages/onboarding.js';
 import { openDialog } from './components/dialog.js';
 import './pages/index.js';
 import './pages/account.js';
+import { readyDevice } from './pos-device.js';
+import { renderTerminal } from './pages/pos.js';
 
 const app = document.getElementById('app');
 
@@ -34,6 +36,15 @@ async function boot() {
   if (linkKind) { renderAuthFlow(app, linkKind); return; }
 
   mount(app, h('div.qd-loading', {}, 'تحميل...'));
+  // R6-5 (P20): متصفح مسجَّل جهاز كاشير يفتح #/pos بملء الشاشة بجلسة الجهاز، بلا جلسة مستخدم ولا تبويبات.
+  if (location.hash === '#/pos' || location.hash === '#/pos/') {
+    const ready = await readyDevice().catch(() => null);
+    if (ready?.me) {
+      setSignInHandler(() => { location.reload(); }); // انتهت جلسة الجهاز: إعادة الفتح تجدّدها بالمفتاح
+      renderTerminal(app, ready);
+      return;
+    }
+  }
   let me;
   try {
     me = (await get('/api/v2/auth/me')).body;

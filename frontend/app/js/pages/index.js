@@ -36,3 +36,7 @@ import './suppliers.js';
 import './purchases-b.js';
 import './purchases-c.js';
 import './fx-feed.js';
+import './pos.js';
+import './pos-shift.js';
+import './price-lists.js';
+import './pos-admin.js';

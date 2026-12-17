@@ -7,17 +7,21 @@ export const TABS = [
   },
   {
     key: 'pos', label: 'نقطة البيع', icon: 'store', permissions: ['pos.sell', 'pos.view'],
-    sections: [{ key: 'pos', label: 'الكاشير', path: '#/pos', page: 'placeholder', batch: 'R6-5 وR6-6' }],
+    sections: [
+      { key: 'pos', label: 'الكاشير', path: '#/pos', page: 'pos', batch: 'R6-5' },
+      { key: 'pos-shift', label: 'الوردية والدرج', path: '#/pos/shift', page: 'pos-shift', batch: 'R6-5', permissions: ['pos.approve', 'pos.shift.close_any'] },
+    ],
   },
   {
     key: 'sales', label: 'المبيعات', icon: 'shopping-bag',
-    permissions: ['orders.view', 'orders.create', 'customers.view', 'reservations.view'],
+    permissions: ['orders.view', 'orders.create', 'customers.view', 'reservations.view', 'prices.view', 'prices.manage'],
     sections: [
       { key: 'sales-invoices', label: 'فواتير البيع', path: '#/sales/invoices', page: 'placeholder', batch: 'R6-6' },
       { key: 'sales-returns', label: 'مرتجع المبيعات', path: '#/sales/returns', page: 'placeholder', batch: 'R6-7' },
       { key: 'sales-customers', label: 'العملاء', path: '#/sales/customers', page: 'placeholder', batch: 'R6-8' },
       { key: 'sales-reservations', label: 'الطلبات والحجوزات والتوصيل', path: '#/sales/reservations', page: 'placeholder', batch: 'R6-8 وR6-9' },
       { key: 'sales-reports', label: 'تقارير المبيعات', path: '#/sales/reports', page: 'placeholder', batch: 'R6-10' },
+      { key: 'sales-price-lists', label: 'قوائم الأسعار', path: '#/sales/price-lists', page: 'price-lists', batch: 'R6-5', permissions: ['prices.view', 'prices.manage'] },
     ],
   },
   {
@@ -78,7 +82,7 @@ export const TABS = [
     // بلا branches.view هنا عمداً: هذه صلاحية «عرض» يملكها الكاشير لأسباب أخرى (قرار مسجَّل أدناه)،
     // فتبويب الإدارة بكامله يبقى مقصوراً على صلاحيات إدارة حقيقية. القسم «الفروع» وحده يتحقق من branches.view.
     key: 'admin', label: 'الإدارة', icon: 'wrench',
-    permissions: ['company.manage', 'members.invite', 'members.suspend', 'roles.manage', 'devices.approve'],
+    permissions: ['company.manage', 'members.invite', 'members.suspend', 'roles.manage', 'devices.approve', 'pos.policies.manage', 'pos.settings.manage'],
     sections: [
       { key: 'admin-company', label: 'الشركة', path: '#/admin/company', page: 'placeholder', batch: 'R6-1' },
       { key: 'admin-branches', label: 'الفروع', path: '#/admin/branches', page: 'branches', batch: 'R6-1 T7', permissions: ['branches.view'] },
@@ -87,7 +91,10 @@ export const TABS = [
       { key: 'admin-invoice-settings', label: 'إعدادات الفواتير', path: '#/admin/invoice-settings', page: 'invoice-settings', batch: 'R6-4 الجزء ج', permissions: ['settings.manage'] },
       { key: 'admin-permissions', label: 'الصلاحيات', path: '#/admin/permissions', page: 'permissions', batch: 'R6-4 الجزء ج', permissions: ['roles.manage', 'company.manage'] },
       { key: 'admin-users', label: 'المستخدمون والأدوار', path: '#/admin/users', page: 'placeholder', batch: 'R6-1' },
-      { key: 'admin-devices', label: 'الأجهزة', path: '#/admin/devices', page: 'placeholder', batch: 'R6-5' },
+      { key: 'admin-devices', label: 'الأجهزة ونقاط البيع', path: '#/admin/devices', page: 'pos-devices', batch: 'R6-5', permissions: ['devices.approve'] },
+      { key: 'admin-pins', label: 'الرمز السري', path: '#/admin/pins', page: 'pos-pins', batch: 'R6-5', permissions: ['members.suspend'] },
+      { key: 'admin-pos-policies', label: 'سياسات الإجراءات', path: '#/admin/pos-policies', page: 'pos-policies', batch: 'R6-5', permissions: ['pos.policies.manage'] },
+      { key: 'admin-pos-settings', label: 'إعدادات نقطة البيع', path: '#/admin/pos-settings', page: 'pos-settings', batch: 'R6-5', permissions: ['pos.settings.manage'] },
       { key: 'admin-policies', label: 'السياسات', path: '#/admin/policies', page: 'placeholder', batch: 'R6-1' },
       { key: 'admin-print-test', label: 'تجربة الطباعة', path: '#/admin/print-test', page: 'print-test' },
     ],
