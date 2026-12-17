@@ -547,29 +547,43 @@ class Terminal {
     const st = this.st;
     if (!st.cart.lines.length) { st.quote = null; st.quoteErr = null; this.dropApproval('فُرّغت السلة'); this.paintCart(); return; }
     const seq = (this.quoteSeq = (this.quoteSeq || 0) + 1);
+    const cart = this.cartPayload();
+    const key = JSON.stringify(cart);
     try {
-      const q = (await post(`${POS}/quote`, { cart: this.cartPayload() })).body;
+      const q = (await post(`${POS}/quote`, { cart })).body;
       if (seq !== this.quoteSeq) return;
       st.quote = q;
+      st.quoteKey = key;
       st.quoteErr = null;
       if (st.approval && st.approval.fingerprint !== q.fingerprint) this.dropApproval('السلة تغيّرت');
     } catch (e) {
       if (seq !== this.quoteSeq) return;
       if (e.code === 'PIN_REQUIRED') { this.locked(); return; }
+      st.quoteKey = key;
       st.quoteErr = e.details?.reason === 'NO_PRICE' ? `السطر ${e.details?.line ?? ''}: لا سعر بيع لهذا الصنف أو الوحدة.` : posError(e);
     }
     this.paintCart();
   }
 
+  /** التسعير الحالي فقط: رد الخادم لسلة غير السلة المعروضة (تغيّرت قبل وصوله أو بعده) لا يُعرض ولا يُبنى عليه، وإلا زحفت أسعار السطور بعد حذف سطر. */
+  fresh() {
+    const st = this.st;
+    return st.quoteKey !== undefined && st.quoteKey === JSON.stringify(this.cartPayload());
+  }
+
   quoteLine(i) {
-    return this.st.quote?.lines?.[i] || null;
+    return this.fresh() ? this.st.quote?.lines?.[i] || null : null;
   }
 
   paintCart() {
     const st = this.st;
     if (!this.cartEl || st.tab !== 'sale') return;
     const cnt = st.cart.lines.length;
-    const q = st.quote;
+    // عدّاد تبويب السلة على الجوال يُبنى في paintBody مرة واحدة، فيُحدَّث هنا مع كل إعادة رسم للسلة
+    const tabCnt = this.bodyEl?.querySelector('.qp-mtabs .cnt');
+    if (tabCnt) tabCnt.textContent = String(cnt);
+    const fresh = this.fresh();
+    const q = fresh && !st.quoteErr ? st.quote : null;
     const sl = this.activeLine();
     const heldList = this.held();
     const lines = st.cart.lines.map((l, i) => {
@@ -616,16 +630,16 @@ class Terminal {
       h('div.qp-custrow', {},
         h('span.qp-cust', {}, icon('users', { size: 16 }), st.cart.customer ? 'زبون محدد' : 'زبون نقدي'),
         h('button.qd-btn-secondary', { type: 'button', disabled: !cnt, on: { click: () => this.clearCart() } }, 'تفريغ السلة')),
-      heldList.length ? h('div.qp-held', {}, ...heldList.map((x, i) => h('button.vp.sm', { type: 'button', on: { click: () => this.resume(i) } }, icon('clock', { size: 14 }), ` معلّقة ${i + 1} · ${x.cart.lines.length} سطر · ${money(x.total)}`))) : null,
+      heldList.length ? h('div.qp-held', {}, ...heldList.map((x, i) => h('button.vp.sm', { type: 'button', on: { click: () => this.resume(i) } }, icon('clock', { size: 14 }), ` معلّقة ${i + 1} · ${x.cart.lines.length} سطر${x.total == null ? '' : ` · ${money(x.total)}`}`))) : null,
       ban,
-      st.quoteErr ? h('p.qd-form-error', { role: 'alert' }, st.quoteErr) : null,
+      st.quoteErr && fresh ? h('p.qd-form-error', { role: 'alert' }, st.quoteErr) : null,
       h('div.qp-lines', {}, ...(lines.length ? lines : [h('p.qp-empty', {}, 'السلة فارغة. امسح باركوداً أو اختر صنفاً من الأصناف.')])),
       acts,
       h('div.qp-tot', {},
         h('div.r', {}, h('span', {}, `المجموع الفرعي (${cnt} صنف)`), h('b', {}, `${money(gross)} د.ل`)),
         h('div.r', {}, h('button.discbtn', { type: 'button', disabled: !cnt, on: { click: () => this.invoiceDiscount() } }, `خصم الفاتورة${st.cart.discount ? ` ${st.cart.discount}%` : ''} والسطور (اضغط للتعديل)`),
           h('b.amber', {}, `−${money(disc)} د.ل`)),
-        h('div.r.grand', {}, h('span', {}, 'الإجمالي الصافي المستحق'), h('b', {}, `${money(q ? q.total : 0)} د.ل`)),
+        h('div.r.grand', {}, h('span', {}, 'الإجمالي الصافي المستحق'), h('b', {}, cnt && !q ? '…' : `${money(q ? q.total : 0)} د.ل`)),
         h('div.r.small', {}, h('span', {}, st.settings?.rounding_step ? `نقداً بعد التقريب: ${money(q ? q.cash_total : 0)} (${rd > 0 ? '+' : ''}${money(rd)})` : 'تقريب النقد معطّل: النقد = الإجمالي'),
           h('span', {}, 'بصمة السلة ', h('span.fp', { dir: 'ltr' }, q?.fingerprint ? `${q.fingerprint.slice(0, 8)}…` : '—'))),
         ),
@@ -725,7 +739,7 @@ class Terminal {
     if (d === 'ok') { this.changed(); return; }
     if (this.st.approval) { revert(); this.changed(); toast('أكمل البيع بالموافقة السارية أو اتركها تسقط أولاً', { kind: 'error' }); return; }
     await this.requote();
-    if (!this.st.quote || this.st.quoteErr) { revert(); this.changed(); return; }
+    if (!this.st.quote || this.st.quoteErr || !this.fresh()) { revert(); this.changed(); return; }
     const ap = await this.approval({ action, value, cart: this.cartPayload() }, label, `${value}${action.endsWith('discount') ? '%' : ' د.ل'}`);
     if (!ap) { revert(); this.changed(); return; }
     this.st.approval = { ...ap, action, label, fingerprint: this.st.quote.fingerprint, expires: Date.now() + 120000 };
@@ -987,7 +1001,7 @@ class Terminal {
     if (!this.shift()) { toast('افتح ورديتك أولاً', { kind: 'error' }); return; }
     this.dropApproval('عُلّقت السلة', true);
     const list = this.held();
-    list.push({ cart: { ...st.cart, lines: st.cart.lines.map((l) => ({ variant: l.variant, unit: l.unit, qty: l.qty, via: l.via })) }, total: Number(st.quote?.total || 0), at: new Date().toISOString() });
+    list.push({ cart: { ...st.cart, lines: st.cart.lines.map((l) => ({ variant: l.variant, unit: l.unit, qty: l.qty, via: l.via })) }, total: this.fresh() && !st.quoteErr ? Number(st.quote?.total || 0) : null, at: new Date().toISOString() });
     this.setHeld(list);
     st.cart = { lines: [], discount: 0, customer: null };
     st.active = null;
@@ -1001,7 +1015,7 @@ class Terminal {
     const x = list.splice(i, 1)[0];
     if (!x) return;
     this.dropApproval('بُدّلت السلة', true);
-    if (st.cart.lines.length) list.push({ cart: { ...st.cart, lines: st.cart.lines.map((l) => ({ variant: l.variant, unit: l.unit, qty: l.qty, via: l.via })) }, total: Number(st.quote?.total || 0), at: new Date().toISOString() });
+    if (st.cart.lines.length) list.push({ cart: { ...st.cart, lines: st.cart.lines.map((l) => ({ variant: l.variant, unit: l.unit, qty: l.qty, via: l.via })) }, total: this.fresh() && !st.quoteErr ? Number(st.quote?.total || 0) : null, at: new Date().toISOString() });
     this.setHeld(list);
     st.cart = { lines: x.cart.lines, discount: 0, customer: x.cart.customer || null };
     st.active = null;

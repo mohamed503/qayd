@@ -40,7 +40,8 @@ registerPage('price-lists', (container) => {
     s.dirty = false;
     try {
       const r = await list(`${cbase()}/price-lists/${id}`);
-      const row = r.items ? r.items[0] : r;
+      // الرد { list, items } مباشرة (المسار page: 1)؛ items هنا بنود القائمة لا صفوف قائمة
+      const row = r.list ? r : r.items?.[0];
       s.doc = row.list;
       s.rows = (row.items || []).map((i) => ({ ...i, priceText: String(Number(i.price)) }));
     } catch (e) { toast(posError(e), { kind: 'error' }); s.doc = null; s.rows = []; }
