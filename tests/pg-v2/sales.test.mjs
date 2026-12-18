@@ -281,6 +281,7 @@ test('S11 المندوب حسب التاريخ ومجمّد في الفاتور�
   const day = async (d) => (await f.su.query('SELECT ($1::date + $2::int)::text AS d', [f.today, d])).rows[0].d;
   const repA = rid(await f.run('parties.create', { kind: 'person', name: 'المندوب أ', roles: ['employee'] }));
   const repB = rid(await f.run('parties.create', { kind: 'person', name: 'المندوب ب', roles: ['employee'] }));
+  const repC = rid(await f.run('parties.create', { kind: 'person', name: 'المندوب ج', roles: ['employee'] }));
   const cu = await f.customer('زبون المندوب', { limit: 1000 });
   must(await f.run('parties.assign_rep', { customer: cu, rep: repA, from: await day(-30) }), 200);
   must(await f.run('parties.assign_rep', { customer: cu, rep: repB, from: f.today }), 200);
@@ -288,7 +289,8 @@ test('S11 المندوب حسب التاريخ ومجمّد في الفاتور�
   const t = await f.till();
   const id = rid(await t.dev.sell({ lines: [{ variant: v, qty: 1 }], customer: cu }, { cash: 70 }));
   assert.equal((await f.invoice(id)).sales_rep_id, repB);
-  must(await f.run('parties.assign_rep', { customer: cu, rep: repA, from: await day(1) }), 200);
+  // مندوب ثالث للفترة المفتوحة: مندوب التاريخ السابق (أ) يختلف عن المندوب الحالي (ج)
+  must(await f.run('parties.assign_rep', { customer: cu, rep: repC, from: await day(1) }), 200);
   assert.equal((await f.invoice(id)).sales_rep_id, repB, 'مجمّد عند الترحيل');
   // فاتورة مكتب بتاريخ سابق تأخذ مندوب ذلك التاريخ
   const old = rid(await f.run('sales.save', { branch: f.branch, warehouse: f.wh, customer: cu, date: await day(-5), lines: [{ variant: v, qty: 1 }], pay: { cash: 70, cash_treasury: f.safe } }));
@@ -429,11 +431,18 @@ test('S18 القراءات: الإيصال باسم المتجر، وZ بأرق�
   assert.equal(rc.lines[0].name, 'عطر');
   assert.ok(rc.number);
   assert.deepEqual([num(rc.total), num(rc.cash), num(rc.rounding)], [47.38, 47.5, 0.12]);
+  // اسم الكاشير من جدول المستخدمين (المالك لا يقرؤه مباشرة): غير فارغ ويساوي اسم من رحّل الفاتورة
+  const cashierName = (await f.su.query('SELECT u.display_name AS n FROM app.sales_invoices i JOIN app.users u ON u.id = i.posted_by WHERE i.company_id = $1 AND i.id = $2', [f.company, a])).rows[0].n;
+  assert.ok(cashierName);
+  assert.equal(rc.cashier, cashierName);
   const t2 = await f.till();
   must(await t2.dev.read(`/receipts/${a}`), 404);
   // Z: النقد والبطاقة والآجل والتقريب والعدد من فواتير الوردية المرحّلة
   const z = must(await t.dev.read(`/shifts/${t.shift}`), 200).body.shift;
   assert.deepEqual([num(z.cashSales), num(z.cardSales), num(z.creditSales), num(z.rounding), Number(z.invoices)], [47.5, 47.38, 47.38, 0.12, 3]);
+  const openerName = (await f.su.query('SELECT u.display_name AS n FROM app.pos_shifts s JOIN app.users u ON u.id = s.opened_by WHERE s.company_id = $1 AND s.id = $2', [f.company, t.shift])).rows[0].n;
+  assert.ok(z.openedBy.name);
+  assert.equal(z.openedBy.name, openerName);
   // بحث الكاشير عن الزبون
   const found = must(await t.dev.read(`/customers?q=${encodeURIComponent('سالم')}`), 200).body.items;
   assert.deepEqual(found.map((x) => [x.id, num(x.balance)]), [[cust, 47.38]]);

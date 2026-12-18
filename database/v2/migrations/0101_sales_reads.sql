@@ -2,6 +2,8 @@
 -- وقائمة الزبائن (من parties، O1) وبطاقة الزبون بالأعمار، وبحث الكاشير، وتقرير Z بأرقام البيع الحقيقية (R6-06-PLAN P20–P23، P25–P27).
 SET LOCAL ROLE qayd_owner;
 
+-- أسماء الأعضاء (الكاشير، فاتح الوردية، معتمدها) من member_names: المالك لا يقرأ جدول المستخدمين.
+
 -- 1. الفاتورة كاملة (للتفاصيل والطباعة A4 و80mm): المسودة سطورها من جسمها بسعر اليوم للمعاينة، والمرحّلة من جداولها.
 CREATE FUNCTION app_private.sales_invoice_json(i app.sales_invoices) RETURNS jsonb
 LANGUAGE plpgsql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
@@ -54,7 +56,7 @@ BEGIN
     'subtotal', i.subtotal, 'discount', i.discount, 'tax', i.tax, 'total', i.total, 'cash', i.cash, 'card', i.card, 'credit', i.credit,
     'rounding', i.rounding, 'tendered', i.tendered, 'change', i.change_due, 'reprints', i.reprints, 'entry', i.entry_id, 'stockDocument', i.stock_document_id,
     'pay', CASE WHEN i.status = 'draft' THEN i.body -> 'pay' END, 'repManual', coalesce((i.body ->> 'rep_manual')::boolean, false),
-    'cashier', (SELECT u.display_name FROM app.users u WHERE u.id = i.posted_by), 'postedAt', i.posted_at,
+    'cashier', (SELECT n.display_name FROM app.company_memberships m, app_private.member_names(m.company_id, ARRAY[m.id]) n WHERE m.company_id = i.company_id AND m.user_id = i.posted_by), 'postedAt', i.posted_at,
     'lines', v_lines, 'payments', v_pay,
     'store', jsonb_build_object('name', (SELECT c.name FROM app.companies c WHERE c.id = i.company_id),
       'footer', (SELECT s.receipt_footer FROM app.pos_settings s WHERE s.company_id = i.company_id), 'currency', (SELECT c.base_currency FROM app.companies c WHERE c.id = i.company_id)));
@@ -219,7 +221,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
   SELECT jsonb_build_object(
     'id', s.id, 'number', app_private.document_number(s.branch_id, 'pos_shift', s.year, s.no), 'status', s.status, 'version', s.version,
     'register', s.register_id, 'treasury', s.treasury_id,
-    'openedBy', jsonb_build_object('id', s.opened_by, 'name', (SELECT u.display_name FROM app.users u WHERE u.id = s.opened_by)),
+    'openedBy', jsonb_build_object('id', s.opened_by, 'name', (SELECT n.display_name FROM app.company_memberships m, app_private.member_names(m.company_id, ARRAY[m.id]) n WHERE m.company_id = s.company_id AND m.user_id = s.opened_by)),
     'mine', s.opened_by = app.user_id(), 'openedAt', s.opened_at,
     'openingCount', s.opening_count, 'openingBook', s.opening_book, 'openingDifference', s.opening_difference,
     'previousShift', s.previous_shift_id, 'openingReviewed', s.opening_difference = 0 OR s.opening_reviewed_by IS NOT NULL,
@@ -230,7 +232,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
     'reprints', (SELECT count(*) FROM app.pos_events e WHERE e.company_id = s.company_id AND e.shift_id = s.id AND e.kind = 'reprint'),
     'expected', CASE WHEN s.status <> 'open' THEN s.expected WHEN p_supervisor THEN app_private.pos_drawer_book(s.treasury_id) END,
     'counted', s.closed_count, 'difference', s.close_difference, 'countedAt', s.counted_at, 'closedAt', s.closed_at,
-    'approvedBy', CASE WHEN s.approved_by IS NOT NULL THEN jsonb_build_object('id', s.approved_by, 'name', (SELECT u.display_name FROM app.users u WHERE u.id = s.approved_by)) END)
+    'approvedBy', CASE WHEN s.approved_by IS NOT NULL THEN jsonb_build_object('id', s.approved_by, 'name', (SELECT n.display_name FROM app.company_memberships m, app_private.member_names(m.company_id, ARRAY[m.id]) n WHERE m.company_id = s.company_id AND m.user_id = s.approved_by)) END)
   FROM (SELECT coalesce(sum(i.cash), 0) AS cash, coalesce(sum(i.card), 0) AS card, coalesce(sum(i.credit), 0) AS credit, coalesce(sum(i.total), 0) AS total,
       count(*) AS n, coalesce(sum(i.rounding), 0) AS rounding, coalesce(sum(i.discount), 0) AS discount
     FROM app.sales_invoices i WHERE i.company_id = s.company_id AND i.shift_id = s.id AND i.status = 'posted') z
