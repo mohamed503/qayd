@@ -92,7 +92,7 @@ export const POS_REASONS = new Set(['SHIFT_ALREADY_OPEN', 'CASHIER_HAS_SHIFT', '
   'ASSIGNMENT_INACTIVE', 'NO_PRICE', 'CODE_UNKNOWN', 'SCALE_PLU_UNKNOWN', 'NAME_TAKEN']);
 // R6-6: البيع (سبب مسمّى تعرضه شاشة الكاشير وفاتورة المكتب برسالته)
 export const SALES_REASONS = new Set(['QUOTE_STALE', 'CUSTOMER_REQUIRED', 'CREDIT_LIMIT', 'INSUFFICIENT_STOCK', 'NOT_AVAILABLE', 'NO_TERMINAL',
-  'TERMINAL_INVALID', 'INVOICE_POSTED', 'REP_OVERLAP', 'RESERVATION_CLOSED']);
+  'TERMINAL_INVALID', 'INVOICE_POSTED', 'REP_OVERLAP', 'RESERVATION_CLOSED', 'SERIAL_NOT_IN_STOCK', 'BELOW_RESERVED']);
 
 /** أي خطأ ⇒ رمز من الجدول وتفاصيل آمنة. غير المعروف INTERNAL بلا تفاصيل. command: أخطاء قيود القاعدة ترد برمزها. */
 export function classify(err, { command = false } = {}) {
