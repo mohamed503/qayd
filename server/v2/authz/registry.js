@@ -136,6 +136,14 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/pos-drawer': { permissions: ['pos.shift.close_any', 'pos.sell'], scope: 'register', fn: 'app.pos_drawer_status', page: 1, filters: [{ name: 'register', type: 'uuid' }] },
   '/api/v2/companies/{id}/price-lists': { permissions: ['prices.view'], scope: 'any', fn: 'app.list_price_lists', page: 0 },
   '/api/v2/companies/{id}/price-lists/{list}': { permissions: ['prices.view'], scope: 'any', fn: 'app.read_price_list', page: 1, param: 'list' },
+  // R6-6 المبيعات: الفواتير (النطاق بالفرع داخل الدالة) وسعر سطر المكتب عند تغيير الزبون أو التاريخ، والزبائن من الأطراف (O1).
+  '/api/v2/companies/{id}/sales-invoices': { permissions: ['sales.view', 'sales.create', 'sales.post'], scope: 'any', fn: 'app.list_sales_invoices', page: 100, query: 'q',
+    filters: [{ name: 'status', type: 'text', match: /^(draft|posted)$/ }, { name: 'channel', type: 'text', match: /^(pos|office)$/ }, { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
+  '/api/v2/companies/{id}/sales-invoices/{invoice}': { permissions: ['sales.view', 'sales.create', 'sales.post'], scope: 'any', fn: 'app.read_sales_invoice', page: 1, param: 'invoice' },
+  '/api/v2/companies/{id}/sales-price': { permissions: ['sales.create'], scope: 'branch', fn: 'app.read_sales_price', page: 1,
+    filters: [{ name: 'variant', type: 'uuid' }, { name: 'unit', type: 'text' }, { name: 'customer', type: 'uuid' }, { name: 'branch', type: 'uuid' }, { name: 'date', type: 'date' }] },
+  '/api/v2/companies/{id}/sales-customers': { permissions: ['sales.view', 'sales.create', 'customers.view', 'customers.manage'], scope: 'any', fn: 'app.list_sales_customers', page: 100, query: 'q' },
+  '/api/v2/companies/{id}/sales-customers/{party}': { permissions: ['sales.view', 'sales.create', 'customers.view', 'customers.manage'], scope: 'any', fn: 'app.read_sales_customer', page: 1, param: 'party' },
   '/api/v2/companies/{id}/price-preview': { permissions: ['prices.view'], scope: 'branch', fn: 'app.preview_price', page: 0,
     filters: [{ name: 'variant', type: 'uuid' }, { name: 'unit', type: 'text' }, { name: 'customer', type: 'uuid' }, { name: 'branch', type: 'uuid' }, { name: 'date', type: 'date' }] },
   // العملات (R5-05)

@@ -96,6 +96,8 @@ const POS_ROUTES = [
     (x) => [posQuery(x, 'code', qText) ?? bad('code'), posQuery(x, 'customer', qUuid)], { one: true })],
   ['GET', '/api/v2/pos/price', 'device', null, posRead('SELECT * FROM app.pos_price_check($1, $2, NULL)',
     (x) => [posQuery(x, 'variant', qUuid) ?? bad('variant'), posQuery(x, 'customer', qUuid)], { one: true })],
+  ['GET', '/api/v2/pos/customers', 'device', null, posRead('SELECT * FROM app.pos_find_customers($1, NULL)', (x) => [posQuery(x, 'q', qText)])],
+  ['GET', '/api/v2/pos/receipts/{invoice}', 'device', null, posRead('SELECT r AS receipt FROM app.pos_receipt($1, NULL) r WHERE r IS NOT NULL', (x) => [x.params.invoice], { one: true })],
   // التسعير كله من الخادم: السلة تُسعَّر هنا وبصمتها هي ما يُطلب عليه الإذن.
   ['POST', '/api/v2/pos/quote', 'device', { cart: posCart }, posRead('SELECT * FROM app.pos_quote_cart($1, NULL)', (x) => [JSON.stringify(x.body.cart)], { one: true })],
   // موافقة المشرف بالـPIN على جهاز الكاشير نفسه: يُعاد الرمز للجهاز ليرفقه بالأمر المحمي.

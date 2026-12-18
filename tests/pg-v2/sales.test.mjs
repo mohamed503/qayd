@@ -409,6 +409,59 @@ test('S16 فاتورة المكتب: مسودة ثم ترحيل بالتسعير
   no500(f.app);
 });
 
+test('S18 القراءات: الإيصال باسم المتجر، وZ بأرقام الوردية الحقيقية (التقريب ليس صفراً)، وسعر سطر المكتب يتغير بالزبون، وبطاقة الزبون بالأعمار', async () => {
+  const f = await fresh('متجر الأمل');
+  const v = await f.product('عطر', 47.38);
+  must(await f.stock(v, 20, 20), 200);
+  must(await f.run('pos.set_settings', { rounding_step: 0.25, rounding_mode: 'nearest', receipt_footer: 'شكراً لزيارتكم' }), 200);
+  const cust = await f.customer('سالم', { terms: 10 });
+  const t = await f.till();
+  const a = rid(await t.dev.sell({ lines: [{ variant: v, qty: 1 }] }, { cash: 50 }));
+  rid(await t.dev.sell({ lines: [{ variant: v, qty: 1 }] }, { card: 47.38 }));
+  rid(await t.dev.sell({ lines: [{ variant: v, qty: 1 }], customer: cust }, { credit: 47.38 }));
+  // الإيصال لنقطة البيع نفسها فقط
+  const rc = must(await t.dev.read(`/receipts/${a}`), 200).body.receipt;
+  assert.equal(rc.store.name, 'متجر الأمل');
+  assert.equal(rc.store.footer, 'شكراً لزيارتكم');
+  assert.equal(rc.lines[0].name, 'عطر');
+  assert.ok(rc.number);
+  assert.deepEqual([num(rc.total), num(rc.cash), num(rc.rounding)], [47.38, 47.5, 0.12]);
+  const t2 = await f.till();
+  must(await t2.dev.read(`/receipts/${a}`), 404);
+  // Z: النقد والبطاقة والآجل والتقريب والعدد من فواتير الوردية المرحّلة
+  const z = must(await t.dev.read(`/shifts/${t.shift}`), 200).body.shift;
+  assert.deepEqual([num(z.cashSales), num(z.cardSales), num(z.creditSales), num(z.rounding), Number(z.invoices)], [47.5, 47.38, 47.38, 0.12, 3]);
+  // بحث الكاشير عن الزبون
+  const found = must(await t.dev.read(`/customers?q=${encodeURIComponent('سالم')}`), 200).body.items;
+  assert.deepEqual(found.map((x) => [x.id, num(x.balance)]), [[cust, 47.38]]);
+  // المكتب: القائمة والتفاصيل، وسعر السطر يتغير بالزبون
+  const listed = must(await f.get('/sales-invoices?channel=pos'), 200).body.items;
+  assert.equal(listed.length, 3);
+  const one = must(await f.get(`/sales-invoices/${a}`), 200).body.invoice;
+  assert.equal(one.status, 'posted');
+  assert.equal(one.payments[0].method, 'cash');
+  const pl = rid(await f.run('prices.create_list', { name: 'جملة سالم' }));
+  must(await f.run('prices.set_items', { list: pl, items: [{ variant: v, unit: 'قطعة', price: 40 }] }), 200);
+  must(await f.run('prices.assign', { list: pl, scope: 'customer', customer: cust }), 200);
+  const base = must(await f.get(`/sales-price?variant=${v}&branch=${f.branch}&date=${f.today}`), 200).body;
+  const forCust = must(await f.get(`/sales-price?variant=${v}&branch=${f.branch}&date=${f.today}&customer=${cust}`), 200).body;
+  assert.deepEqual([num(base.price), num(forCust.price)], [47.38, 40]);
+  assert.notEqual(base.source, forCust.source);
+  // مسودة المكتب تُعرض بسعر اليوم للزبون
+  const draft = rid(await f.run('sales.save', { branch: f.branch, warehouse: f.wh, date: f.today, customer: cust, lines: [{ variant: v, qty: 2 }] }));
+  const d = must(await f.get(`/sales-invoices/${draft}`), 200).body.invoice;
+  assert.deepEqual([d.status, num(d.lines[0].price), num(d.lines[0].net), d.number], ['draft', 40, 80, null]);
+  // بطاقة الزبون: الرصيد والمدة والأعمار وآخر الفواتير
+  const card = must(await f.get(`/sales-customers/${cust}`), 200).body.customer;
+  assert.deepEqual([num(card.balance), card.paymentTermsDays, num(card.aging.current), card.invoices.length], [47.38, 10, 47.38, 1]);
+  must(await f.get(`/sales-customers?q=${encodeURIComponent('سالم')}`), 200);
+  must(await f.get(`/sales-customers/${v}`), 404);
+  // المحاسب يقرأ الفواتير، والكاشير بجلسة كاملة بلا صلاحيات المبيعات لا يقرؤها
+  must(await (await f.staff('accountant')).read('/sales-invoices'), 200);
+  must(await t.cashier.read('/sales-invoices'), 403);
+  no500(f.app);
+});
+
 test('S17 الأداء: p95 لبيع 10 سطور ≤ 65ms', async () => {
   const f = await fresh('بيع أداء');
   const vs = [];
