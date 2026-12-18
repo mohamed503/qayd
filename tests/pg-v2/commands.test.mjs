@@ -17,7 +17,7 @@ const START = async () => {
 const last = async (app, action = null) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, (action = $1) DESC NULLS LAST, id DESC LIMIT 1', [action])).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي + 12 للجزء ب من المحاسبة + 11 لتسوية المصرف + 7 لفاتورة الشراء + 12 للكتالوج الاحترافي + 16 لنقطة البيع وقوائم الأسعار) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي + 12 للجزء ب من المحاسبة + 11 لتسوية المصرف + 7 لفاتورة الشراء + 12 للكتالوج الاحترافي + 16 لنقطة البيع وقوائم الأسعار + 11 للبيع) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -428,6 +428,38 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   must(await keeperX.run('payroll.approve', { run: run2X.id }), 200);
   await run(keeperX, 'payroll.unapprove', { run: run2X.id, reason: 'خطأ في الراتب' }, { action: 'payroll_unapproved', entity: 'payroll_run' });
   await run(boss, 'payroll.cancel', { run: run2X.id, reason: 'يُعاد إعداده' }, { action: 'payroll_cancelled', entity: 'payroll_run' });
+  // R6-6: البيع — طرفية البطاقات، والمندوب ومدة السداد، وفاتورة المكتب (حفظ وترحيل وحذف)، وتسليم الحجز، والكاشير بجهاز معتمد يشغّله المالك
+  const pS = must(await boss.run('catalog.create_product', { kind: 'goods', name: 'صنف بيع C1', unit: 'قطعة', price: 10, options: [], variants: [{ values: [] }] }), 200).body.result;
+  const vS = (await app.su.query('SELECT id FROM app.product_variants WHERE product_id = $1', [pS.id])).rows[0].id;
+  must(await boss.run('stock.open', { warehouse: W, lines: [{ variant: vS, qty: 10, cost: 2 }] }), 200);
+  const regS = must(await boss.run('org.create_register', { branch: ID.branch(1), warehouse: W, name: 'كاشير بيع C1' }), 200).body.result;
+  must(await boss.run('treasuries.create', { kind: 'drawer', name: 'درج بيع C1', branch: ID.branch(1), register: regS.id }), 200);
+  const termS = must(await boss.run('treasuries.create', { kind: 'terminal', name: 'بطاقات C1', branch: ID.branch(1) }), 200).body.result;
+  await run(boss, 'org.set_register_terminal', { register: regS.id, treasury: termS.id }, { action: 'register_terminal_set', entity: 'register' });
+  await run(boss, 'parties.assign_rep', { customer: pX.id, rep: empX.id, from: dayX }, { action: 'rep_assigned', entity: 'party_rep_assignment' });
+  await run(boss, 'credit.set_terms', { party: pX.id, days: 15 }, { action: 'customer_terms_set', entity: 'party' });
+  const siX = await run(boss, 'sales.save', { branch: ID.branch(1), warehouse: W, customer: pX.id, date: dayX, lines: [{ variant: vS, qty: 1 }], pay: { cash: 10, cash_treasury: tX.id } }, { action: 'sales_invoice_saved', entity: 'sales_invoice' });
+  await run(boss, 'sales.post', { invoice: siX.id, version: 1 }, { action: 'sales_invoice_posted', entity: 'sales_invoice' });
+  const si2X = must(await boss.run('sales.save', { branch: ID.branch(1), warehouse: W, date: dayX, lines: [] }), 200).body.result;
+  await run(boss, 'sales.delete', { invoice: si2X.id, version: 1 }, { action: 'sales_invoice_deleted', entity: 'sales_invoice' });
+  const rvS = must(await boss.run('reservations.reserve', { branch: ID.branch(1), warehouse: W, customer: cus.id, source: 'phone', lines: [{ variant: vS, qty: 1 }] }), 200).body.result;
+  must(await boss.run('reservations.confirm', { reservation: rvS.id }), 200);
+  await run(boss, 'sales.pickup', { reservation: rvS.id, pay: { cash: 10, cash_treasury: tX.id } }, { action: 'sales_invoice_posted', entity: 'sales_invoice' });
+  const codeS = must(await boss.run('devices.issue_code', { label: 'كاشير بيع C1' }), 200).body.code;
+  const devS = await enroll(app, codeS);
+  must(await boss.run('devices.approve', { device: devS.id, register: regS.id }, { expected: 1 }), 200);
+  await devS.signIn();
+  must(await boss.run('pins.set', { pin: '361942' }), 200);
+  must(await devS.pin(boss.membership, '361942'), 200);
+  const tillS = { id: boss.id, run: (type, payload, { op = v7() } = {}) => devS.post(`/pos/commands/${type}`, { operationId: op, version: 1, payload }) };
+  const shS = must(await tillS.run('pos.open_shift', { openingCount: 0 }), 200).body.result;
+  const cartS = { lines: [{ variant: vS, qty: 1 }] };
+  const qS = must(await devS.post('/pos/quote', { cart: cartS }), 200).body;
+  const soldS = await run(tillS, 'pos.checkout', { shift: shS.id, cart: cartS, fingerprint: qS.fingerprint, pay: { cash: 10 } }, { action: 'sales_invoice_posted', entity: 'sales_invoice' });
+  await run(tillS, 'pos.reprint', { shift: shS.id, invoice: soldS.id }, { action: 'pos_receipt_reprinted', entity: 'pos_event' });
+  await run(tillS, 'pos.open_drawer', { shift: shS.id, reason: 'فكّة C1' }, { action: 'pos_drawer_opened', entity: 'pos_event' });
+  await run(tillS, 'pos.quick_customer', { name: 'زبون سريع C1', phone: '0927000123' }, { action: 'party_created', entity: 'party' });
+  must(await tillS.run('pos.close_shift', { shift: shS.id, count: 10 }), 200); // وردية مفتوحة تمنع إقفال الفترة
   // R5-8: بند افتتاح (عربون حجز: بلا طرف ولا خزينة)
   await run(boss, 'opening.post', { event: 'opening_customer_deposit', branch: ID.branch(1), date: dayX, amount: 5, description: 'عربون افتتاحي C1' }, { action: 'journal_opening_posted', entity: 'journal_entry' });
   // R6-3: مستند الافتتاح بمسودة (كله أو لا شيء)
@@ -515,6 +547,7 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
         if (Array.isArray(v) && v.length === 0 && ['grants', 'permissions', 'limits', 'values', 'options', 'components', 'currencies', 'groups'].includes(k)) continue; // قائمة فارغة سليمة (R6-4C: + currencies، R6-5: + groups تمسح المجموعات)
         if (type === 'receivables.set_allowance' && k === 'target' && v === 0) continue; // مخصص صفري هدف سليم
         if (type === 'pos.set_settings' && (v === 0 || v === true)) continue; // R6-5: حد صفري (لا خصم ولا فرق) وعلَم مفعَّل قيمتان سليمتان
+        if (type === 'pos.set_settings' && k === 'receipt_footer' && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // R6-6: تذييل الإيصال نص حر يُطبع كما كتبه المدير
         const r = await send({ ...good(type), [k]: v });
         assert.ok([403, 404, 409, 422].includes(r.status), `${type} ${k} ${JSON.stringify(v)}: ${r.status} ${r.text}`);
         assert.doesNotMatch(r.text, /syntax|relation|PL\/pgSQL|node_modules|invalid input|constraint/i);

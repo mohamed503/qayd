@@ -4,7 +4,7 @@ SET LOCAL ROLE qayd_owner;
 -- نوع المستند: «invoice» (SI، فاتورة مبيعات) محجوز منذ 0056 لهذه المرحلة، فيُستعمل كما هو.
 
 -- 1. مدة السداد على دور الزبون (O3: الافتراض من الإعدادات حين تكون فارغة) وخزينة البطاقة لنقطة البيع (P7) -------------
-ALTER TABLE app.party_roles ADD COLUMN payment_terms_days smallint CHECK (payment_terms_days IS NULL OR (payment_terms_days BETWEEN 0 AND 365 AND role = 'customer'));
+ALTER TABLE app.party_roles ADD COLUMN payment_terms_days smallint CHECK (payment_terms_days IS NULL OR (role = 'customer' AND payment_terms_days >= 0 AND payment_terms_days <= 365)); -- بلا BETWEEN: يبقى نصه نفسه بعد النسخ والاستعادة
 ALTER TABLE app.pos_registers ADD COLUMN terminal_treasury_id uuid;
 ALTER TABLE app.pos_registers ADD CONSTRAINT pos_registers_terminal_fkey FOREIGN KEY (company_id, terminal_treasury_id)
   REFERENCES app.treasuries (company_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT;
@@ -324,7 +324,7 @@ INSERT INTO app.permissions (key, finest_scope, by_activity, kind, risk, owner_o
   ('sales.post', 'branch', true, 'write', 'high', false, false, false),
   ('sales.set_rep', 'branch', true, 'write', 'normal', false, false, false),
   ('sales.credit_override', 'branch', true, 'write', 'high', false, false, false),
-  ('parties.assign_rep', 'company', true, 'write', 'normal', false, false, false);
+  ('parties.assign_rep', 'branch', false, 'write', 'normal', false, false, false); -- الزبون للشركة كلها: يُمنح بالفرع (كقالب مدير الفرع) ويُفحص بأي نطاق
 INSERT INTO app.role_permissions (role_id, permission_key)
 SELECT r.id::uuid, k FROM (VALUES
   ('00000000-0000-7000-9000-000000000001', '{sales.view,sales.create,sales.post,sales.set_rep,sales.credit_override,parties.assign_rep}'::text[]),

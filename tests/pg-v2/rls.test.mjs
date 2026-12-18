@@ -89,6 +89,8 @@ for (const t of ['unit_names', 'product_value_extras', 'item_field_definitions',
 for (const t of ['pos_settings', 'pos_quick_groups', 'pos_quick_group_items', 'pos_action_policies', 'pos_approval_tokens', 'pos_shift_counts', 'pos_shift_moves',
   'price_lists', 'price_list_items', 'price_list_assignments']) LEDGER[t] = ['tenant'];
 LEDGER.pos_shifts = ['ops_read', 'tenant'];
+// R6-6: فواتير البيع وسطورها ودفعاتها وتعيينات المندوب وأحداث نقطة البيع جداول شركة
+for (const t of ['sales_invoices', 'sales_invoice_lines', 'sales_invoice_payments', 'party_rep_assignments', 'pos_events']) LEDGER[t] = ['tenant'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],

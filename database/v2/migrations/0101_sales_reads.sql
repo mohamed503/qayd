@@ -114,13 +114,11 @@ CREATE FUNCTION app.read_sales_price(p_variant uuid, p_unit text, p_customer uui
 RETURNS TABLE (price numeric, source text, unit text, factor numeric)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
 BEGIN
-  IF p_branch IS NULL THEN
-    PERFORM app_private.invalid('branch');
+  PERFORM app_private.require_any('sales.create');
+  IF p_branch IS NULL OR p_variant IS NULL THEN -- لا فرع أو لا صنف ⇒ لا سعر (404)
+    RETURN;
   END IF;
   PERFORM app_private.require('sales.create', p_branch);
-  IF p_variant IS NULL THEN
-    PERFORM app_private.invalid('variant');
-  END IF;
   RETURN QUERY SELECT k.price, k.source, k.unit, k.factor
   FROM app_private.resolve_price_core(p_variant, p_unit, p_customer, p_branch, coalesce(p_date, app_private.company_today(app.company_id()))) k;
 END $$;
@@ -192,6 +190,7 @@ RETURNS TABLE (id uuid, name text, phone text, credit_limit numeric, balance num
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
 DECLARE r app.pos_registers := app_private.pos_read_register(p_register);
 BEGIN
+  PERFORM app_private.require_any('pos.sell'); -- والقرار بالنطاق في pos_read_register
   IF p_q IS NULL OR char_length(btrim(p_q)) < 2 THEN
     RETURN;
   END IF;
@@ -201,17 +200,17 @@ BEGIN
   ORDER BY p.name LIMIT 20;
 END $$;
 
-CREATE FUNCTION app.pos_receipt(p_invoice uuid, p_register uuid DEFAULT NULL) RETURNS jsonb
+CREATE FUNCTION app.pos_receipt(p_invoice uuid, p_register uuid DEFAULT NULL) RETURNS TABLE (id uuid, receipt jsonb)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
 DECLARE
   r app.pos_registers := app_private.pos_read_register(p_register);
   i app.sales_invoices;
 BEGIN
+  PERFORM app_private.require_any('pos.sell'); -- والقرار بالنطاق في pos_read_register
   SELECT * INTO i FROM app.sales_invoices x WHERE x.company_id = r.company_id AND x.id = p_invoice AND x.register_id = r.id AND x.status = 'posted';
-  IF i.id IS NULL THEN
-    RETURN NULL;
+  IF i.id IS NOT NULL THEN -- فاتورة نقطة أخرى أو غير مرحّلة ⇒ لا صف (404)
+    RETURN QUERY SELECT i.id, app_private.sales_invoice_json(i);
   END IF;
-  RETURN app_private.sales_invoice_json(i);
 END $$;
 
 -- 4. تقرير Z بأرقام البيع الحقيقية (ملاحظة النموذج 2): مبيعات النقد والبطاقة والآجل، وفرق التقريب الفعلي، وفتح الدرج وإعادة الطباعة.

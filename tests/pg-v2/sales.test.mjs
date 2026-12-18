@@ -402,7 +402,10 @@ test('S16 فاتورة المكتب: مسودة ثم ترحيل بالتسعير
   assert.equal(await f.net('sales_discount'), 60);
   assert.equal(why(await f.run('sales.post', { invoice: d, version: 3 }), 409, 'STATE_CONFLICT'), 'ALREADY_POSTED');
   assert.equal(why(await f.run('sales.delete', { invoice: d, version: 3 }), 409, 'STATE_CONFLICT'), 'ALREADY_POSTED');
+  // الختم بالمحفّز نفسه: تعديل حقل لا يمسّه قيد آخر يُرفض بـINVOICE_POSTED، وعدّاد إعادة الطباعة وحده مسموح
+  await assert.rejects(f.su.query("UPDATE app.sales_invoices SET note = 'تعديل بعد الترحيل' WHERE company_id = $1 AND id = $2", [f.company, d]), (err) => err.detail === 'INVOICE_POSTED');
   await assert.rejects(f.su.query("UPDATE app.sales_invoices SET total = 1 WHERE company_id = $1 AND id = $2", [f.company, d]));
+  await f.su.query('UPDATE app.sales_invoices SET reprints = reprints WHERE company_id = $1 AND id = $2', [f.company, d]);
   const e = rid(await f.run('sales.save', { branch: f.branch, warehouse: f.wh, date: f.today, lines: [] }));
   must(await f.run('sales.delete', { invoice: e, version: 1 }), 200);
   assert.equal(why(await f.run('sales.save', { branch: f.branch, warehouse: f.wh, date: f.today, lines: [{ variant: v, qty: 1 }], pay: { card: 10, card_treasury: f.safe } }), 422, 'VALIDATION'), 'card_treasury');

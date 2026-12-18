@@ -614,7 +614,7 @@ DECLARE
   v_from date := app_private.date_arg(p ->> 'from', 'from');
   v_id uuid := app_private.new_id();
 BEGIN
-  PERFORM app_private.require('parties.assign_rep');
+  PERFORM app_private.require_any('parties.assign_rep');
   BEGIN
     v_cu := (p ->> 'customer')::uuid;
     v_rep := (p ->> 'rep')::uuid;
