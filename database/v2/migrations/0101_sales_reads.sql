@@ -240,3 +240,63 @@ $$;
 
 GRANT EXECUTE ON FUNCTION app.list_sales_invoices(text, text, text, date, date, uuid), app.read_sales_invoice(uuid), app.read_sales_price(uuid, text, uuid, uuid, date),
   app.list_sales_customers(text, uuid), app.read_sales_customer(uuid), app.pos_find_customers(text, uuid), app.pos_receipt(uuid, uuid) TO qayd_app;
+
+-- 5. دالتان من R6-5 بالتوقيع والصلاحيات نفسها (CREATE OR REPLACE، والترحيلان المدمجان 0095 و0096 كما هما):
+--    كانتا تقرآن app.users المحجوب بـRLS عن المالك، فتختفي طلبات الموافقة من قائمة المشرف ويعود اسم كاشير الوردية السابقة فارغاً.
+--    الاسم الآن من member_names، والربط LEFT حتى لا يختفي الطلب لو تعذّر الاسم.
+CREATE OR REPLACE FUNCTION app.list_pos_approval_requests(p_after uuid)
+RETURNS TABLE (id uuid, register_id uuid, register text, action text, value numeric, requested_by text, requested_at timestamptz)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
+DECLARE c uuid := app.company_id();
+BEGIN
+  PERFORM app_private.require_any('pos.approve');
+  RETURN QUERY SELECT t.id, t.register_id, r.name, t.action, t.value, nm.display_name, t.requested_at
+  FROM app.pos_approval_tokens t
+  JOIN app.pos_registers r ON r.company_id = t.company_id AND r.id = t.register_id
+  LEFT JOIN LATERAL (SELECT n.display_name FROM app.company_memberships m, app_private.member_names(m.company_id, ARRAY[m.id]) n
+    WHERE m.company_id = t.company_id AND m.user_id = t.requested_by) nm ON true
+  WHERE t.company_id = c AND t.code_hash IS NULL AND t.requested_at > now() - interval '10 minutes' AND t.requested_by <> app.user_id()
+    AND app_private.can('pos.approve', r.branch_id, NULL, r.id) AND (p_after IS NULL OR t.id > p_after)
+  ORDER BY t.id LIMIT 101;
+END $$;
+GRANT EXECUTE ON FUNCTION app.list_pos_approval_requests(uuid) TO qayd_app;
+
+CREATE OR REPLACE FUNCTION app.pos_drawer_status(p_register uuid DEFAULT NULL)
+RETURNS TABLE (register jsonb, drawer jsonb, shift jsonb, previous jsonb, supervisor boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
+DECLARE
+  v_op uuid := app_private.operator_register();
+  v_reg uuid := coalesce(p_register, v_op);
+  r app.pos_registers;
+  d app.treasuries;
+  s app.pos_shifts;
+  prev app.pos_shifts;
+BEGIN
+  IF NOT app_private.can('pos.shift.close_any') THEN
+    PERFORM app_private.require_any('pos.sell');
+  END IF;
+  IF v_op IS NOT NULL AND v_reg <> v_op THEN
+    RAISE EXCEPTION 'operator scope' USING ERRCODE = 'QDOPS';
+  END IF;
+  -- بلا نقطة بيع (جلسة الشركة بلا معامل): لا صف، فيرد المسار «غير موجود» بدل خطأ تحقق في قراءة
+  IF v_reg IS NULL THEN
+    RETURN;
+  END IF;
+  r := app_private.pos_register_row(v_reg);
+  supervisor := app_private.can('pos.shift.close_any', r.branch_id, NULL, r.id);
+  IF NOT supervisor THEN
+    PERFORM app_private.require('pos.sell', r.branch_id, NULL, r.id);
+  END IF;
+  SELECT * INTO d FROM app.treasuries x WHERE x.company_id = r.company_id AND x.register_id = r.id AND x.kind = 'drawer' AND x.status = 'active';
+  SELECT * INTO s FROM app.pos_shifts x WHERE x.company_id = r.company_id AND x.register_id = r.id AND x.status <> 'closed';
+  prev := app_private.pos_last_closed(r.id);
+  register := jsonb_build_object('id', r.id, 'code', r.code, 'name', r.name, 'branch', r.branch_id, 'warehouse', r.default_warehouse_id);
+  drawer := CASE WHEN d.id IS NOT NULL THEN jsonb_build_object('id', d.id, 'name', d.name, 'currency', d.currency,
+    'book', CASE WHEN s.id IS NULL OR supervisor THEN app_private.pos_drawer_book(d.id) END) END;
+  shift := CASE WHEN s.id IS NOT NULL THEN app_private.pos_shift_json(s, supervisor) END;
+  previous := CASE WHEN prev.id IS NOT NULL THEN jsonb_build_object('id', prev.id,
+    'number', app_private.document_number(prev.branch_id, 'pos_shift', prev.year, prev.no),
+    'cashier', (SELECT n.display_name FROM app.company_memberships m, app_private.member_names(m.company_id, ARRAY[m.id]) n WHERE m.company_id = prev.company_id AND m.user_id = prev.opened_by), 'counted', prev.closed_count, 'closedAt', prev.closed_at) END;
+  RETURN NEXT;
+END $$;
+GRANT EXECUTE ON FUNCTION app.pos_drawer_status(uuid) TO qayd_app;

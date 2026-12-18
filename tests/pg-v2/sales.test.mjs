@@ -331,6 +331,12 @@ test('S13 إعادة الطباعة «نسخة 2» بالسياسة، وفتح �
   assert.equal(why(await t.dev.op('pos.open_drawer', { shift: t.shift, reason: 'فكّة' }), 409, 'STATE_CONFLICT'), 'APPROVAL_REQUIRED');
   const sup = await f.staff('branch_manager');
   const req = rid(await t.dev.op('pos.request_approval', { action: 'open_drawer', shift: t.shift }));
+  // قائمة المشرف تعرض الطلب المعلّق فعلاً وباسم طالبه (الاسم من member_names، لا من app.users المحجوب بـRLS)
+  const cashierName = (await f.su.query('SELECT display_name AS n FROM app.users WHERE id = $1', [t.cashier.id])).rows[0].n;
+  const pending = must(await sup.read('/pos-approval-requests'), 200).body.items.find((x) => x.id === req);
+  assert.ok(pending, 'الطلب المعلّق في قائمة المشرف');
+  assert.ok(pending.requested_by);
+  assert.equal(pending.requested_by, cashierName);
   const code = must(await sup.run('pos.issue_approval', { request: req }), 200).body.code;
   must(await t.dev.op('pos.open_drawer', { shift: t.shift, reason: 'فكّة', approval: { request: req, code } }), 200);
   assert.equal(Number((await f.one("SELECT count(*) AS n FROM app.pos_events WHERE company_id = $1 AND shift_id = $2 AND kind = 'drawer_open'", [t.shift])).n), 1);
@@ -360,6 +366,11 @@ test('S14 تغيّر السعر بعد التسعير ⇒ QUOTE_STALE، والو
   assert.equal(why(await t.dev.op('sales.post', { invoice: draft, version: 1 }), 403, 'OPERATOR_SCOPE'), undefined);
   must(await t.dev.op('pos.close_shift', { shift: t.shift, count: 12 }), 200);
   assert.equal(why(await t.dev.sell(cart, { cash: 12 }), 409, 'STATE_CONFLICT'), 'SHIFT_CLOSED');
+  // حالة الدرج بعد الإغلاق: الوردية السابقة باسم كاشيرها غير فارغ
+  const prev = must(await f.get(`/pos-drawer?register=${t.reg}`), 200).body.previous;
+  const cashierName = (await f.su.query('SELECT display_name AS n FROM app.users WHERE id = $1', [t.cashier.id])).rows[0].n;
+  assert.ok(prev.cashier);
+  assert.equal(prev.cashier, cashierName);
   no500(f.app);
 });
 

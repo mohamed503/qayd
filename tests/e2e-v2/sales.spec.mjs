@@ -209,8 +209,14 @@ test('SA4 الكاشير: مسح صنف ← الدفع بالنص الخام ←
     await dlg.locator('.qp-paydone').click();
     await expect(dlg).toBeHidden();
     await expect.poll(async () => (await dbQuery("SELECT count(*)::int AS n FROM app.sales_invoices WHERE company_id = $1 AND shift_id = $2 AND status = 'posted'", [company, shift]))[0].n).toBe(1);
-    const [inv] = await dbQuery(`SELECT app_private.document_number(branch_id, 'invoice', year, no) AS number, channel, register_id
-      FROM app.sales_invoices WHERE company_id = $1 AND shift_id = $2 AND status = 'posted'`, [company, shift]);
+    // الرقم بصيغة app_private.document_number نفسها، محسوباً هنا: تلك الدالة تقرأ app.company_id() وهو غير مضبوط في اتصال dbQuery.
+    const [inv] = await dbQuery(`SELECT b.doc_prefix || '-' || t.prefix || '-' || i.year::text || '-'
+        || CASE WHEN i.no >= 1000000 THEN i.no::text ELSE lpad(i.no::text, 6, '0') END AS number, i.channel, i.register_id
+      FROM app.sales_invoices i
+      JOIN app.branches b ON b.company_id = i.company_id AND b.id = i.branch_id
+      JOIN app.document_types t ON t.doc_type = 'invoice'
+      WHERE i.company_id = $1 AND i.shift_id = $2 AND i.status = 'posted'`, [company, shift]);
+    expect(inv.number, 'رقم الفاتورة').toBeTruthy();
     expect(inv.channel).toBe('pos');
     expect(inv.register_id).toBe(reg);
     await expect.poll(() => page.evaluate(() => window.qdPrinted || 0)).toBe(1);
