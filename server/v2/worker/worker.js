@@ -40,7 +40,9 @@ export class Worker {
     if (sendTimeoutMs >= leaseSeconds * 1000) throw new Error('WORKER_LEASE');
     // تنبيه الأستاذ (ختم مكسور أو بند إقفال مانع): سجل خطأ للمراقبة، والرسالة مرجع فقط
     this.topics = { ...Object.fromEntries(Object.keys(MAIL).map((t) => [t, (m) => this.#mail(m)])),
-      'ledger.alert': async (m) => { this.log({ level: 'error', event: 'ledger_alert', company_id: m.company_id, entity_id: m.entity_id }); return 'sent'; }, ...topics };
+      'ledger.alert': async (m) => { this.log({ level: 'error', event: 'ledger_alert', company_id: m.company_id, entity_id: m.entity_id }); return 'sent'; },
+      // R6-6: الإيصال يُطبع من المتصفح؛ الحدث مرجع للفاتورة فقط ولا قناة إرسال بعد
+      'sales.receipt': async () => 'cancelled', ...topics };
     this.after = null;
     this.running = null;
     this.stopped = false;

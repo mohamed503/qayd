@@ -145,7 +145,8 @@ const journalLines = (v, f) => (Array.isArray(v) && v.length >= 2 && v.length <=
 const pct = (v, f) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 && Math.abs(Math.round(v * 1000) - v * 1000) < 1e-6 ? v : bad(f));
 const approval = optional(object({ request: uuid, code: match(/^[0-9]{6}$/) }));
 const denominations = optional(list(object({ value: positive, quantity: int(0, 100000) }), 30));
-const cartLine = object({ variant: uuid, unit: optional(text(1, 20)), qty: positive, price: optional(money), source: optional(match(/^[a-z_]{1,20}$/)), discount: optional(pct) });
+const cartLine = object({ variant: uuid, unit: optional(text(1, 20)), qty: positive, price: optional(money), source: optional(match(/^[a-z_]{1,20}$/)), discount: optional(pct),
+  serials: optional(list(text(1, 64), 200)) });
 export const posCart = object({ lines: list(cartLine, 200), discount: optional(pct), customer: optional(uuid) });
 const POS_ACTIONS = ['line_discount', 'invoice_discount', 'manual_price', 'below_cost', 'void_cart', 'open_drawer', 'reprint', 'close_difference', 'cash_move',
   'credit_over_limit', 'return_without_invoice'];
@@ -425,7 +426,8 @@ export const COMMANDS = {
     approve_discount_max_pct: optional(pct), rounding_step: (v, f) => (v === null ? null : v === undefined ? undefined : oneOf(0.05, 0.1, 0.25, 0.5, 1)(v, f)),
     rounding_mode: optional(oneOf('nearest', 'customer')), scale_enabled: optional(flag), scale_weight_prefix: optional(match(/^2[0-9]$/)),
     scale_price_prefix: optional(match(/^2[0-9]$/)), scale_plu_digits: optional(int(4, 6)), scale_divisor: optional(oneOf(1, 10, 100, 1000)),
-    product_view: optional(oneOf('compact', 'images')), scan_sound: optional(flag) }),
+    product_view: optional(oneOf('compact', 'images')), scan_sound: optional(flag), default_payment_terms_days: optional(int(0, 365)),
+    receipt_footer: (v, f) => (v === null ? null : v === undefined ? undefined : text(1, 200)(v, f)), print_on_checkout: optional(flag) }),
   'pos.set_scale_plu': company({ variant: uuid, plu: optional(match(/^[0-9]{4,6}$/)) }),
   'pos.set_quick_groups': company({ groups: list(object({ id: optional(uuid), name: text(1, 40), color: optional(oneOf('emerald', 'sky', 'amber', 'rose', 'violet', 'slate')),
     products: optional(list(uuid, 60)) }), 12) }),
@@ -438,7 +440,25 @@ export const COMMANDS = {
   'pos.cash_drop': company({ shift: uuid, amount: positive, to: optional(uuid), reason, approval }, { operator: true }),
   'pos.receive_float': company({ shift: uuid, transfer: uuid, approval }, { operator: true }),
   'pos.request_approval': company({ action: oneOf(...POS_ACTIONS, 'opening_difference'), register: optional(uuid), shift: optional(uuid), value: optional(money),
-    count: optional(money), kind: optional(oneOf('drop', 'float')), amount: optional(positive), transfer: optional(uuid), cart: optional(posCart) }, { operator: true }),
+    count: optional(money), kind: optional(oneOf('drop', 'float')), amount: optional(positive), transfer: optional(uuid), cart: optional(posCart), invoice: optional(uuid) }, { operator: true }),
+  // R6-6: البيع من الكاشير وأحداث الدرج والزبون السريع، وفاتورة المكتب وتسليم الحجز والمندوب ومدة السداد
+  'pos.checkout': company({ shift: uuid, cart: posCart, fingerprint: match(/^[0-9a-f]{64}$/),
+    pay: object({ cash: optional(money), card: optional(money), credit: optional(money) }), approvals: optional(list(object({ request: uuid, code: match(/^[0-9]{6}$/) }), 5)),
+    marketer: optional(uuid) }, { operator: true }),
+  'pos.open_drawer': company({ shift: uuid, reason: required, approval }, { operator: true }),
+  'pos.reprint': company({ shift: uuid, invoice: uuid, approval }, { operator: true }),
+  'pos.quick_customer': company({ register: optional(uuid), name, phone: optional(phone) }, { operator: true }),
+  'org.set_register_terminal': company({ register: uuid, treasury: optional(uuid) }),
+  'sales.save': company({ invoice: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, warehouse: uuid, customer: optional(uuid), date: dateText,
+    due_date: optional(dateText), rep: optional(uuid), marketer: optional(uuid), discount: optional(pct), note: optional(text(1, 500)),
+    lines: list(object({ variant: uuid, unit: optional(text(1, 20)), qty: positive, price: optional(money), discount: optional(pct), serials: optional(list(text(1, 64), 200)) }), 200),
+    pay: optional(object({ cash: optional(money), card: optional(money), cash_treasury: optional(uuid), card_treasury: optional(uuid) })) }),
+  'sales.delete': company({ invoice: uuid, version: int(1, 2 ** 31 - 1) }),
+  'sales.post': company({ invoice: uuid, version: int(1, 2 ** 31 - 1), override: optional(flag), reason }),
+  'sales.pickup': company({ reservation: uuid, pay: optional(object({ cash: optional(money), card: optional(money), cash_treasury: optional(uuid), card_treasury: optional(uuid) })),
+    serials: optional(list(object({ line: int(1, 500), serials: list(text(1, 64), 200) }), 200)), override: optional(flag), reason }),
+  'parties.assign_rep': company({ customer: uuid, rep: uuid, from: dateText }),
+  'credit.set_terms': company({ party: uuid, days: (v, f) => (v === null ? null : v === undefined ? undefined : int(0, 365)(v, f)) }),
   'prices.create_list': company({ name: text(1, 80) }),
   'prices.update_list': company({ list: uuid, name: optional(text(1, 80)), status: optional(oneOf('active', 'inactive')) }, { needsVersion: true }),
   'prices.set_items': company({ list: uuid, items: list(priceItem, 2000) }),
