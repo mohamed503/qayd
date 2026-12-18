@@ -149,6 +149,28 @@
 .leg, .payc .tender button { min-height: 44px; border: 1px solid var(--ds-border); border-radius: var(--ds-radius-sm); background: var(--ds-surface); color: var(--ds-text-secondary); font: inherit; font-size: var(--ds-text-sm); }
 .leg:disabled, .payc .tender button:disabled { opacity: .55; cursor: not-allowed; }
 .qp-pay { min-height: 52px; border: 0; border-radius: var(--ds-radius-sm); background: var(--ds-accent); color: var(--ds-accent-fg, #fff); font: inherit; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 6px; opacity: .7; cursor: not-allowed; }
+.qp-pay[aria-disabled="false"] { opacity: 1; cursor: pointer; }
+.leg:not(:disabled), .payc .tender button:not(:disabled) { cursor: pointer; color: var(--ds-text-primary); }
+.leg:not(:disabled):hover, .payc .tender button:not(:disabled):hover { border-color: var(--ds-accent); }
+/* R6-6: الزبون ونافذة الدفع */
+button.qp-cust { border: 1px solid var(--ds-border); border-radius: var(--ds-radius-sm); background: var(--ds-surface); color: var(--ds-text-primary); font: inherit; font-weight: 600; min-height: 40px; padding: 0 var(--ds-space-2); cursor: pointer; }
+.qp-custs { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; margin: var(--ds-space-2) 0; }
+.qp-custopt { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: start; padding: var(--ds-space-2); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-sm); background: var(--ds-surface); color: var(--ds-text-primary); font: inherit; cursor: pointer; min-height: 48px; }
+.qp-custopt:hover { border-color: var(--ds-accent); background: var(--ds-accent-subtle); }
+.qp-custopt span:last-child { grid-column: 1 / -1; font-size: 12px; }
+.qp-quick summary { cursor: pointer; font-weight: 600; padding: var(--ds-space-2) 0; }
+.qp-paylegs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ds-space-2); }
+.qp-leg.on input { border-color: var(--ds-accent); box-shadow: 0 0 0 2px var(--ds-accent-subtle); }
+.qp-leg input { font-size: 20px; text-align: end; }
+.qp-paybody { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ds-space-3); margin-top: var(--ds-space-2); align-items: start; }
+.qp-paypad { grid-template-columns: repeat(3, 1fr); }
+.qp-paysum { display: flex; flex-direction: column; gap: 6px; }
+.qp-paysum .r { display: flex; justify-content: space-between; gap: 8px; }
+.qp-paysum .r.big b { font-size: 24px; }
+.qp-paysum .r.rest b { color: var(--ds-warning, #b45309); font-size: 20px; }
+.qp-paysum .r.change b { color: var(--ds-ok); font-size: 20px; }
+.qp-warn { color: var(--ds-warning, #b45309); font-size: 13px; margin: 0; }
+@media (max-width: 640px) { .qp-paylegs, .qp-paybody { grid-template-columns: 1fr; } }
 
 /* ── القفل والرمز السري ── */
 .qp-lock-host { display: grid; place-items: center; padding: var(--ds-space-4); overflow: auto; }

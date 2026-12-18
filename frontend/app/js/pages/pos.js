@@ -1,7 +1,9 @@
 // نقطة البيع ← الكاشير (R6-5، P20 وP24–P34): شاشة الكاشير الاحترافية على أساس V12 مربوطة بالخادم.
 // داخل التطبيق (#/pos بجلسة مستخدم): تسجيل هذا المتصفح جهازاً برمز من الإدارة، ثم فتح الشاشة.
 // على جهاز مسجَّل: شاشة بملء الشاشة بلا تبويبات التطبيق، قفل بالاسم والرمز السري (6 أرقام)، ثم البيع والوردية.
-// التسعير كله من الخادم (pos/quote بعد كل تغيير)، فلا تحسب الشاشة سعراً. البيع والدفع في R6-6، والمرتجع في R6-7.
+// التسعير كله من الخادم (pos/quote بعد كل تغيير)، فلا تحسب الشاشة سعراً. والمرتجع في R6-7.
+// R6-6 (P25–P26): الزبون والزبون السريع، والدفع نقداً وبطاقة وآجلاً وتقسيماً مع تقريب النقد، والبيع ببصمة السلة،
+// والإيصال 80mm وإعادة طباعته «نسخة رقم n» بموافقة، وفتح الدرج بلا بيع بسبب وموافقة.
 import { h, mount } from '../dom.js';
 import { get, post, command } from '../api.js';
 import { registerPage } from '../router.js';
@@ -11,6 +13,7 @@ import { toast } from '../components/toast.js';
 import { openDialog } from '../components/dialog.js';
 import { unknownOutcomeNotice } from '../components/form.js';
 import { printPurchaseDoc } from '../print-doc.js';
+import { printSale } from '../sales-doc.js';
 import { readyDevice, enrollDevice, signInDevice, forgetDevice, POS, posCommandPath } from '../pos-device.js';
 import { posError, SOURCE, calcEval, tintOf, DENOMS, countForm, countValue, setMyPin } from './pos-common.js';
 
@@ -97,7 +100,7 @@ class Terminal {
       rows: [], q: '', grp: 'all', cat: 'all', view: null, pick: null, mtab: 'cat', tools: false, sound: true,
       cart: { lines: [], discount: 0, customer: null }, quote: null, quoteErr: null, active: null,
       padMode: 'qty', padBuf: '', padFresh: true, delArm: null, flash: null, approval: null, apMsg: null,
-      count: { mode: 'den', den: {}, total: '' }, floats: [], lastClosed: null,
+      count: { mode: 'den', den: {}, total: '' }, floats: [], lastClosed: null, lastSale: null, paying: false,
     };
     this.info = new Map(); // variant → {name, label, base, units, weighed, plu, category}
     this.scanBuf = '';
@@ -323,6 +326,7 @@ class Terminal {
       mi(() => this.calculator(), 'calculator', 'الآلة الحاسبة', h('kbd', {}, 'F7')),
       mi(() => this.cashMove(), 'wallet', 'حركة الصندوق: توريد وتعزيز'),
       mi(() => this.openDrawer(), 'wallet', 'فتح الدرج بلا بيع'),
+      mi(() => this.reprintLast(), 'printer', 'إعادة طباعة آخر إيصال', st.lastSale ? h('span.st', { dir: 'ltr' }, st.lastSale.number) : null, { disabled: !st.lastSale }),
       h('hr'),
       st.settings?.scale_enabled ? mi(() => this.readScale(), 'scale', 'قراءة الميزان', h('span.st', {}, 'Web Serial')) : null,
       mi(() => { st.sound = !st.sound; toast(st.sound ? 'صوت المسح مفعّل' : 'صوت المسح صامت'); }, 'bell', 'صوت المسح', h(`span.st${st.sound ? '.on' : ''}`, {}, st.sound ? 'مفعّل' : 'صامت')),
@@ -633,10 +637,13 @@ class Terminal {
     const slInfo = sl ? this.info.get(sl.variant) || {} : {};
     const disp = !sl ? 'اختر سطراً من السلة' : pm === 'qty' ? `كمية ${slInfo.name || ''}: ${st.padBuf || qtyText(sl.qty, slInfo.weighed)}` : pm === 'disc' ? `خصم %: ${st.padBuf || '—'} ثم «تطبيق»` : `سعر الوحدة: ${st.padBuf || '—'} ثم «تطبيق»`;
     const K = [['7'], ['8'], ['9'], ['qty', 'كمية'], ['4'], ['5'], ['6'], ['disc', 'خصم %'], ['1'], ['2'], ['3'], ['price', 'سعر'], ['.'], ['0'], ['⌫'], ['ap', 'تطبيق ↵']];
-    const soon = (what) => () => toast(`${what}: الزر في مكانه، ويُفعَّل في R6-6`);
+    const can = Boolean(cnt && q && !err && this.fresh() && this.open() && !st.paying);
+    const cashDue = q ? Number(q.cash_total) : 0;
     mount(this.cartEl, [
       h('div.qp-custrow', {},
-        h('span.qp-cust', {}, icon('users', { size: 16 }), st.cart.customer ? 'زبون محدد' : 'زبون نقدي'),
+        h('button.qp-cust', { type: 'button', title: 'اختيار الزبون للبيع الآجل أو لسعره الخاص', on: { click: () => this.pickCustomer() } }, icon('users', { size: 16 }),
+          st.cart.customer ? (st.cart.customerName || 'زبون محدد') : 'زبون نقدي', h('span.qd-muted', {}, ' ▾')),
+        st.cart.customer ? h('button.qd-link-btn', { type: 'button', on: { click: () => this.setCustomer(null) } }, 'بيع نقدي') : null,
         h('button.qd-btn-secondary', { type: 'button', disabled: !cnt, on: { click: () => this.clearCart() } }, 'تفريغ السلة')),
       heldList.length ? h('div.qp-held', {}, ...heldList.map((x, i) => h('button.vp.sm', { type: 'button', on: { click: () => this.resume(i) } }, icon('clock', { size: 14 }), ` معلّقة ${i + 1} · ${x.cart.lines.length} سطر${x.total == null ? '' : ` · ${money(x.total)}`}`))) : null,
       ban,
@@ -657,10 +664,12 @@ class Terminal {
           h('div.np2', {}, ...K.map(([k, n]) => (n ? (k === 'ap' ? h('button.ap', { type: 'button', on: { click: () => this.padApply() } }, n)
             : h(`button.m${pm === k ? '.on' : ''}`, { type: 'button', 'aria-pressed': pm === k ? 'true' : 'false', on: { click: () => this.padTo(k) } }, n))
             : h('button', { type: 'button', 'aria-label': k === '⌫' ? 'حذف رقم' : k, on: { click: () => this.padKey(k) } }, k))))),
-        h('div.payc', {}, h('div.ph2', {}, h('span', {}, 'وسائل الدفع'), h('span.later', {}, 'R6-6')),
-          h('div.legs', {}, ...['نقد', 'بطاقة', 'آجل على الزبون', 'تقسيم الدفع'].map((x) => h('button.leg', { type: 'button', disabled: true, title: 'يُفعَّل في R6-6' }, x))),
-          h('div.tender', {}, ...['مطابق', '20', '50', '100'].map((x) => h('button', { type: 'button', disabled: true, title: 'يُفعَّل في R6-6' }, x))),
-          h('button.qp-pay', { type: 'button', 'aria-disabled': 'true', on: { click: soon('إتمام البيع والطباعة') } }, icon('receipt', { size: 18 }), ' إتمام البيع والطباعة ', h('kbd', {}, 'F9'), h('span.later', {}, 'R6-6')))),
+        h('div.payc', {}, h('div.ph2', {}, h('span', {}, 'وسائل الدفع'), st.cart.customer && st.cart.customerAvail !== undefined ? h('span', {}, `متاح آجلاً ${money(st.cart.customerAvail)}`) : null),
+          h('div.legs', {}, ...[['cash', 'نقد'], ['card', 'بطاقة'], ['credit', 'آجل على الزبون'], ['split', 'تقسيم الدفع']].map(([k, x]) => h('button.leg', {
+            type: 'button', disabled: !can || (k === 'credit' && !st.cart.customer), title: k === 'credit' && !st.cart.customer ? 'الآجل يحتاج زبوناً' : '', on: { click: () => this.pay(k) } }, x))),
+          h('div.tender', {}, h('button', { type: 'button', disabled: !can, title: 'المبلغ المستحق نقداً بلا باقٍ', on: { click: () => this.quickCash(cashDue) } }, 'مطابق'),
+            ...[20, 50, 100].map((x) => h('button', { type: 'button', disabled: !can || x < cashDue, title: x < cashDue ? 'أقل من المستحق' : `استلم ${x}`, on: { click: () => this.quickCash(x) } }, String(x)))),
+          h('button.qp-pay', { type: 'button', 'aria-disabled': can ? 'false' : 'true', on: { click: () => this.pay('cash') } }, icon('receipt', { size: 18 }), ' إتمام البيع والطباعة ', h('kbd', {}, 'F9')))),
     ]);
   }
 
@@ -998,7 +1007,7 @@ class Terminal {
     const st = this.st;
     const inField = e.target instanceof HTMLElement && e.target.closest('input, select, textarea');
     const fk = { F2: () => { if (st.tab !== 'sale') this.goTab('sale'); this.scanIn?.focus(); }, F6: () => this.priceCheck(), F7: () => this.calculator(), F8: () => this.hold(),
-      F9: () => toast('إتمام البيع والطباعة: يُفعَّل في R6-6') };
+      F9: () => { if (st.tab === 'sale') this.pay('cash'); } };
     if (fk[e.key]) { e.preventDefault(); fk[e.key](); return; }
     if (e.key === 'Escape') { if (st.pick) { st.pick = null; this.paintPick(); } else if (st.tools) { st.tools = false; this.paintTop(); } return; }
     if (inField || st.tab !== 'sale') return;
@@ -1038,7 +1047,7 @@ class Terminal {
     this.dropApproval('بُدّلت السلة', true);
     if (st.cart.lines.length) list.push({ cart: { ...st.cart, lines: st.cart.lines.map((l) => ({ variant: l.variant, unit: l.unit, qty: l.qty, via: l.via })) }, total: this.fresh() && !st.quoteErr ? Number(st.quote?.total || 0) : null, at: new Date().toISOString() });
     this.setHeld(list);
-    st.cart = { lines: x.cart.lines, discount: 0, customer: x.cart.customer || null };
+    st.cart = { lines: x.cart.lines, discount: 0, customer: x.cart.customer || null, customerName: x.cart.customerName, customerAvail: x.cart.customerAvail };
     st.active = null;
     this.changed();
     toast('استُرجعت المعلّقة وأُعيد تسعيرها من الخادم');
@@ -1100,8 +1109,256 @@ class Terminal {
     });
   }
 
-  openDrawer() {
-    toast('فتح الدرج بلا بيع يُسجَّل مع الطابعة والدرج في R6-6');
+  // ── الزبون (P25، O8): بحث بالاسم أو الهاتف، أو زبون سريع بالاسم والهاتف بحد ائتمان صفر ──
+  setCustomer(c) {
+    const st = this.st;
+    if ((c?.id || null) === (st.cart.customer || null)) return;
+    st.cart.customer = c?.id || null;
+    st.cart.customerName = c?.name;
+    st.cart.customerAvail = c ? r3(Number(c.credit_limit || 0) - Number(c.balance || 0)) : undefined;
+    this.dropApproval('تغيّر الزبون');
+    this.changed();
+  }
+
+  async pickCustomer() {
+    const res = await openDialog((panel, close) => {
+      const out = h('div.qp-custs');
+      const inp = h('input', { autocomplete: 'off', placeholder: 'الاسم أو الهاتف (حرفان على الأقل)', 'aria-label': 'بحث الزبون' });
+      const nm = h('input', { maxlength: '120', autocomplete: 'off', 'aria-label': 'اسم الزبون الجديد' });
+      const ph = h('input', { inputmode: 'tel', dir: 'ltr', maxlength: '20', autocomplete: 'off', 'aria-label': 'هاتف الزبون الجديد' });
+      const err = h('p.qp-perr', { role: 'alert' });
+      let seq = 0;
+      let t;
+      const find = async () => {
+        const q = inp.value.trim();
+        const my = (seq += 1);
+        if (q.length < 2) { mount(out, []); return; }
+        try {
+          const rows = (await this.read(`/customers?q=${encodeURIComponent(q)}`)).items || [];
+          if (my !== seq) return;
+          mount(out, rows.length ? rows.map((c) => h('button.qp-custopt', { type: 'button', on: { click: () => close(c) } },
+            h('b', {}, c.name), h('span.qd-muted', { dir: 'ltr' }, c.phone || ''),
+            h('span.qd-muted', {}, `الرصيد ${money(c.balance)} · الحد ${money(c.credit_limit)}`)))
+            : h('p.qp-empty', {}, 'لا زبون مطابق. أضفه زبوناً سريعاً بالأسفل.'));
+        } catch (e) {
+          if (e.code === 'PIN_REQUIRED') { close(); this.locked(); return; }
+          mount(out, h('p.qd-form-error', {}, posError(e)));
+        }
+      };
+      inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(find, 250); });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(t); find(); } });
+      const quick = async () => {
+        const name = nm.value.trim();
+        if (!name) { mount(err, 'اكتب اسم الزبون'); return; }
+        const phone = ph.value.trim();
+        const r = await this.op('pos.quick_customer', { name, ...(phone ? { phone } : {}) });
+        if (r.unknown) return;
+        if (r.error) { mount(err, posError(r.error)); return; }
+        if (r.result?.warnings?.length) toast('الهاتف مسجَّل لطرف آخر أيضاً، فتأكد أنه ليس الزبون نفسه');
+        close({ id: r.result.id, name, phone, credit_limit: 0, balance: 0 });
+      };
+      mount(panel, [h('h2', {}, 'زبون الفاتورة'),
+        h('p.qd-muted', {}, 'الزبون يغيّر السعر إن كان له سعر خاص، ويلزم للبيع الآجل.'),
+        h('label.qd-inv-field', {}, h('span', {}, 'بحث'), inp), out,
+        h('details.qp-quick', {}, h('summary', {}, 'زبون سريع بالاسم والهاتف'),
+          h('p.qd-muted', {}, 'يُنشأ بحد ائتمان صفر، فلا آجل عليه حتى يحدد المدير حده.'),
+          h('label.qd-inv-field', {}, h('span', {}, 'الاسم'), nm), h('label.qd-inv-field', {}, h('span', {}, 'الهاتف'), ph), err,
+          h('div.qd-modal-actions', {}, h('button.qd-btn-primary', { type: 'button', on: { click: quick } }, 'أضف واختر'))),
+        h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close('cash') } }, 'بيع نقدي بلا زبون'),
+          h('button.qd-btn-secondary', { type: 'button', on: { click: () => close() } }, 'إغلاق'))]);
+      inp.focus();
+    });
+    if (res === 'cash') this.setCustomer(null);
+    else if (res?.id) this.setCustomer(res);
+  }
+
+  /** تقريب النقد المستحق للعرض بقاعدة الخادم (app.cash_round)؛ الخادم يعيد الحساب ويفرضه عند البيع. */
+  roundCash(v) {
+    const step = Number(this.st.settings?.rounding_step || 0);
+    if (!(step > 0) || !v) return r3(v);
+    const k = this.st.settings?.rounding_mode === 'customer' ? Math.sign(v) * Math.floor(Math.abs(v) / step + 1e-9) : Math.round(v / step + 1e-9);
+    return r3(k * step);
+  }
+
+  async ready() {
+    const st = this.st;
+    if (!st.cart.lines.length) { toast('السلة فارغة'); return false; }
+    if (!this.canSell() || st.paying) return false;
+    if (!this.fresh() || st.quoteErr || !st.quote) await this.requote();
+    if (!this.fresh() || st.quoteErr || !st.quote) { toast('تعذّر تسعير السلة، فأعد المحاولة', { kind: 'error' }); return false; }
+    return true;
+  }
+
+  /** أزرار المبلغ السريع: نقد بلا نافذة (المطابق أو فئة ورقية ≥ المستحق). */
+  async quickCash(tendered) {
+    if (!(await this.ready())) return;
+    const due = Number(this.st.quote.cash_total);
+    if (tendered < due) { toast('المبلغ أقل من المستحق نقداً', { kind: 'error' }); return; }
+    this.checkout({ cash: r3(tendered), card: 0, credit: 0 });
+  }
+
+  // ── F9 الدفع (P26): أرجل نقد وبطاقة وآجل؛ الحقول تحفظ النص الخام (45.5 و45.500 لا 455) ──
+  async pay(kind = 'cash') {
+    if (!(await this.ready())) return;
+    const st = this.st;
+    if (kind === 'credit' && !st.cart.customer) { toast('الآجل يحتاج زبوناً. اختر الزبون أولاً', { kind: 'error' }); return; }
+    const total = Number(st.quote.total);
+    const legs = await openDialog((panel, close) => {
+      const raw = { cash: '', card: kind === 'card' ? String(total) : '', credit: kind === 'credit' ? String(total) : '' };
+      let at = kind === 'card' || kind === 'credit' ? kind : 'cash';
+      const ins = {};
+      const sum = h('div.qp-paysum', { 'aria-live': 'polite' });
+      const err = h('p.qp-perr', { role: 'alert' });
+      const clean = (v) => {
+        const [a, ...b] = String(v).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/٫/g, '.').replace(/[^\d.]/g, '').split('.');
+        return b.length ? `${a.slice(0, 9)}.${b.join('').slice(0, 3)}` : a.slice(0, 9);
+      };
+      const calc = () => {
+        const card = r3(num(raw.card));
+        const credit = r3(num(raw.credit));
+        const tend = r3(num(raw.cash));
+        const dueCash = r3(total - card - credit);
+        const cash = dueCash > 0 ? this.roundCash(dueCash) : dueCash;
+        return { card, credit, tend, dueCash, cash, rest: r3(cash - tend), change: r3(tend - cash) };
+      };
+      const why = (c) => {
+        if (c.dueCash < 0) return 'البطاقة والآجل معاً أكثر من الإجمالي';
+        if (c.credit > 0 && !st.cart.customer) return 'الآجل يحتاج زبوناً';
+        if (c.cash <= 0 && c.tend > 0) return 'لا نقد مستحق، فامسح مبلغ النقد';
+        return '';
+      };
+      const done = h('button.qd-btn-primary.qp-paydone', { type: 'button', on: { click: () => finish() } }, 'إتمام البيع ', h('kbd', {}, 'Enter'));
+      const show = () => {
+        const c = calc();
+        const w = why(c);
+        const avail = st.cart.customerAvail;
+        const r = (k, v, cls = '') => h(`div.r${cls}`, {}, h('span', {}, k), h('b', {}, v));
+        mount(sum, [r('الإجمالي المستحق', `${money(total)} د.ل`, '.big'),
+          c.cash !== c.dueCash ? r('النقد بعد التقريب', `${money(c.cash)} (${c.cash > c.dueCash ? '+' : ''}${money(r3(c.cash - c.dueCash))})`) : null,
+          c.rest > 0 ? r('المتبقي', money(c.rest), '.rest') : r('الباقي للزبون', money(Math.max(0, c.change)), '.change'),
+          c.credit > 0 && avail !== undefined && c.credit > avail ? h('p.qp-warn', {}, `تجاوز حد الائتمان بـ ${money(r3(c.credit - avail))}: اطلب موافقة عند الإتمام`) : null]);
+        mount(err, w);
+        done.disabled = Boolean(w) || c.rest > 0;
+      };
+      const mark = () => { for (const [k, el] of Object.entries(ins)) el.closest('label')?.classList.toggle('on', k === at); };
+      const field = (k, label) => {
+        const el = h('input', { inputmode: 'decimal', dir: 'ltr', autocomplete: 'off', placeholder: '0.000', value: raw[k], 'aria-label': label });
+        el.addEventListener('focus', () => { at = k; mark(); });
+        el.addEventListener('input', () => { raw[k] = clean(el.value); if (raw[k] !== el.value) el.value = raw[k]; show(); });
+        ins[k] = el;
+        return h('label.qd-inv-field.qp-leg', {}, h('span', {}, label), el);
+      };
+      const press = (k) => {
+        if (k === 'due') {
+          const c = calc();
+          raw[at] = String(at === 'cash' ? Math.max(0, c.cash) : r3(Math.max(0, total - (at === 'card' ? c.credit : c.card))));
+        } else raw[at] = k === '⌫' ? raw[at].slice(0, -1) : k === 'C' ? '' : clean(raw[at] + k);
+        ins[at].value = raw[at];
+        ins[at].focus();
+        show();
+      };
+      const finish = () => {
+        const c = calc();
+        if (why(c) || c.rest > 0) return;
+        close({ cash: c.cash > 0 ? c.tend : 0, card: c.card, credit: c.credit });
+      };
+      panel.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(); } });
+      const keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '⌫'];
+      mount(panel, [h('h2', {}, 'الدفع'),
+        h('div.qp-paylegs', {}, field('cash', 'نقد مدفوع'), field('card', 'بطاقة'), field('credit', st.cart.customer ? `آجل على ${st.cart.customerName || 'الزبون'}` : 'آجل (يحتاج زبوناً)')),
+        h('div.qp-paybody', {}, h('div.np2.qp-paypad', {}, ...keys.map((k) => h('button', { type: 'button', 'aria-label': k === '⌫' ? 'حذف رقم' : k, on: { click: () => press(k) } }, k)),
+          h('button.m', { type: 'button', on: { click: () => press('C') } }, 'مسح'), h('button.m', { type: 'button', on: { click: () => press('due') } }, 'المستحق')), sum),
+        err,
+        h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close() } }, 'رجوع ', h('kbd', {}, 'Esc')), done)]);
+      mark();
+      show();
+      ins[at].focus();
+    });
+    if (legs) this.checkout(legs);
+  }
+
+  /** البيع: السلة ببصمتها والأرجل والموافقات؛ الخادم يعيد التسعير ويرفض البصمة القديمة. */
+  async checkout(legs) {
+    const st = this.st;
+    if (st.paying) return;
+    const s = this.shift();
+    const q = st.quote;
+    if (!s || !q || !this.fresh()) { toast('تغيّرت السلة، فأعد الدفع بعد التسعير', { kind: 'error' }); this.requote(); return; }
+    const approvals = st.approval ? [{ request: st.approval.request, code: st.approval.code }] : [];
+    const payload = () => ({ shift: s.id, cart: this.cartPayload(), fingerprint: q.fingerprint, pay: { cash: legs.cash, card: legs.card, credit: legs.credit }, approvals });
+    st.paying = true;
+    this.paintCart();
+    try {
+      let r = await this.op('pos.checkout', payload());
+      const avail = st.cart.customerAvail;
+      if (this.reason(r) === 'APPROVAL_REQUIRED' && legs.credit > 0 && (avail === undefined || legs.credit > avail)) {
+        const ap = await this.approval({ action: 'credit_over_limit', shift: s.id, amount: legs.credit, cart: this.cartPayload() }, 'آجل فوق حد الائتمان',
+          `${money(legs.credit)} د.ل آجلاً على ${st.cart.customerName || 'الزبون'}`);
+        if (!ap) return;
+        approvals.push(ap);
+        r = await this.op('pos.checkout', payload());
+      }
+      if (r.unknown) return;
+      if (r.error) {
+        const why = this.reason(r);
+        if (why === 'QUOTE_STALE' || why === 'APPROVAL_CART_CHANGED') { st.quoteKey = undefined; this.requote(); }
+        toast(posError(r.error), { kind: 'error' });
+        return;
+      }
+      await this.afterSale(r.result.id, legs);
+    } finally {
+      st.paying = false;
+      this.paintCart();
+    }
+  }
+
+  async afterSale(id, legs) {
+    const st = this.st;
+    let rc = null;
+    try { rc = (await this.read(`/receipts/${id}`)).receipt; } catch { /* يُطبع لاحقاً من «إعادة طباعة آخر إيصال» */ }
+    st.lastSale = { id, number: rc?.number || '' };
+    st.cart = { lines: [], discount: 0, customer: null };
+    st.active = null;
+    st.approval = null;
+    st.apMsg = null;
+    this.changed();
+    const change = rc ? Number(rc.change || 0) : 0;
+    toast(`تمّ البيع${rc?.number ? ` ${rc.number}` : ''}.${change > 0 ? ` الباقي للزبون ${money(change)} د.ل` : ''}${legs.credit > 0 ? ` وآجلاً ${money(legs.credit)}` : ''}`, { kind: 'success' });
+    if (rc && st.settings?.print_on_checkout !== false) printSale(rc, 'receipt');
+  }
+
+  /** إعادة طباعة آخر إيصال من هذه النقطة: «نسخة رقم n»، بسياسة reprint. */
+  async reprintLast() {
+    const st = this.st;
+    const s = this.shift();
+    if (!st.lastSale) { toast('لا إيصال سابق في هذه الجلسة'); return; }
+    if (!s || !s.mine || s.status !== 'open') { toast('إعادة الطباعة على ورديتك المفتوحة فقط', { kind: 'error' }); return; }
+    const ok = await this.withApproval('pos.reprint', { shift: s.id, invoice: st.lastSale.id }, { action: 'reprint', shift: s.id, invoice: st.lastSale.id }, 'إعادة طباعة إيصال', st.lastSale.number);
+    if (!ok) return;
+    try {
+      const rc = (await this.read(`/receipts/${st.lastSale.id}`)).receipt;
+      printSale(rc, 'receipt', { copy: Number(rc.reprints || 0) + 1 });
+    } catch (e) { toast(posError(e), { kind: 'error' }); }
+  }
+
+  /** O5: فتح الدرج بلا بيع حدثٌ مسجَّل بسبب وموافقة، يظهر في تقرير Z؛ الفتح الفعلي من الطابعة. */
+  async openDrawer() {
+    const s = this.shift();
+    if (!s || !s.mine || s.status !== 'open') { toast('فتح الدرج على ورديتك المفتوحة فقط', { kind: 'error' }); return; }
+    const reason = await openDialog((panel, close) => {
+      const why = h('input', { maxlength: '300', autocomplete: 'off', placeholder: 'مثلاً: فكّة لزبون', 'aria-label': 'سبب فتح الدرج' });
+      const err = h('p.qp-perr', { role: 'alert' });
+      const go = () => { const v = why.value.trim(); if (v.length < 3) { mount(err, 'اكتب السبب (3 أحرف على الأقل)'); return; } close(v); };
+      why.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+      mount(panel, [h('h2', {}, 'فتح الدرج بلا بيع'), h('p.qd-muted', {}, 'يُسجَّل باسمك وسببه في الوردية ويظهر في تقرير الإغلاق.'),
+        h('label.qd-inv-field', {}, h('span', {}, 'السبب'), why), err,
+        h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close() } }, 'إلغاء'),
+          h('button.qd-btn-primary', { type: 'button', on: { click: go } }, 'سجّل وافتح'))]);
+      why.focus();
+    });
+    if (!reason) return;
+    const ok = await this.withApproval('pos.open_drawer', { shift: s.id, reason }, { action: 'open_drawer', shift: s.id }, 'فتح الدرج بلا بيع', reason);
+    if (ok) toast('سُجّل فتح الدرج', { kind: 'success' });
   }
 
   async readScale() {
@@ -1292,10 +1549,14 @@ class Terminal {
 export function printZ(z, registerName) {
   const s = z.shift;
   const d = Number(s.difference || 0);
-  const rows = [['الافتتاحي', money(s.openingCount)], ['مقبوض نقداً', money(s.cashSales || 0)],
+  // R6-6: المبيعات بأرجلها والتقريب الفعلي من فواتير الوردية المرحّلة (لا صفر ثابت)، وأحداث الدرج وإعادة الطباعة
+  const rows = [['عدد الفواتير', String(s.invoices || 0)], ['إجمالي المبيعات', money(s.sales || 0)], Number(s.discounts) ? ['منها خصومات', money(s.discounts)] : null,
+    ['مبيعات بطاقة', money(s.cardSales || 0)], ['مبيعات آجلة', money(s.creditSales || 0)], ['تقريب النقد', money(s.rounding || 0)],
+    ['الافتتاحي', money(s.openingCount)], ['مقبوض نقداً', money(s.cashSales || 0)],
     Number(s.floats) ? ['تعزيز مستلم', money(s.floats)] : null, Number(s.drops) ? ['توريد من الدرج', `−${money(s.drops)}`] : null,
     Number(s.openingDifference) ? ['فرق الافتتاح', money(s.openingDifference)] : null,
-    ['المتوقع', s.expected === null ? '—' : money(s.expected)], ['المعدود', money(s.counted)], [d < 0 ? 'عجز' : d > 0 ? 'زيادة' : 'الفرق', money(Math.abs(d))]].filter(Boolean);
+    ['المتوقع', s.expected === null ? '—' : money(s.expected)], ['المعدود', money(s.counted)], [d < 0 ? 'عجز' : d > 0 ? 'زيادة' : 'الفرق', money(Math.abs(d))],
+    ['فتح الدرج بلا بيع', String(s.drawerOpens || 0)], ['إعادة طباعة إيصال', String(s.reprints || 0)]].filter(Boolean);
   printPurchaseDoc({ kind: 'receipt', title: 'تقرير إغلاق الوردية', meta: [['الوردية', s.number], ['نقطة البيع', registerName || '—'], ['الكاشير', s.openedBy?.name || '—'],
     ['الفتح', s.openedAt ? new Date(s.openedAt).toLocaleString('ar-LY', { timeZone: 'Africa/Tripoli' }) : '—'], ['الإغلاق', s.closedAt ? new Date(s.closedAt).toLocaleString('ar-LY', { timeZone: 'Africa/Tripoli' }) : '—']],
   head: ['البند', 'المبلغ'], rows, signs: h('p', {}, 'توقيع الكاشير ............') });

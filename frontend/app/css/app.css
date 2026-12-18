@@ -697,3 +697,11 @@ table.stack td.line[dir="ltr"] { text-align: end; }
   .qd-kc-uom, .qd-kc-uom tbody, .qd-kc-uom tr, .qd-kc-uom td { display: block; width: 100%; }
   .qd-kc-uom tr { border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); margin-bottom: var(--ds-space-2); padding: 6px 10px; }
 }
+/* R6-6 المبيعات: فاتورة المكتب */
+.qd-si-head { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-block: 12px; }
+.qd-si-lines td { vertical-align: top; }
+.qd-si-foot { display: grid; grid-template-columns: 1fr minmax(240px, 320px); gap: 24px; margin-top: 16px; }
+.qd-si-totals { display: flex; flex-direction: column; gap: 8px; }
+.qd-si-grand { display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--ds-border); font-size: 1.1rem; }
+.qd-si-pay { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-bottom: 8px; }
+@media (max-width: 720px) { .qd-si-foot { grid-template-columns: 1fr; } .qd-si-pay { grid-template-columns: 1fr; } }

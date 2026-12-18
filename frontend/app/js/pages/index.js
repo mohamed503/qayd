@@ -40,3 +40,4 @@ import './pos.js';
 import './pos-shift.js';
 import './price-lists.js';
 import './pos-admin.js';
+import './sales.js';

@@ -14,11 +14,11 @@ export const TABS = [
   },
   {
     key: 'sales', label: 'المبيعات', icon: 'shopping-bag',
-    permissions: ['orders.view', 'orders.create', 'customers.view', 'reservations.view', 'prices.view', 'prices.manage'],
+    permissions: ['orders.view', 'orders.create', 'customers.view', 'customers.manage', 'reservations.view', 'prices.view', 'prices.manage', 'sales.view', 'sales.create', 'sales.post'],
     sections: [
-      { key: 'sales-invoices', label: 'فواتير البيع', path: '#/sales/invoices', page: 'placeholder', batch: 'R6-6' },
+      { key: 'sales-invoices', label: 'فواتير البيع', path: '#/sales/invoices', page: 'sales-invoices', batch: 'R6-6', permissions: ['sales.view', 'sales.create', 'sales.post'] },
       { key: 'sales-returns', label: 'مرتجع المبيعات', path: '#/sales/returns', page: 'placeholder', batch: 'R6-7' },
-      { key: 'sales-customers', label: 'العملاء', path: '#/sales/customers', page: 'placeholder', batch: 'R6-8' },
+      { key: 'sales-customers', label: 'العملاء', path: '#/sales/customers', page: 'sales-customers', batch: 'R6-6', permissions: ['sales.view', 'sales.create', 'customers.view', 'customers.manage'] },
       { key: 'sales-reservations', label: 'الطلبات والحجوزات والتوصيل', path: '#/sales/reservations', page: 'placeholder', batch: 'R6-8 وR6-9' },
       { key: 'sales-reports', label: 'تقارير المبيعات', path: '#/sales/reports', page: 'placeholder', batch: 'R6-10' },
       { key: 'sales-price-lists', label: 'قوائم الأسعار', path: '#/sales/price-lists', page: 'price-lists', batch: 'R6-5', permissions: ['prices.view', 'prices.manage'] },
