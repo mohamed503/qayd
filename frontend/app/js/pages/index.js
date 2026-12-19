@@ -38,6 +38,7 @@ import './purchases-c.js';
 import './fx-feed.js';
 import './pos.js';
 import './pos-shift.js';
+import './sales-returns.js';
 import './price-lists.js';
 import './pos-admin.js';
 import './sales.js';

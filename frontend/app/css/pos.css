@@ -286,7 +286,6 @@ tr.qp-win td { background: var(--ds-ok-bg); }
 
 /* R6-7: المرتجع والاستبدال (pos-return.js) ورِجل رصيد الزبون في الدفع */
 .qp-paylegs.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-dialog.qd-dialog.qp-wide-dlg { max-width: 980px; }
 .qp-ret h2 { margin: 0 0 var(--ds-space-2); }
 .qp-ret .qp-banner { margin: 0 0 var(--ds-space-2); }
 .qp-retfind { display: flex; gap: var(--ds-space-2); align-items: stretch; margin: var(--ds-space-2) 0; }

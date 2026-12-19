@@ -14,10 +14,10 @@ export const TABS = [
   },
   {
     key: 'sales', label: 'المبيعات', icon: 'shopping-bag',
-    permissions: ['orders.view', 'orders.create', 'customers.view', 'customers.manage', 'reservations.view', 'prices.view', 'prices.manage', 'sales.view', 'sales.create', 'sales.post'],
+    permissions: ['orders.view', 'orders.create', 'customers.view', 'customers.manage', 'reservations.view', 'prices.view', 'prices.manage', 'sales.view', 'sales.create', 'sales.post', 'sales.return', 'returns.settings'],
     sections: [
       { key: 'sales-invoices', label: 'فواتير البيع', path: '#/sales/invoices', page: 'sales-invoices', batch: 'R6-6', permissions: ['sales.view', 'sales.create', 'sales.post'] },
-      { key: 'sales-returns', label: 'مرتجع المبيعات', path: '#/sales/returns', page: 'placeholder', batch: 'R6-7' },
+      { key: 'sales-returns', label: 'مرتجع المبيعات', path: '#/sales/returns', page: 'sales-returns', batch: 'R6-7', permissions: ['sales.return', 'sales.view', 'sales.create', 'sales.post', 'returns.settings'] },
       { key: 'sales-customers', label: 'العملاء', path: '#/sales/customers', page: 'sales-customers', batch: 'R6-6', permissions: ['sales.view', 'sales.create', 'customers.view', 'customers.manage'] },
       { key: 'sales-reservations', label: 'الطلبات والحجوزات والتوصيل', path: '#/sales/reservations', page: 'placeholder', batch: 'R6-8 وR6-9' },
       { key: 'sales-reports', label: 'تقارير المبيعات', path: '#/sales/reports', page: 'placeholder', batch: 'R6-10' },
@@ -41,7 +41,7 @@ export const TABS = [
     ],
   },
   {
-    key: 'inventory', label: 'المخزون', icon: 'boxes', permissions: ['inventory.view', 'catalog.view'],
+    key: 'inventory', label: 'المخزون', icon: 'boxes', permissions: ['inventory.view', 'catalog.view', 'returns.inspect'],
     sections: [
       { key: 'inventory-products', label: 'الأصناف', path: '#/inventory/products', page: 'products', batch: 'R6-2', permissions: ['catalog.view'] },
       { key: 'inventory-import', label: 'استيراد الأصناف', path: '#/inventory/import', page: 'catalog-import', batch: 'R6-4 الكتالوج', permissions: ['catalog.manage'] },
@@ -52,6 +52,7 @@ export const TABS = [
       { key: 'inventory-requests', label: 'الطلب من فرع', path: '#/inventory/requests', page: 'requests', batch: 'R6-2 الجزء ب', permissions: ['stock_requests.create', 'stock_requests.respond'] },
       { key: 'inventory-counts', label: 'الجرد', path: '#/inventory/counts', page: 'counts', batch: 'R6-2 الجزء ب', permissions: ['audit.count', 'audit.approve'] },
       { key: 'inventory-tracking', label: 'الدفعات والسيريال', path: '#/inventory/tracking', page: 'tracking', batch: 'R6-2 الجزء ب', permissions: ['inventory.view'] },
+      { key: 'inventory-inspection', label: 'فحص المرتجعات', path: '#/inventory/inspection', page: 'returns-inspection', batch: 'R6-7', permissions: ['returns.inspect'] },
       { key: 'inventory-writedown', label: 'تخفيض القيمة', path: '#/inventory/writedown', page: 'writedown', batch: 'R6-2 الجزء ب', permissions: ['inventory.adjust'] },
       { key: 'inventory-opening', label: 'بضاعة أول المدة', path: '#/inventory/opening', page: 'opening', batch: 'R6-2', permissions: ['inventory.adjust'] },
       { key: 'inventory-categories', label: 'شجرة الفئات', path: '#/inventory/categories', page: 'categories', batch: 'R6-1 T7', permissions: ['catalog.view'] },

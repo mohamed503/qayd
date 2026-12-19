@@ -330,7 +330,8 @@ registerPage('sales-invoices', (container) => {
     mount(page, [
       backTo('فواتير البيع', showList),
       h('div.qd-inv-head', {}, h('h1', {}, 'فاتورة بيع ', h('span.qd-code', { dir: 'ltr' }, inv.number || ''), ' ', chip('posted')),
-        h('div.qd-inv-wbtools', {}, printMenu((k) => printSale(inv, k)))),
+        h('div.qd-inv-wbtools', {}, printMenu((k) => printSale(inv, k)),
+          hasAny(['sales.return']) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => { window.location.hash = `#/sales/returns?invoice=${inv.id}`; } } }, 'مرتجع') : null)),
       h('div.qd-si-head', {}, info('التاريخ', inv.date), info('القناة', `${CHANNEL[inv.channel] || inv.channel}${inv.registerName ? ` · ${inv.registerName}` : ''}`),
         info('الزبون', inv.customerName || 'زبون نقدي'), info('الفرع', inv.branchName), Number(inv.credit) ? info('الاستحقاق', inv.dueDate) : null,
         info('المندوب', inv.repName || '—'), inv.marketerName ? info('المسوّق', inv.marketerName) : null, info('رحّلها', inv.cashier || '—')),
@@ -343,7 +344,7 @@ registerPage('sales-invoices', (container) => {
           Number(inv.rounding) ? info('تقريب النقد', money(inv.rounding)) : null, Number(inv.change) ? info('الباقي للزبون', money(inv.change)) : null),
         h('div.qd-si-totals', {}, info('المجموع', money(saleTotals(inv).subtotal)), Number(inv.discount) ? info('الخصم', `−${money(inv.discount)}`) : null,
           h('div.qd-si-grand', {}, h('span', {}, 'الإجمالي'), h('b', {}, `${money(inv.total)} د.ل`)),
-          h('p.qd-muted', {}, 'الفاتورة المرحّلة مختومة؛ تصحيحها بمرتجع المبيعات.'))),
+          h('p.qd-muted', {}, 'الفاتورة المرحّلة مختومة؛ تصحيحها بمرتجع المبيعات («مرتجع» أعلاه).'))),
     ]);
   }
 
