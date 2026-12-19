@@ -30,23 +30,25 @@ const GROUPS = {
   pos: [words('pos.approve pos.policies.manage pos.settings.manage prices.view prices.manage'), 5],
   // R6-6 (0098، P30): فواتير البيع والترحيل والمندوب وتجاوز الحد
   sales: [words('sales.view sales.create sales.post sales.set_rep sales.credit_override parties.assign_rep'), 6],
+  // R6-7 (0102، R23): المرتجع والفحص وسياسة المرتجع
+  returns: [words('sales.return returns.inspect returns.settings'), 3],
 };
 const ALL = Object.values(GROUPS).flatMap(([k]) => k);
 const UNBUILT = ['pharmacy', 'rental', 'integrations'].flatMap((g) => GROUPS[g][0]);
 const HIGH = words(`company.manage company.export members.invite members.suspend roles.manage coa.manage accounting.rules.manage templates.apply payroll.view payroll.manage payroll.approve
-  journal.post journal.reverse sales.post sales.credit_override periods.close periods.reopen writeoff.approve reservations.write_off fx.approve bank.reconcile approvals.manage integrations.manage devices.approve devices.transfer guests.export tracking.view payments.disburse`);
+  journal.post journal.reverse sales.post sales.credit_override sales.return returns.inspect periods.close periods.reopen writeoff.approve reservations.write_off fx.approve bank.reconcile approvals.manage integrations.manage devices.approve devices.transfer guests.export tracking.view payments.disburse`);
 const SCOPE = {
   register: words('pos.approve pos.sell pos.shift.open pos.shift.close_own pos.shift.close_any pos.discount pos.exchange pos.view stock.availability_others stock_requests.create catalog.view'),
   warehouse: words('inventory.view inventory.receive inventory.adjust inventory.dispose transfers.create transfers.approve audit.count audit.approve stock.lot_override stock_requests.respond procurement.receive procurement.return_draft'),
   company: words(`coa.manage periods.close periods.reopen payroll.view payroll.manage payroll.approve accounting.rules.manage templates.apply capabilities.manage integrations.manage
-    company.manage company.export members.suspend catalog.manage inventory.edit_catalog group.reports.view group.companies.create group.members.manage fx.feed_settings pos.policies.manage pos.settings.manage prices.manage`),
+    company.manage company.export members.suspend catalog.manage inventory.edit_catalog group.reports.view group.companies.create group.members.manage fx.feed_settings pos.policies.manage pos.settings.manage prices.manage returns.settings`),
 };
 const READ = ALL.filter((k) => /\.(view|export)$/.test(k)).concat('reports.finance', 'stock.availability_others');
 const sorted = (a) => [...a].sort();
 
-test('P1 123 مفتاحاً بأسمائها ونطاقها وخطرها، وإقلاع بمفتاح مجهول يفشل', async () => {
+test('P1 126 مفتاحاً بأسمائها ونطاقها وخطرها، وإقلاع بمفتاح مجهول يفشل', async () => {
   for (const [g, [keys, n]] of Object.entries(GROUPS)) assert.equal(keys.length, n, g);
-  assert.equal(new Set(ALL).size, 123); // R6-4C: 106 + 6، R6-5: + 5، R6-6: + 6
+  assert.equal(new Set(ALL).size, 126); // R6-4C: 106 + 6، R6-5: + 5، R6-6: + 6، R6-7: + 3
   const { name, su } = await database({ seeded: false });
   const rows = (await su.query('SELECT * FROM app.permissions')).rows;
   const keys = (f) => sorted(rows.filter(f).map((r) => r.key));
@@ -57,7 +59,7 @@ test('P1 123 مفتاحاً بأسمائها ونطاقها وخطرها، وإ�
   assert.deepEqual(keys((r) => r.when_read_only), sorted([...READ, 'pos.shift.close_own']));
   assert.deepEqual(keys((r) => r.when_suspended), ['company.export']);
   for (const [s, list] of Object.entries(SCOPE)) assert.deepEqual(keys((r) => r.finest_scope === s), sorted(list), s);
-  assert.equal(keys((r) => r.finest_scope === 'branch').length, 123 - Object.values(SCOPE).flat().length); // R6-4C: 106 + 6، R6-5: + 5، R6-6: + 6 بالفرع
+  assert.equal(keys((r) => r.finest_scope === 'branch').length, 126 - Object.values(SCOPE).flat().length); // R6-4C: 106 + 6، R6-5: + 5، R6-6: + 6 بالفرع، R6-7: + 2 بالفرع و1 بالشركة
   assert.ok(rows.filter((r) => /^(customers|members|roles|payroll|coa|journal|company|periods)\./.test(r.key)).every((r) => !r.by_activity));
   assert.ok(rows.filter((r) => /^(pos|inventory|orders|reservations)\./.test(r.key)).every((r) => r.by_activity));
   const sod = (await su.query('SELECT permission_a || $1 || permission_b AS p, level FROM app.sod_rules ORDER BY 1', [' x '])).rows;
@@ -98,8 +100,8 @@ test('P2 القوالب الثمانية كما كُتبت، وفرقها عن r
   const legacy = (r) => Object.entries(DEFAULT_ROLE_PERMISSIONS[r]).filter(([, v]) => v).map(([k]) => k);
   // R6-4C (0088): المفاتيح الوظيفية للمشتريات في القوالب (C10)
   const proc = words('procurement.order procurement.receive procurement.invoice procurement.landed_cost procurement.return_draft');
-  assert.deepEqual(T.company_manager, sorted([...legacy('manager'), ...reads, ...reserve, 'reservations.record_collection', ...others, 'stock_requests.respond', ...proc, 'fx.feed_settings', ...words('pos.approve pos.policies.manage pos.settings.manage prices.view prices.manage'), ...GROUPS.sales[0]])); // R6-5: + 5، R6-6: + 6
-  assert.deepEqual(T.accountant, sorted([...legacy('accountant'), 'branches.view', 'invoices.view', 'reservations.view', 'procurement.invoice', 'procurement.landed_cost', 'procurement.return_draft', 'fx.feed_settings', 'sales.view', 'sales.post'])); // R6-6: عرض الفواتير وترحيلها
+  assert.deepEqual(T.company_manager, sorted([...legacy('manager'), ...reads, ...reserve, 'reservations.record_collection', ...others, 'stock_requests.respond', ...proc, 'fx.feed_settings', ...words('pos.approve pos.policies.manage pos.settings.manage prices.view prices.manage'), ...GROUPS.sales[0], ...GROUPS.returns[0]])); // R6-5: + 5، R6-6: + 6، R6-7: + 3
+  assert.deepEqual(T.accountant, sorted([...legacy('accountant'), 'branches.view', 'invoices.view', 'reservations.view', 'procurement.invoice', 'procurement.landed_cost', 'procurement.return_draft', 'fx.feed_settings', 'sales.view', 'sales.post', 'sales.return'])); // R6-6: عرض الفواتير وترحيلها، R6-7: مرتجع المكتب
   assert.deepEqual(T.cashier, sorted([...legacy('staff'), ...reads, ...others]));
   assert.deepEqual(legacy('owner').filter((k) => !T.owner.includes(k)), ['rbac.manage']); // توزع على members.* وroles.manage
   assert.ok(['members.invite', 'members.suspend', 'roles.manage'].every((k) => T.owner.includes(k)));
@@ -107,8 +109,8 @@ test('P2 القوالب الثمانية كما كُتبت، وفرقها عن r
   assert.deepEqual(T.branch_manager, sorted([...words(`catalog.view customers.view customers.manage orders.view orders.create orders.manage orders.refund invoices.view invoices.create payments.collect
     inventory.view inventory.receive inventory.adjust transfers.create transfers.approve audit.count procurement.view logistics.view expenses.create branches.view pos.view
     pos.sell pos.shift.open pos.shift.close_own pos.shift.close_any pos.discount pos.exchange reservations.record_collection stock_requests.respond`), ...reserve, ...others, ...proc, 'procurement.return',
-    'pos.approve', 'prices.view', ...GROUPS.sales[0]])); // R6-5: موافقة المشرف وعرض الأسعار، R6-6: البيع كله
-  assert.deepEqual(T.warehouse_keeper, sorted(words('catalog.view inventory.view inventory.receive transfers.create audit.count stock_requests.respond procurement.receive procurement.return_draft').concat(others)));
+    'pos.approve', 'prices.view', ...GROUPS.sales[0], ...GROUPS.returns[0]])); // R6-5: موافقة المشرف وعرض الأسعار، R6-6: البيع كله، R6-7: المرتجع والفحص والسياسة
+  assert.deepEqual(T.warehouse_keeper, sorted(words('catalog.view inventory.view inventory.receive transfers.create audit.count stock_requests.respond procurement.receive procurement.return_draft returns.inspect').concat(others))); // R6-7: فحص المرتجعات
   assert.deepEqual(T.purchasing_officer, sorted(words(`catalog.view inventory.view branches.view stock.availability_others procurement.view procurement.order procurement.receive
     procurement.invoice procurement.landed_cost procurement.return procurement.return_draft procurement.manage_suppliers`))); // R6-4C: دور جديد
   assert.deepEqual(T.reservations_officer, sorted(words('catalog.view customers.view customers.manage inventory.view branches.view').concat(reserve, others)));

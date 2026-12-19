@@ -16,10 +16,13 @@ export const ADDITIONS = {
     // R6-5 (0093): مفاتيح نقطة البيع الإدارية وقوائم الأسعار
     + ' pos.approve pos.policies.manage pos.settings.manage prices.manage prices.view'
     // R6-6 (0098): البيع والمندوب
-    + ' sales.view sales.create sales.post sales.set_rep sales.credit_override parties.assign_rep',
+    + ' sales.view sales.create sales.post sales.set_rep sales.credit_override parties.assign_rep'
+    // R6-7 (0102): المرتجع والفحص وسياسة المرتجع
+    + ' sales.return returns.inspect returns.settings',
   accountant: 'branches.view invoices.view reservations.view'
     + ' fx.feed_settings procurement.invoice procurement.landed_cost procurement.return_draft' // R6-4C
-    + ' sales.view sales.post', // R6-6 (0098)
+    + ' sales.view sales.post' // R6-6 (0098)
+    + ' sales.return', // R6-7 (0102)
   cashier: 'branches.view invoices.view pos.view stock.availability_others stock_requests.create',
 };
 export const DEFAULTS = { currency: 'LYD', timezone: 'Africa/Tripoli' };

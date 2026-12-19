@@ -17,7 +17,7 @@ const START = async () => {
 const last = async (app, action = null) => (await app.su.query('SELECT * FROM app.audit_events ORDER BY tx DESC, (action = $1) DESC NULLS LAST, id DESC LIMIT 1', [action])).rows[0];
 const version = async (app, t, id) => (await app.su.query(`SELECT version FROM app.${t} WHERE id = $1`, [id])).rows[0].version;
 
-test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي + 12 للجزء ب من المحاسبة + 11 لتسوية المصرف + 7 لفاتورة الشراء + 12 للكتالوج الاحترافي + 16 لنقطة البيع وقوائم الأسعار + 11 للبيع) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
+test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج + 4 للمخزون + 2 للتخفيض + 8 للحجوزات + 9 للتحويل والجرد + 8 للدفعات والبدائل + 7 لطلبات الفروع + 12 لمحرك القيود + 12 للقبض والصرف + 4 للعملات + 9 للموافقات والمصروفات والرواتب + 5 للفترات + 1 للافتتاح + 3 للفروع والمخازن ونقاط البيع + 3 لمسودات أول المدة + 2 للبراند + 7 للقطع ومسودات المناقلة والطلب + 6 لمسودات القيد والافتتاح + 1 لإلغاء البُعد الإلزامي + 12 للجزء ب من المحاسبة + 11 لتسوية المصرف + 7 لفاتورة الشراء + 12 للكتالوج الاحترافي + 16 لنقطة البيع وقوائم الأسعار + 11 للبيع + 9 للمرتجع) عبر HTTP: أثر واحد، نتيجة بمرجعها، إعادة بلا أثر، وسطر تدقيق أو سجل أمني', async () => {
   const app = await START();
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
@@ -459,6 +459,22 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(tillS, 'pos.reprint', { shift: shS.id, invoice: soldS.id }, { action: 'pos_receipt_reprinted', entity: 'pos_event' });
   await run(tillS, 'pos.open_drawer', { shift: shS.id, reason: 'فكّة C1' }, { action: 'pos_drawer_opened', entity: 'pos_event' });
   await run(tillS, 'pos.quick_customer', { name: 'زبون سريع C1', phone: '0927000123' }, { action: 'party_created', entity: 'party' });
+  // R6-7: المرتجع — السياسة وقابلية الإرجاع، ومرتجع المكتب (حفظ وترحيل وحذف)، والفحص، ومرتجع الكاشير واستبداله وطلب موافقته
+  await run(boss, 'returns.set_policy', { return_days: 30, exchange_days: null }, { action: 'return_policy_set', entity: 'return_policy' });
+  await run(boss, 'returns.set_returnable', { product: pS.id, returnable: true }, { action: 'returnable_set', entity: 'returnable' });
+  const srX = await run(boss, 'sales.return_save', { branch: ID.branch(1), warehouse: W, invoice: siX.id, date: dayX, lines: [{ line: 1, qty: 1 }], refund: 'cash', cash_treasury: tX.id },
+    { action: 'sales_return_saved', entity: 'sales_return' });
+  await run(boss, 'sales.return_post', { return: srX.id, version: 1 }, { action: 'sales_return_posted', entity: 'sales_return' });
+  const sr2X = must(await boss.run('sales.return_save', { branch: ID.branch(1), warehouse: W, invoice: siX.id, date: dayX, lines: [] }), 200).body.result;
+  await run(boss, 'sales.return_delete', { return: sr2X.id, version: 1 }, { action: 'sales_return_deleted', entity: 'sales_return' });
+  await run(boss, 'returns.inspect', { return: srX.id, line: 1, qty: 1, decision: 'sound' }, { action: 'return_inspected', entity: 'return_inspection' });
+  await run(tillS, 'pos.request_return_approval', { shift: shS.id, action: 'return_without_invoice', return: { customer: pX.id, lines: [{ variant: vS, qty: 1 }], refund: 'store_credit' } },
+    { action: 'pos_approval_requested', entity: 'pos_approval_token' });
+  const qS2 = must(await devS.post('/pos/quote', { cart: cartS }), 200).body;
+  await run(tillS, 'pos.exchange', { shift: shS.id, return: { invoice: soldS.id, lines: [{ line: 1, qty: 1 }] }, cart: cartS, fingerprint: qS2.fingerprint, pay: {} },
+    { action: 'sales_exchanged', entity: 'sales_return' });
+  const sold2S = must(await tillS.run('pos.checkout', { shift: shS.id, cart: cartS, fingerprint: qS2.fingerprint, pay: { cash: 10 } }), 200).body.result;
+  await run(tillS, 'pos.return', { shift: shS.id, invoice: sold2S.id, lines: [{ line: 1, qty: 1 }] }, { action: 'sales_return_posted', entity: 'sales_return' });
   must(await tillS.run('pos.close_shift', { shift: shS.id, count: 10 }), 200); // وردية مفتوحة تمنع إقفال الفترة
   // R5-8: بند افتتاح (عربون حجز: بلا طرف ولا خزينة)
   await run(boss, 'opening.post', { event: 'opening_customer_deposit', branch: ID.branch(1), date: dayX, amount: 5, description: 'عربون افتتاحي C1' }, { action: 'journal_opening_posted', entity: 'journal_entry' });
