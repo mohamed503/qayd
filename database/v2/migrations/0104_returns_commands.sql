@@ -485,15 +485,26 @@ BEGIN
 END $$;
 
 -- البوابات: كل سياسة لازمة تمر بسياسة الدور ثم موافقة من القائمة مربوطة ببصمة المرتجع (sales_gate من R6-6 بلا سقف خصم).
+-- الرفض يحمل اسم السياسة في HINT (APPROVAL_REQUIRED + return_late مثلاً) لتطلب الشاشة موافقة تلك السياسة بعينها.
 CREATE FUNCTION app_private.return_gates(p_prep jsonb, p_approvals jsonb, p_register uuid) RETURNS void
 LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, app, pg_temp AS $$
-DECLARE g jsonb;
+DECLARE
+  g jsonb;
+  v_d text;
 BEGIN
   IF jsonb_typeof(coalesce(p_approvals, '[]')) <> 'array' THEN
     PERFORM app_private.invalid('approvals');
   END IF;
   FOR g IN SELECT jsonb_array_elements(p_prep -> 'gates') LOOP
-    PERFORM app_private.sales_gate(g ->> 'action', (g ->> 'value')::numeric, decode(p_prep ->> 'fingerprint', 'hex'), coalesce(p_approvals, '[]'), p_register, NULL);
+    BEGIN
+      PERFORM app_private.sales_gate(g ->> 'action', (g ->> 'value')::numeric, decode(p_prep ->> 'fingerprint', 'hex'), coalesce(p_approvals, '[]'), p_register, NULL);
+    EXCEPTION WHEN SQLSTATE 'QDSTA' THEN
+      GET STACKED DIAGNOSTICS v_d = PG_EXCEPTION_DETAIL;
+      IF v_d IN ('APPROVAL_REQUIRED', 'POLICY_DENIED') THEN
+        RAISE EXCEPTION 'return gate' USING ERRCODE = 'QDSTA', DETAIL = v_d, HINT = g ->> 'action';
+      END IF;
+      RAISE;
+    END;
   END LOOP;
 END $$;
 

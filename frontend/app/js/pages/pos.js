@@ -1,7 +1,7 @@
 // نقطة البيع ← الكاشير (R6-5، P20 وP24–P34): شاشة الكاشير الاحترافية على أساس V12 مربوطة بالخادم.
 // داخل التطبيق (#/pos بجلسة مستخدم): تسجيل هذا المتصفح جهازاً برمز من الإدارة، ثم فتح الشاشة.
 // على جهاز مسجَّل: شاشة بملء الشاشة بلا تبويبات التطبيق، قفل بالاسم والرمز السري (6 أرقام)، ثم البيع والوردية.
-// التسعير كله من الخادم (pos/quote بعد كل تغيير)، فلا تحسب الشاشة سعراً. والمرتجع في R6-7.
+// التسعير كله من الخادم (pos/quote بعد كل تغيير)، فلا تحسب الشاشة سعراً. والمرتجع والاستبدال من «أدوات» (R6-7، pos-return.js).
 // R6-6 (P25–P26): الزبون والزبون السريع، والدفع نقداً وبطاقة وآجلاً وتقسيماً مع تقريب النقد، والبيع ببصمة السلة،
 // والإيصال 80mm وإعادة طباعته «نسخة رقم n» بموافقة، وفتح الدرج بلا بيع بسبب وموافقة.
 import { h, mount } from '../dom.js';
@@ -16,6 +16,7 @@ import { printPurchaseDoc } from '../print-doc.js';
 import { printSale } from '../sales-doc.js';
 import { readyDevice, enrollDevice, signInDevice, forgetDevice, POS, posCommandPath } from '../pos-device.js';
 import { posError, SOURCE, calcEval, tintOf, DENOMS, countForm, countValue, setMyPin } from './pos-common.js';
+import { returnFlow } from './pos-return.js';
 
 const r3 = (n) => Math.round(Number(n) * 1000) / 1000;
 const num = (v) => {
@@ -331,7 +332,7 @@ class Terminal {
       st.settings?.scale_enabled ? mi(() => this.readScale(), 'scale', 'قراءة الميزان', h('span.st', {}, 'Web Serial')) : null,
       mi(() => { st.sound = !st.sound; toast(st.sound ? 'صوت المسح مفعّل' : 'صوت المسح صامت'); }, 'bell', 'صوت المسح', h(`span.st${st.sound ? '.on' : ''}`, {}, st.sound ? 'مفعّل' : 'صامت')),
       h('hr'),
-      mi(() => {}, 'receipt', 'المرتجع والاستبدال', h('span.later', {}, 'R6-7'), { disabled: true, cls: '.soon' }));
+      mi(() => returnFlow(this), 'receipt', 'المرتجع والاستبدال', h('span.st', {}, 'بالفاتورة أو بلا فاتورة'), { disabled: !this.shift() }));
   }
 
   paintBanner() {
@@ -863,9 +864,9 @@ class Terminal {
   }
 
   // ── الموافقة اللحظية: طلب من الخادم، ثم رمز المشرف على هذا الجهاز أو رمز من جواله ──
-  /** يعيد { request, code } أو null عند الإلغاء. ask: حمولة pos.request_approval. */
-  async approval(ask, label, valueText) {
-    const req = await this.op('pos.request_approval', ask);
+  /** يعيد { request, code } أو null عند الإلغاء. ask: حمولة pos.request_approval (أو type آخر: pos.request_return_approval للمرتجع). */
+  async approval(ask, label, valueText, type = 'pos.request_approval') {
+    const req = await this.op(type, ask);
     if (!req.result?.id) {
       if (req.error) toast(posError(req.error), { kind: 'error' });
       return null;
@@ -1116,8 +1117,15 @@ class Terminal {
     st.cart.customer = c?.id || null;
     st.cart.customerName = c?.name;
     st.cart.customerAvail = c ? r3(Number(c.credit_limit || 0) - Number(c.balance || 0)) : undefined;
+    st.cart.customerSC = undefined;
     this.dropApproval('تغيّر الزبون');
     this.changed();
+    // R6-7: رصيد الزبون الدائن (من المرتجعات) يظهر رِجلاً في الدفع
+    if (c?.id) {
+      get(`${POS}/customers/${c.id}/credit`).then((r) => {
+        if (st.cart.customer === c.id) { st.cart.customerSC = Number(r.body.store_credit || 0); this.paintCart(); }
+      }).catch(() => {});
+    }
   }
 
   async pickCustomer() {
@@ -1204,7 +1212,8 @@ class Terminal {
     if (kind === 'credit' && !st.cart.customer) { toast('الآجل يحتاج زبوناً. اختر الزبون أولاً', { kind: 'error' }); return; }
     const total = Number(st.quote.total);
     const legs = await openDialog((panel, close) => {
-      const raw = { cash: '', card: kind === 'card' ? String(total) : '', credit: kind === 'credit' ? String(total) : '' };
+      const raw = { cash: '', card: kind === 'card' ? String(total) : '', credit: kind === 'credit' ? String(total) : '', store: '' };
+      const scAvail = st.cart.customer && Number(st.cart.customerSC) > 0 ? Number(st.cart.customerSC) : 0;
       let at = kind === 'card' || kind === 'credit' ? kind : 'cash';
       const ins = {};
       const sum = h('div.qp-paysum', { 'aria-live': 'polite' });
@@ -1216,13 +1225,15 @@ class Terminal {
       const calc = () => {
         const card = r3(num(raw.card));
         const credit = r3(num(raw.credit));
+        const sc = r3(num(raw.store));
         const tend = r3(num(raw.cash));
-        const dueCash = r3(total - card - credit);
+        const dueCash = r3(total - card - credit - sc);
         const cash = dueCash > 0 ? this.roundCash(dueCash) : dueCash;
-        return { card, credit, tend, dueCash, cash, rest: r3(cash - tend), change: r3(tend - cash) };
+        return { card, credit, sc, tend, dueCash, cash, rest: r3(cash - tend), change: r3(tend - cash) };
       };
       const why = (c) => {
-        if (c.dueCash < 0) return 'البطاقة والآجل معاً أكثر من الإجمالي';
+        if (c.dueCash < 0) return 'البطاقة والآجل والرصيد معاً أكثر من الإجمالي';
+        if (c.sc > scAvail) return `رصيد الزبون ${money(scAvail)} فقط`;
         if (c.credit > 0 && !st.cart.customer) return 'الآجل يحتاج زبوناً';
         if (c.cash <= 0 && c.tend > 0) return 'لا نقد مستحق، فامسح مبلغ النقد';
         return '';
@@ -1251,7 +1262,8 @@ class Terminal {
       const press = (k) => {
         if (k === 'due') {
           const c = calc();
-          raw[at] = String(at === 'cash' ? Math.max(0, c.cash) : r3(Math.max(0, total - (at === 'card' ? c.credit : c.card))));
+          const others = { card: c.credit + c.sc, credit: c.card + c.sc, store: c.card + c.credit }[at];
+          raw[at] = String(at === 'cash' ? Math.max(0, c.cash) : r3(Math.max(0, at === 'store' ? Math.min(scAvail, total - others) : total - others)));
         } else raw[at] = k === '⌫' ? raw[at].slice(0, -1) : k === 'C' ? '' : clean(raw[at] + k);
         ins[at].value = raw[at];
         ins[at].focus();
@@ -1260,12 +1272,13 @@ class Terminal {
       const finish = () => {
         const c = calc();
         if (why(c) || c.rest > 0) return;
-        close({ cash: c.cash > 0 ? c.tend : 0, card: c.card, credit: c.credit });
+        close({ cash: c.cash > 0 ? c.tend : 0, card: c.card, credit: c.credit, store_credit: c.sc });
       };
       panel.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(); } });
       const keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '⌫'];
       mount(panel, [h('h2', {}, 'الدفع'),
-        h('div.qp-paylegs', {}, field('cash', 'نقد مدفوع'), field('card', 'بطاقة'), field('credit', st.cart.customer ? `آجل على ${st.cart.customerName || 'الزبون'}` : 'آجل (يحتاج زبوناً)')),
+        h(`div.qp-paylegs${scAvail ? '.four' : ''}`, {}, field('cash', 'نقد مدفوع'), field('card', 'بطاقة'), field('credit', st.cart.customer ? `آجل على ${st.cart.customerName || 'الزبون'}` : 'آجل (يحتاج زبوناً)'),
+          scAvail ? field('store', `رصيد الزبون (${money(scAvail)})`) : null),
         h('div.qp-paybody', {}, h('div.np2.qp-paypad', {}, ...keys.map((k) => h('button', { type: 'button', 'aria-label': k === '⌫' ? 'حذف رقم' : k, on: { click: () => press(k) } }, k)),
           h('button.m', { type: 'button', on: { click: () => press('C') } }, 'مسح'), h('button.m', { type: 'button', on: { click: () => press('due') } }, 'المستحق')), sum),
         err,
@@ -1285,7 +1298,8 @@ class Terminal {
     const q = st.quote;
     if (!s || !q || !this.fresh()) { toast('تغيّرت السلة، فأعد الدفع بعد التسعير', { kind: 'error' }); this.requote(); return; }
     const approvals = st.approval ? [{ request: st.approval.request, code: st.approval.code }] : [];
-    const payload = () => ({ shift: s.id, cart: this.cartPayload(), fingerprint: q.fingerprint, pay: { cash: legs.cash, card: legs.card, credit: legs.credit }, approvals });
+    const payload = () => ({ shift: s.id, cart: this.cartPayload(), fingerprint: q.fingerprint,
+      pay: { cash: legs.cash, card: legs.card, credit: legs.credit, ...(legs.store_credit > 0 ? { store_credit: legs.store_credit } : {}) }, approvals });
     st.paying = true;
     this.paintCart();
     try {

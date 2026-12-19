@@ -95,6 +95,21 @@ const REASON = {
   FUTURE_DATE: 'التاريخ في المستقبل.',
   LINE_INVALID: 'سطر غير صحيح.',
   REP_OVERLAP: 'فترة المندوب تتداخل مع تعيين قائم للزبون.',
+  // R6-7: المرتجع والاستبدال والفحص
+  RETURN_QTY_EXCEEDED: 'الكمية أكبر من المتبقي للإرجاع من هذا السطر.',
+  RETURN_EXCEEDS_INVOICE: 'مجموع المرتجعات يتجاوز صافي الفاتورة.',
+  RETURN_OTHER_BRANCH: 'الفاتورة من فرع آخر لا صلاحية لك فيه.',
+  RETURN_COST_UNKNOWN: 'لا تكلفة معروفة للصنف في هذا المخزن، فلا يُقبل بلا فاتورة.',
+  RETURN_POSTED: 'المرتجع مرحّل، فلا يُعدَّل.',
+  ALREADY_POSTED: 'المستند مرحّل من قبل.',
+  SERIAL_NOT_SOLD_HERE: 'الرقم التسلسلي لم يُبع بهذه الفاتورة.',
+  SERIAL_REQUIRED: 'اختر الأرقام التسلسلية المرتجعة.',
+  LOT_NEEDS_INVOICE: 'الصنف بتشغيلات، فيُرجع بفاتورته فقط.',
+  NO_INVOICE_CREDIT_ONLY: 'المرتجع بلا فاتورة رصيدٌ للزبون لا نقد.',
+  STORE_CREDIT_SHORT: 'رصيد الزبون أقل من المطلوب.',
+  INSPECT_QTY_EXCEEDED: 'الكمية أكبر مما ينتظر الفحص.',
+  WRITEDOWN_EXCEEDED: 'التخفيض أكبر من قيمة الكمية.',
+  LINE_REPEATED: 'السطر مكرر.',
 };
 const CODE = {
   PIN_REQUIRED: 'انتهت جلسة الكاشير. ادخل باسمك ورمزك.',
@@ -192,6 +207,8 @@ export const ACTION = {
   line_discount: 'خصم سطر', invoice_discount: 'خصم الفاتورة', manual_price: 'تعديل السعر يدوياً', below_cost: 'بيع تحت التكلفة', void_cart: 'إلغاء السلة',
   open_drawer: 'فتح الدرج بلا بيع', reprint: 'إعادة طباعة', close_difference: 'فرق إغلاق', cash_move: 'حركة صندوق', credit_over_limit: 'آجل فوق الحد',
   return_without_invoice: 'مرتجع بلا فاتورة', opening_difference: 'فرق افتتاح',
+  // R6-7
+  return_late: 'مرتجع خارج المهلة', return_non_returnable: 'إرجاع صنف لا يُرجع', refund_card_as_cash: 'رد مدفوع البطاقة نقداً',
 };
 
 /** نافذة تعيين رمزي السري (6 أرقام) بأمر pins.set. */

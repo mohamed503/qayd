@@ -92,7 +92,10 @@ export const POS_REASONS = new Set(['SHIFT_ALREADY_OPEN', 'CASHIER_HAS_SHIFT', '
   'ASSIGNMENT_INACTIVE', 'NO_PRICE', 'CODE_UNKNOWN', 'SCALE_PLU_UNKNOWN', 'NAME_TAKEN']);
 // R6-6: البيع (سبب مسمّى تعرضه شاشة الكاشير وفاتورة المكتب برسالته)
 export const SALES_REASONS = new Set(['QUOTE_STALE', 'CUSTOMER_REQUIRED', 'CREDIT_LIMIT', 'INSUFFICIENT_STOCK', 'NOT_AVAILABLE', 'NO_TERMINAL',
-  'TERMINAL_INVALID', 'INVOICE_POSTED', 'REP_OVERLAP', 'RESERVATION_CLOSED', 'SERIAL_NOT_IN_STOCK', 'BELOW_RESERVED']);
+  'TERMINAL_INVALID', 'INVOICE_POSTED', 'REP_OVERLAP', 'RESERVATION_CLOSED', 'SERIAL_NOT_IN_STOCK', 'BELOW_RESERVED',
+  // R6-7: المرتجع والاستبدال والفحص ورصيد الزبون
+  'RETURN_QTY_EXCEEDED', 'RETURN_EXCEEDS_INVOICE', 'RETURN_OTHER_BRANCH', 'RETURN_COST_UNKNOWN', 'RETURN_POSTED', 'SERIAL_NOT_SOLD_HERE',
+  'STORE_CREDIT_SHORT', 'INSPECT_QTY_EXCEEDED', 'WRITEDOWN_EXCEEDED', 'ALREADY_POSTED']);
 
 /** أي خطأ ⇒ رمز من الجدول وتفاصيل آمنة. غير المعروف INTERNAL بلا تفاصيل. command: أخطاء قيود القاعدة ترد برمزها. */
 export function classify(err, { command = false } = {}) {
@@ -129,7 +132,11 @@ export function classify(err, { command = false } = {}) {
   if (code === 'STATE_CONFLICT' && ['TRACKED_COUNT_NEEDS_FREEZE', 'REQUEST_LIMIT', 'BRANCH_NOT_SHARING', 'SUPPLIER_NO_WAREHOUSE',
     'BASE_UNIT_LOCKED', 'DUPLICATE_NAME', 'FIELD_LIMIT', 'IMPORT_CHANGED', 'IMPORT_HAS_ERRORS'].includes(detail)) return { code, details: { reason: detail } };
   // R6-3: أسباب الفترات والقيود؛ HINT يميّز ما يجمعه DETAIL (الفترة المقفلة نهائياً أو مبدئياً أو قفل الفرع).
-  if (code === 'STATE_CONFLICT' && (POS_REASONS.has(detail) || SALES_REASONS.has(detail))) return { code, details: { reason: detail } };
+  // R6-7: بوابة المرتجع تسمّي سياستها في HINT (return_late…) لتطلب الشاشة الموافقة الصحيحة.
+  if (code === 'STATE_CONFLICT' && (POS_REASONS.has(detail) || SALES_REASONS.has(detail))) {
+    const action = /^[a-z_]{3,40}$/.test(String(err.hint ?? '')) ? String(err.hint) : null;
+    return { code, details: { reason: detail, ...(action ? { action } : {}) } };
+  }
   if (code === 'STATE_CONFLICT' && ACCOUNTING_REASONS.has(detail)) {
     const m = /^([A-Z_]+)(?::(\d+))?$/.exec(String(err.hint ?? ''));
     return { code, details: { reason: m ? m[1] : detail, ...(m?.[2] ? { line: Number(m[2]) } : {}) } };
