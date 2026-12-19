@@ -144,6 +144,14 @@ export const COMPANY_READS = {
     filters: [{ name: 'variant', type: 'uuid' }, { name: 'unit', type: 'text' }, { name: 'customer', type: 'uuid' }, { name: 'branch', type: 'uuid' }, { name: 'date', type: 'date' }] },
   '/api/v2/companies/{id}/sales-customers': { permissions: ['sales.view', 'sales.create', 'customers.view', 'customers.manage'], scope: 'any', fn: 'app.list_sales_customers', page: 100, query: 'q' },
   '/api/v2/companies/{id}/sales-customers/{party}': { permissions: ['sales.view', 'sales.create', 'customers.view', 'customers.manage'], scope: 'any', fn: 'app.read_sales_customer', page: 1, param: 'party' },
+  // R6-7 المرتجعات: الفاتورة للمرتجع بالمعرّف أو الرقم، والقائمة والتفصيل، وما في مخزن الفحص، والسياسة وقابلية الإرجاع.
+  '/api/v2/companies/{id}/return-invoice': { permissions: ['sales.return', 'sales.view'], scope: 'any', fn: 'app.read_return_invoice', page: 1, filters: [{ name: 'q', type: 'text' }] },
+  '/api/v2/companies/{id}/sales-returns': { permissions: ['sales.return', 'sales.view', 'sales.create', 'sales.post', 'returns.inspect'], scope: 'any', fn: 'app.list_sales_returns', page: 100, query: 'q',
+    filters: [{ name: 'status', type: 'text', match: /^(draft|posted)$/ }, { name: 'channel', type: 'text', match: /^(pos|office)$/ }, { name: 'kind', type: 'text', match: /^(invoice|no_invoice|exchange)$/ },
+      { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
+  '/api/v2/companies/{id}/sales-returns/{return}': { permissions: ['sales.return', 'sales.view', 'sales.create', 'sales.post', 'returns.inspect'], scope: 'any', fn: 'app.read_sales_return', page: 1, param: 'return' },
+  '/api/v2/companies/{id}/quarantine': { permissions: ['returns.inspect'], scope: 'any', fn: 'app.list_quarantine', page: 0, filters: [{ name: 'branch', type: 'uuid' }] },
+  '/api/v2/companies/{id}/return-settings': { permissions: ['returns.settings', 'sales.return', 'pos.sell'], scope: 'any', fn: 'app.read_return_settings', page: 1 },
   '/api/v2/companies/{id}/price-preview': { permissions: ['prices.view'], scope: 'branch', fn: 'app.preview_price', page: 0,
     filters: [{ name: 'variant', type: 'uuid' }, { name: 'unit', type: 'text' }, { name: 'customer', type: 'uuid' }, { name: 'branch', type: 'uuid' }, { name: 'date', type: 'date' }] },
   // العملات (R5-05)

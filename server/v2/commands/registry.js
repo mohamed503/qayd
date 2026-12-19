@@ -149,7 +149,13 @@ const cartLine = object({ variant: uuid, unit: optional(text(1, 20)), qty: posit
   serials: optional(list(text(1, 64), 200)) });
 export const posCart = object({ lines: list(cartLine, 200), discount: optional(pct), customer: optional(uuid) });
 const POS_ACTIONS = ['line_discount', 'invoice_discount', 'manual_price', 'below_cost', 'void_cart', 'open_drawer', 'reprint', 'close_difference', 'cash_move',
-  'credit_over_limit', 'return_without_invoice'];
+  'credit_over_limit', 'return_without_invoice', 'return_late', 'return_non_returnable', 'refund_card_as_cash'];
+// R6-7: سطر المرتجع بفاتورة (رقم سطرها والكمية بوحدته والقطع) أو بلا فاتورة (متغير ووحدة وكمية)
+const returnLine = (v, f) => (v && typeof v === 'object' && Object.hasOwn(v, 'line')
+  ? object({ line: int(1, 500), qty: positive, serials: optional(list(text(1, 64), 200)) })(v, f)
+  : object({ variant: uuid, unit: optional(text(1, 20)), qty: positive })(v, f));
+const returnBody = { invoice: optional(uuid), customer: optional(uuid), lines: list(returnLine, 200), refund: optional(oneOf('cash', 'store_credit')) };
+const RETURN_ACTIONS = ['return_without_invoice', 'return_late', 'return_non_returnable', 'refund_card_as_cash'];
 /** رمز الموافقة: 6 أرقام حتمية من (المفتاح، الشركة، معرّف العملية)، فإعادة الأمر تعيد الرمز نفسه، ولا يُخزَّن إلا بصمته مع الطلب. */
 export const approvalCode = (hmacKey, companyId, operationId) => String(keyed(hmacKey, 'pos-approval', `${companyId}:${operationId}`).readUInt32BE(0) % 1000000).padStart(6, '0');
 export const approvalHash = (request, code) => sha256(Buffer.from(`pos-approval|${request}|${code}`, 'utf8')).toString('hex');
@@ -443,8 +449,8 @@ export const COMMANDS = {
     count: optional(money), kind: optional(oneOf('drop', 'float')), amount: optional(positive), transfer: optional(uuid), cart: optional(posCart), invoice: optional(uuid) }, { operator: true }),
   // R6-6: البيع من الكاشير وأحداث الدرج والزبون السريع، وفاتورة المكتب وتسليم الحجز والمندوب ومدة السداد
   'pos.checkout': company({ shift: uuid, cart: posCart, fingerprint: match(/^[0-9a-f]{64}$/),
-    pay: object({ cash: optional(money), card: optional(money), credit: optional(money) }), approvals: optional(list(object({ request: uuid, code: match(/^[0-9]{6}$/) }), 5)),
-    marketer: optional(uuid) }, { operator: true }),
+    pay: object({ cash: optional(money), card: optional(money), credit: optional(money), store_credit: optional(money) }),
+    approvals: optional(list(object({ request: uuid, code: match(/^[0-9]{6}$/) }), 5)), marketer: optional(uuid) }, { operator: true }),
   'pos.open_drawer': company({ shift: uuid, reason: required, approval }, { operator: true }),
   'pos.reprint': company({ shift: uuid, invoice: uuid, approval }, { operator: true }),
   'pos.quick_customer': company({ register: optional(uuid), name, phone: optional(phone) }, { operator: true }),
@@ -452,11 +458,27 @@ export const COMMANDS = {
   'sales.save': company({ invoice: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, warehouse: uuid, customer: optional(uuid), date: dateText,
     due_date: optional(dateText), rep: optional(uuid), marketer: optional(uuid), discount: optional(pct), note: optional(text(1, 500)),
     lines: list(object({ variant: uuid, unit: optional(text(1, 20)), qty: positive, price: optional(money), discount: optional(pct), serials: optional(list(text(1, 64), 200)) }), 200),
-    pay: optional(object({ cash: optional(money), card: optional(money), cash_treasury: optional(uuid), card_treasury: optional(uuid) })) }),
+    pay: optional(object({ cash: optional(money), card: optional(money), store_credit: optional(money), cash_treasury: optional(uuid), card_treasury: optional(uuid) })) }),
   'sales.delete': company({ invoice: uuid, version: int(1, 2 ** 31 - 1) }),
   'sales.post': company({ invoice: uuid, version: int(1, 2 ** 31 - 1), override: optional(flag), reason }),
   'sales.pickup': company({ reservation: uuid, pay: optional(object({ cash: optional(money), card: optional(money), cash_treasury: optional(uuid), card_treasury: optional(uuid) })),
     serials: optional(list(object({ line: int(1, 500), serials: list(text(1, 64), 200) }), 200)), override: optional(flag), reason }),
+  // R6-7: المرتجع والاستبدال من الكاشير، وطلب موافقته ببصمته، ومرتجع المكتب، والفحص، والسياسة، وقابلية الإرجاع
+  'pos.return': company({ shift: uuid, ...returnBody, approvals: optional(list(object({ request: uuid, code: match(/^[0-9]{6}$/) }), 5)), note: optional(text(1, 500)) }, { operator: true }),
+  'pos.exchange': company({ shift: uuid, return: object(returnBody), refund: optional(oneOf('cash', 'store_credit')), cart: posCart, fingerprint: match(/^[0-9a-f]{64}$/),
+    pay: object({ cash: optional(money), card: optional(money), credit: optional(money), store_credit: optional(money) }),
+    approvals: optional(list(object({ request: uuid, code: match(/^[0-9]{6}$/) }), 5)), marketer: optional(uuid) }, { operator: true }),
+  'pos.request_return_approval': company({ shift: uuid, action: oneOf(...RETURN_ACTIONS), return: object(returnBody), refund: optional(oneOf('cash', 'store_credit')),
+    cart: optional(posCart) }, { operator: true }),
+  'sales.return_save': company({ return: optional(uuid), version: optional(int(1, 2 ** 31 - 1)), branch: uuid, warehouse: uuid, invoice: optional(uuid),
+    customer: optional(uuid), date: dateText, lines: list(returnLine, 200), refund: optional(oneOf('cash', 'store_credit')), cash_treasury: optional(uuid),
+    note: optional(text(1, 500)) }),
+  'sales.return_delete': company({ return: uuid, version: int(1, 2 ** 31 - 1) }),
+  'sales.return_post': company({ return: uuid, version: int(1, 2 ** 31 - 1), reason }),
+  'returns.inspect': company({ return: uuid, line: int(1, 500), qty: positive, decision: oneOf('sound', 'discounted', 'scrap'), amount: optional(positive),
+    warehouse: optional(uuid), reason }),
+  'returns.set_policy': company({ return_days: int(0, 365), exchange_days: (v, f) => (v === null ? null : v === undefined ? undefined : int(0, 365)(v, f)) }),
+  'returns.set_returnable': company({ category: optional(uuid), product: optional(uuid), returnable: (v, f) => (v === null ? null : flag(v, f)) }),
   'parties.assign_rep': company({ customer: uuid, rep: uuid, from: dateText }),
   'credit.set_terms': company({ party: uuid, days: (v, f) => (v === null ? null : v === undefined ? undefined : int(0, 365)(v, f)) }),
   'prices.create_list': company({ name: text(1, 80) }),

@@ -98,6 +98,10 @@ const POS_ROUTES = [
     (x) => [posQuery(x, 'variant', qUuid) ?? bad('variant'), posQuery(x, 'customer', qUuid)], { one: true })],
   ['GET', '/api/v2/pos/customers', 'device', null, posRead('SELECT * FROM app.pos_find_customers($1, NULL)', (x) => [posQuery(x, 'q', qText)])],
   ['GET', '/api/v2/pos/receipts/{invoice}', 'device', null, posRead('SELECT receipt FROM app.pos_receipt($1, NULL)', (x) => [x.params.invoice], { one: true })],
+  // R6-7: الفاتورة للمرتجع (برقمها أو بمسح باركود الإيصال)، وإيصال المرتجع، ورصيد الزبون الدائن
+  ['GET', '/api/v2/pos/return-invoice', 'device', null, posRead('SELECT * FROM app.pos_return_invoice($1, NULL)', (x) => [posQuery(x, 'q', qText) ?? bad('q')], { one: true })],
+  ['GET', '/api/v2/pos/return-receipts/{return}', 'device', null, posRead('SELECT receipt FROM app.pos_return_receipt($1, NULL)', (x) => [x.params.return], { one: true })],
+  ['GET', '/api/v2/pos/customers/{party}/credit', 'device', null, posRead('SELECT * FROM app.pos_customer_credit($1, NULL)', (x) => [x.params.party], { one: true })],
   // التسعير كله من الخادم: السلة تُسعَّر هنا وبصمتها هي ما يُطلب عليه الإذن.
   ['POST', '/api/v2/pos/quote', 'device', { cart: posCart }, posRead('SELECT * FROM app.pos_quote_cart($1, NULL)', (x) => [JSON.stringify(x.body.cart)], { one: true })],
   // موافقة المشرف بالـPIN على جهاز الكاشير نفسه: يُعاد الرمز للجهاز ليرفقه بالأمر المحمي.
