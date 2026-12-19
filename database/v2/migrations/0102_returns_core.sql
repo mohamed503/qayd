@@ -338,7 +338,7 @@ INSERT INTO app.role_permissions (role_id, permission_key)
 SELECT r.id::uuid, k FROM (VALUES
   ('00000000-0000-7000-9000-000000000001', '{sales.return,returns.inspect,returns.settings}'::text[]),
   ('00000000-0000-7000-9000-000000000002', '{sales.return,returns.inspect,returns.settings}'),
-  ('00000000-0000-7000-9000-000000000003', '{sales.return,returns.inspect,returns.settings}'),
+  ('00000000-0000-7000-9000-000000000003', '{sales.return,returns.inspect}'), -- returns.settings بنطاق الشركة (صف سياسة واحد لكل شركة) فلا تُمنح لمدير الفرع
   ('00000000-0000-7000-9000-000000000004', '{sales.return}'),
   ('00000000-0000-7000-9000-000000000006', '{returns.inspect}')
 ) AS r (id, keys), unnest(r.keys) k;

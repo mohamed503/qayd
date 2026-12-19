@@ -109,7 +109,7 @@ test('P2 القوالب الثمانية كما كُتبت، وفرقها عن r
   assert.deepEqual(T.branch_manager, sorted([...words(`catalog.view customers.view customers.manage orders.view orders.create orders.manage orders.refund invoices.view invoices.create payments.collect
     inventory.view inventory.receive inventory.adjust transfers.create transfers.approve audit.count procurement.view logistics.view expenses.create branches.view pos.view
     pos.sell pos.shift.open pos.shift.close_own pos.shift.close_any pos.discount pos.exchange reservations.record_collection stock_requests.respond`), ...reserve, ...others, ...proc, 'procurement.return',
-    'pos.approve', 'prices.view', ...GROUPS.sales[0], ...GROUPS.returns[0]])); // R6-5: موافقة المشرف وعرض الأسعار، R6-6: البيع كله، R6-7: المرتجع والفحص والسياسة
+    'pos.approve', 'prices.view', ...GROUPS.sales[0], 'sales.return', 'returns.inspect'])); // R6-5: موافقة المشرف وعرض الأسعار، R6-6: البيع كله، R6-7: المرتجع والفحص (سياسة المرتجع بنطاق الشركة)
   assert.deepEqual(T.warehouse_keeper, sorted(words('catalog.view inventory.view inventory.receive transfers.create audit.count stock_requests.respond procurement.receive procurement.return_draft returns.inspect').concat(others))); // R6-7: فحص المرتجعات
   assert.deepEqual(T.purchasing_officer, sorted(words(`catalog.view inventory.view branches.view stock.availability_others procurement.view procurement.order procurement.receive
     procurement.invoice procurement.landed_cost procurement.return procurement.return_draft procurement.manage_suppliers`))); // R6-4C: دور جديد

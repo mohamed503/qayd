@@ -134,20 +134,20 @@ DECLARE
   i integer := 0;
 BEGIN
   FOR g IN
-    SELECT (e ->> 'variant')::uuid AS variant, sum((e ->> 'base_qty')::numeric) AS qty, sum((e ->> 'cost')::numeric) AS cost,
+    SELECT v.id AS variant, sum((e ->> 'base_qty')::numeric) AS qty, sum((e ->> 'cost')::numeric) AS cost,
       bool_or(pr.track_serial) AS track_serial, bool_or(pr.track_lot) AS track_lot,
       (SELECT coalesce(jsonb_agg(jsonb_build_object('unit', s.u) ORDER BY s.u), '[]') FROM jsonb_array_elements(p_lines) e2,
          jsonb_array_elements_text(CASE WHEN jsonb_typeof(e2 -> 'serials') = 'array' THEN e2 -> 'serials' ELSE '[]' END) s (u)
-       WHERE e2 ->> 'variant' = (e ->> 'variant')) AS serials,
+       WHERE (e2 ->> 'variant')::uuid = v.id) AS serials,
       (SELECT coalesce(jsonb_agg(jsonb_build_object('lot', z.lot, 'qty', z.q) ORDER BY z.lot), '[]') FROM (
          SELECT l ->> 'lot' AS lot, sum((l ->> 'qty')::numeric) AS q FROM jsonb_array_elements(p_lines) e2,
            jsonb_array_elements(CASE WHEN jsonb_typeof(e2 -> 'lots') = 'array' THEN e2 -> 'lots' ELSE '[]' END) l
-         WHERE e2 ->> 'variant' = (e ->> 'variant') GROUP BY 1) z) AS lots
+         WHERE (e2 ->> 'variant')::uuid = v.id GROUP BY 1) z) AS lots
     FROM jsonb_array_elements(p_lines) e
     JOIN app.product_variants v ON v.company_id = c AND v.id = (e ->> 'variant')::uuid
     JOIN app.products pr ON pr.company_id = v.company_id AND pr.id = v.product_id
     WHERE pr.kind <> 'service'
-    GROUP BY 1, e ->> 'variant' ORDER BY 1
+    GROUP BY v.id ORDER BY 1
   LOOP
     i := i + 1;
     v_stock := v_stock || jsonb_build_array(jsonb_build_object('line', i, 'warehouse', p_wh, 'variant', g.variant, 'qty', g.qty, 'value', g.cost)

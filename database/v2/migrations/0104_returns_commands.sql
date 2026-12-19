@@ -668,7 +668,8 @@ DECLARE
   u uuid := app.user_id();
   s app.pos_shifts := app_private.pos_my_open_shift(p);
   r app.pos_registers := app_private.pos_register_row(s.register_id);
-  q record;
+  v_qtot numeric := NULL;
+  v_qfp text := NULL;
   v_prep jsonb;
   g jsonb;
   v_id uuid := app_private.new_id();
@@ -680,10 +681,10 @@ BEGIN
     PERFORM app_private.invalid('return');
   END IF;
   IF p ? 'cart' AND jsonb_typeof(p -> 'cart') = 'object' THEN
-    SELECT * INTO q FROM app.pos_quote_cart(p -> 'cart', r.id);
+    SELECT x.total, x.fingerprint INTO v_qtot, v_qfp FROM app.pos_quote_cart(p -> 'cart', r.id) x;
   END IF;
   v_prep := app_private.return_prepare(p_op, (p -> 'return') || jsonb_build_object('refund', coalesce(p ->> 'refund', p -> 'return' ->> 'refund')),
-    s.branch_id, r.default_warehouse_id, r.id, s.id, app_private.op_date(p_op), q.total, q.fingerprint, true);
+    s.branch_id, r.default_warehouse_id, r.id, s.id, app_private.op_date(p_op), v_qtot, v_qfp, true);
   SELECT x INTO g FROM jsonb_array_elements(v_prep -> 'gates') x WHERE x ->> 'action' = p ->> 'action';
   IF g IS NULL THEN
     PERFORM app_private.invalid('action');
