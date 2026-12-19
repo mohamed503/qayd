@@ -562,6 +562,7 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
         if (['name', 'reason', 'label', 'unit', 'source', 'description'].includes(k) && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // نص حر سليم
         if (Array.isArray(v) && v.length === 0 && ['grants', 'permissions', 'limits', 'values', 'options', 'components', 'currencies', 'groups'].includes(k)) continue; // قائمة فارغة سليمة (R6-4C: + currencies، R6-5: + groups تمسح المجموعات)
         if (type === 'receivables.set_allowance' && k === 'target' && v === 0) continue; // مخصص صفري هدف سليم
+        if (type === 'returns.set_policy' && v === 0) continue; // R6-7: مهلة صفرية (لا مرتجع ولا استبدال بعد يوم البيع) قيمة سليمة
         if (type === 'pos.set_settings' && (v === 0 || v === true)) continue; // R6-5: حد صفري (لا خصم ولا فرق) وعلَم مفعَّل قيمتان سليمتان
         if (type === 'pos.set_settings' && k === 'receipt_footer' && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // R6-6: تذييل الإيصال نص حر يُطبع كما كتبه المدير
         const r = await send({ ...good(type), [k]: v });

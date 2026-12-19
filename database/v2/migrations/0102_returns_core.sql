@@ -166,7 +166,7 @@ CREATE TABLE app.sales_return_lines (
   qty                    numeric(14,3) NOT NULL CHECK (qty > 0),
   base_qty               numeric(14,3) NOT NULL CHECK (base_qty > 0),
   price                  numeric(18,3) NOT NULL CHECK (price >= 0),
-  price_source           text NOT NULL CHECK (price_source ~ '^[a-z_]{1,20}$'),
+  price_source           text NOT NULL CHECK (price_source ~ '^[a-z0-9_]{1,20}$'), -- min90 (أقل سعر في 90 يوماً) فيه أرقام
   gross                  numeric(18,3) NOT NULL CHECK (gross >= 0),
   line_discount          numeric(18,3) NOT NULL DEFAULT 0 CHECK (line_discount >= 0),
   invoice_discount_share numeric(18,3) NOT NULL DEFAULT 0 CHECK (invoice_discount_share >= 0),
@@ -332,7 +332,7 @@ ALTER TABLE app.permissions NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.role_permissions NO FORCE ROW LEVEL SECURITY;
 INSERT INTO app.permissions (key, finest_scope, by_activity, kind, risk, owner_only, when_read_only, when_suspended) VALUES
   ('sales.return', 'branch', true, 'write', 'high', false, false, false),
-  ('returns.inspect', 'branch', false, 'write', 'high', false, false, false),
+  ('returns.inspect', 'warehouse', false, 'write', 'high', false, false, false), -- بنطاق المخزن (مخزن الفحص) لتُمنح لأمين المخزن
   ('returns.settings', 'company', false, 'write', 'normal', false, false, false);
 INSERT INTO app.role_permissions (role_id, permission_key)
 SELECT r.id::uuid, k FROM (VALUES

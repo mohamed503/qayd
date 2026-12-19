@@ -120,9 +120,9 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
       'footer', (SELECT s.receipt_footer FROM app.pos_settings s WHERE s.company_id = r.company_id), 'currency', (SELECT c.base_currency FROM app.companies c WHERE c.id = r.company_id)))
 $$;
 
-CREATE FUNCTION app_private.returns_can_view(p_branch uuid) RETURNS boolean
+CREATE FUNCTION app_private.returns_can_view(p_branch uuid, p_warehouse uuid) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
-  SELECT app_private.can('sales.return', p_branch) OR app_private.sales_can_view(p_branch) OR app_private.can('returns.inspect', p_branch)
+  SELECT app_private.can('sales.return', p_branch) OR app_private.sales_can_view(p_branch) OR app_private.can('returns.inspect', p_branch, p_warehouse)
 $$;
 
 CREATE FUNCTION app.list_sales_returns(p_q text, p_status text, p_channel text, p_kind text, p_from date, p_to date, p_after uuid)
@@ -156,7 +156,7 @@ BEGIN
     AND (p_from IS NULL OR x.doc_date >= p_from) AND (p_to IS NULL OR x.doc_date <= p_to)
     AND (p_q IS NULL OR app_private.q_match(p_q, CASE WHEN x.no IS NOT NULL THEN app_private.document_number(x.branch_id, 'sales_return', x.year, x.no) END,
       CASE WHEN i.no IS NOT NULL THEN app_private.document_number(i.branch_id, 'invoice', i.year, i.no) END, pt.name, pt.phone, x.note))
-    AND app_private.returns_can_view(x.branch_id)
+    AND app_private.returns_can_view(x.branch_id, x.quarantine_id)
   ORDER BY x.id DESC LIMIT 101;
 END $$;
 
@@ -165,7 +165,7 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_t
 DECLARE r app.sales_returns;
 BEGIN
   SELECT * INTO r FROM app.sales_returns x WHERE x.company_id = app.company_id() AND x.id = p_return;
-  IF r.id IS NULL OR NOT app_private.returns_can_view(r.branch_id) THEN
+  IF r.id IS NULL OR NOT app_private.returns_can_view(r.branch_id, r.quarantine_id) THEN
     IF NOT app_private.has_any_scope('{sales.return,sales.view,sales.create,sales.post,returns.inspect}') THEN
       PERFORM app_private.require_any('sales.return');
     END IF;
@@ -212,7 +212,7 @@ BEGIN
   CROSS JOIN LATERAL (SELECT coalesce(sum(x.base_qty), 0) AS done FROM app.return_inspections x
     WHERE x.company_id = l.company_id AND x.return_id = l.return_id AND x.line_no = l.line_no) q
   WHERE r.company_id = c AND r.status = 'posted' AND pr.kind <> 'service' AND l.base_qty > q.done
-    AND (p_branch IS NULL OR r.branch_id = p_branch) AND app_private.can('returns.inspect', r.branch_id)
+    AND (p_branch IS NULL OR r.branch_id = p_branch) AND app_private.can('returns.inspect', r.branch_id, r.quarantine_id)
   ORDER BY r.doc_date, r.id, l.line_no LIMIT 500;
 END $$;
 

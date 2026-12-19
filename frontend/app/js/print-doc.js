@@ -31,6 +31,8 @@ export function printPurchaseDoc({ kind = 'a4', title, statusChip = null, meta =
   ];
   const sheet = kind === 'receipt' ? printReceipt80mm(...body) : printSheetA4(...body);
   sheet.classList.add('qd-print-active', 'qd-pi-print');
+  // R6-7: ورقة طباعة سابقة (إيصال بيع ثم إيصال مرتجع) تُزال حتى لا تتراكم الأوراق النشطة
+  document.querySelectorAll('.qd-print-sheet.qd-pi-print').forEach((el) => el.remove());
   document.body.appendChild(sheet);
   const done = () => { sheet.remove(); window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);

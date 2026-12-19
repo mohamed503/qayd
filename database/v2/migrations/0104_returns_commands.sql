@@ -439,7 +439,7 @@ BEGIN
 
   -- R8: الآجل غير المسدد يُخفَّض أولاً (بنود الفاتورة المدينة مقفلة حتى التخصيص)
   IF inv.id IS NOT NULL AND v_cu IS NOT NULL THEN
-    SELECT coalesce(sum(o.open_tx), 0) INTO v_open FROM (
+    SELECT round(coalesce(sum(o.open_tx), 0), 3) INTO v_open FROM ( -- open_tx بست خانات، والمبالغ بثلاث
       SELECT x.open_tx FROM app.open_items x WHERE x.company_id = c AND x.source_type = 'sales_invoice' AND x.source_id = inv.id
         AND x.side = 'debit' AND x.party_id = v_cu AND x.open_tx > 0 ORDER BY x.id FOR UPDATE) o;
     v_credit := least(v_total, v_open);
@@ -656,8 +656,8 @@ BEGIN
     'pay', coalesce(p -> 'pay', '{}'), 'approvals', coalesce(p -> 'approvals', '[]'), 'marketer', p -> 'marketer')),
     jsonb_build_object('id', v_ex, 'cash', (v_prep ->> 'to_sale')::numeric));
   PERFORM app_private.record_company_event(c, app.user_id(), 'sales_exchanged', (v_rid ->> 'id')::uuid);
-  RETURN app_private.res('sales_return', (v_rid ->> 'id')::uuid, (v_rid ->> 'version')::integer)
-    || jsonb_build_object('invoice', v_sale ->> 'id', 'exchange', v_ex);
+  -- النتيجة القياسية وحدها (تتطابق عند الإعادة بالمعرّف نفسه)؛ فاتورة الاستبدال تُقرأ من إيصال المرتجع (exchangeInvoice)
+  RETURN app_private.res('sales_return', (v_rid ->> 'id')::uuid, (v_rid ->> 'version')::integer);
 END $$;
 
 -- 8. طلب موافقة المرتجع (R15): القيمة والبصمة من الإعداد نفسه الذي يستعمله الأمر، فتتطابقان.
@@ -851,11 +851,11 @@ BEGIN
     PERFORM app_private.invalid('return');
   END IF;
   SELECT * INTO rt FROM app.sales_returns x WHERE x.company_id = c AND x.id = (p ->> 'return')::uuid AND x.status = 'posted' FOR UPDATE;
-  IF rt.id IS NULL OR NOT app_private.can('returns.inspect', rt.branch_id) THEN
+  IF rt.id IS NULL OR NOT app_private.can('returns.inspect', rt.branch_id, rt.quarantine_id) THEN
     PERFORM app_private.require_any('returns.inspect');
     RAISE EXCEPTION 'not found' USING ERRCODE = 'P0002';
   END IF;
-  PERFORM app_private.require('returns.inspect', rt.branch_id);
+  PERFORM app_private.require('returns.inspect', rt.branch_id, rt.quarantine_id);
   SELECT * INTO rl FROM app.sales_return_lines x WHERE x.company_id = c AND x.return_id = rt.id AND x.line_no = (p ->> 'line')::smallint;
   IF rl.line_no IS NULL THEN
     PERFORM app_private.invalid('line');

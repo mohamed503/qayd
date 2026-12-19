@@ -39,7 +39,7 @@ const HIGH = words(`company.manage company.export members.invite members.suspend
   journal.post journal.reverse sales.post sales.credit_override sales.return returns.inspect periods.close periods.reopen writeoff.approve reservations.write_off fx.approve bank.reconcile approvals.manage integrations.manage devices.approve devices.transfer guests.export tracking.view payments.disburse`);
 const SCOPE = {
   register: words('pos.approve pos.sell pos.shift.open pos.shift.close_own pos.shift.close_any pos.discount pos.exchange pos.view stock.availability_others stock_requests.create catalog.view'),
-  warehouse: words('inventory.view inventory.receive inventory.adjust inventory.dispose transfers.create transfers.approve audit.count audit.approve stock.lot_override stock_requests.respond procurement.receive procurement.return_draft'),
+  warehouse: words('inventory.view inventory.receive inventory.adjust inventory.dispose transfers.create transfers.approve audit.count audit.approve stock.lot_override stock_requests.respond procurement.receive procurement.return_draft returns.inspect'), // R6-7: فحص المرتجعات بنطاق مخزن الفحص
   company: words(`coa.manage periods.close periods.reopen payroll.view payroll.manage payroll.approve accounting.rules.manage templates.apply capabilities.manage integrations.manage
     company.manage company.export members.suspend catalog.manage inventory.edit_catalog group.reports.view group.companies.create group.members.manage fx.feed_settings pos.policies.manage pos.settings.manage prices.manage returns.settings`),
 };
@@ -59,7 +59,7 @@ test('P1 126 مفتاحاً بأسمائها ونطاقها وخطرها، وإ�
   assert.deepEqual(keys((r) => r.when_read_only), sorted([...READ, 'pos.shift.close_own']));
   assert.deepEqual(keys((r) => r.when_suspended), ['company.export']);
   for (const [s, list] of Object.entries(SCOPE)) assert.deepEqual(keys((r) => r.finest_scope === s), sorted(list), s);
-  assert.equal(keys((r) => r.finest_scope === 'branch').length, 126 - Object.values(SCOPE).flat().length); // R6-4C: 106 + 6، R6-5: + 5، R6-6: + 6 بالفرع، R6-7: + 2 بالفرع و1 بالشركة
+  assert.equal(keys((r) => r.finest_scope === 'branch').length, 126 - Object.values(SCOPE).flat().length); // R6-4C: 106 + 6، R6-5: + 5، R6-6: + 6 بالفرع، R6-7: + 1 بالفرع و1 بالمخزن و1 بالشركة
   assert.ok(rows.filter((r) => /^(customers|members|roles|payroll|coa|journal|company|periods)\./.test(r.key)).every((r) => !r.by_activity));
   assert.ok(rows.filter((r) => /^(pos|inventory|orders|reservations)\./.test(r.key)).every((r) => r.by_activity));
   const sod = (await su.query('SELECT permission_a || $1 || permission_b AS p, level FROM app.sod_rules ORDER BY 1', [' x '])).rows;

@@ -174,7 +174,8 @@ export async function returnFlow(t) {
         !exchange && Number(rc.cash) ? `رُدّ نقداً ${money(rc.cash)}` : null].filter(Boolean) : [];
       toast(`تمّ ${exchange ? 'الاستبدال' : 'المرتجع'}${rc?.number ? ` ${rc.number}` : ''}${parts.length ? `: ${parts.join('، ')}` : ''}`, { kind: 'success' });
       if (rc && st.settings?.print_on_checkout !== false) printReturn(rc, 'receipt');
-      if (exchange && res.invoice) await t.afterSale(res.invoice, { credit: 0, cash: pay?.cash || 0 });
+      // فاتورة الاستبدال من إيصال المرتجع (نتيجة الأمر قياسية بلا فاتورة)
+      if (exchange && rc?.exchangeInvoice?.id) await t.afterSale(rc.exchangeInvoice.id, { credit: 0, cash: pay?.cash || 0 });
       t.refreshDrawer?.();
     };
 

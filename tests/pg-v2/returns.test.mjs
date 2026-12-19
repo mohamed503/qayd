@@ -109,8 +109,10 @@ async function fresh(name) {
     await su.query('UPDATE app.sales_invoices SET doc_date = doc_date - $3::int WHERE company_id = $1 AND id = $2', [company, invoiceId, days]);
     await su.query('ALTER TABLE app.sales_invoices ENABLE TRIGGER t30_sealed');
   };
+  /** رصيد نقدي افتتاحي للخزينة أو الدرج قبل الرد النقدي (lock_subledgers يمنع الرصيد السالب بـINSUFFICIENT_CASH). */
+  const fund = async (treasury, amount, br = branch) => must(await run('opening.post', { event: 'opening_treasury', branch: br, date: today, amount, treasury_id: treasury }), 200);
   return { app, su, owner, company, run, get, one, all, branch, wh, activity, today, safe, terminal, staff, till, product, stock, customer, net, book, onHand, invoice, entries,
-    quarantine, qHand, ret, retLines, retEntries, balanced, roleSum, credit, age };
+    quarantine, qHand, ret, retLines, retEntries, balanced, roleSum, credit, age, fund };
 }
 
 
@@ -211,12 +213,16 @@ test('R4 خصم الفاتورة 10% على ثلاثة سطور: مرتجعات 
   const header = num(inv.discount);
   assert.ok(header > 0);
   const parts = [[{ line: 1, qty: 1 }, { line: 2, qty: 3 }], [{ line: 1, qty: 1 }, { line: 3, qty: 1 }], [{ line: 1, qty: 1 }, { line: 2, qty: 4 }]];
+  await f.fund(t.drawer, 1000); // الفاتورة قُبضت في الخزنة، والرد من الدرج
+  const bookBefore = await f.book(t.drawer);
   const ids = [];
   for (const lines of parts) ids.push(must(await t.dev.op('pos.return', { shift: t.shift, invoice: d, lines }), 200).body.result.id);
   const shares = num((await f.one('SELECT sum(invoice_discount_share) AS s FROM app.sales_return_lines WHERE company_id = $1', [])).s);
   assert.equal(shares, header, 'مجموع الأنصبة = خصم الرأس');
   const refunded = num((await f.one('SELECT sum(total) AS s FROM app.sales_returns WHERE company_id = $1', [])).s);
   assert.equal(refunded, num(inv.total), 'المردود الكلي = صافي الفاتورة');
+  const cashOut = num((await f.one('SELECT sum(cash - rounding) AS s FROM app.sales_returns WHERE company_id = $1', [])).s);
+  assert.equal(await f.book(t.drawer), Math.round((bookBefore - cashOut) * 1000) / 1000, 'الدرج ناقص المردود نقداً');
   const e = (await f.retEntries(ids[0]))[0];
   assert.ok(await f.roleSum(e.id, 'sales_returns') > 0, '4102 مدين');
   assert.ok(await f.roleSum(e.id, 'sales_discount') < 0, '4103 دائن');
@@ -257,7 +263,11 @@ test('R6 + ضابط 1 رجل البطاقة: نقداً بموافقة refund_ca
   assert.equal(why(await t.dev.op('pos.return', { shift: t.shift, ...body }), 409, 'STATE_CONFLICT'), 'APPROVAL_REQUIRED');
   const ap = await approve(f, t, 'refund_card_as_cash', body);
   assert.equal(num((await f.one('SELECT value FROM app.pos_approval_tokens WHERE company_id = $1 AND id = $2', [ap.request])).value), 80);
-  must(await t.dev.op('pos.return', { shift: t.shift, ...body, approvals: [ap] }), 200);
+  await f.fund(t.drawer, 500); // دُفعت الفاتورة بالبطاقة، فالدرج بلا نقد قبل الرد
+  const bookBefore = await f.book(t.drawer);
+  const r1 = must(await t.dev.op('pos.return', { shift: t.shift, ...body, approvals: [ap] }), 200).body.result.id;
+  const x1 = await f.ret(r1);
+  assert.equal(await f.book(t.drawer), bookBefore - (num(x1.cash) - num(x1.rounding)));
   // رصيد بلا موافقة
   const r2 = must(await t.dev.op('pos.return', { shift: t.shift, ...body, refund: 'store_credit' }), 200).body.result.id;
   assert.equal(num((await f.ret(r2)).store_credit), 80);
@@ -364,7 +374,7 @@ test('R10 السيريال: بلا رقم مرفوض، ورقم من فاتور�
   assert.equal(why(await t.dev.op('pos.return', { shift: t.shift, customer: cu, lines: [{ variant: phone, qty: 1 }] }), 409, 'STATE_CONFLICT'), 'SERIAL_NOT_SOLD_HERE');
   const r = must(await t.dev.op('pos.return', { shift: t.shift, invoice: i1, lines: [{ line: 1, qty: 1, serials: ['SN-1'] }] }), 200).body.result.id;
   assert.equal(num((await f.ret(r)).cost), 600);
-  const unit = await f.one("SELECT u.disposition, w.kind FROM app.serial_units u JOIN app.serial_identifiers s ON s.company_id = u.company_id AND s.unit_id = u.id JOIN app.warehouses w ON w.company_id = u.company_id AND w.id = u.warehouse_id WHERE u.company_id = $1 AND s.value = 'SN-1'", []);
+  const unit = await f.one("SELECT u.disposition, w.kind FROM app.serial_units u JOIN app.serial_identifiers s ON s.company_id = u.company_id AND s.unit_id = u.id JOIN app.warehouses w ON w.company_id = u.company_id AND w.id = u.warehouse_id WHERE u.company_id = $1 AND s.value = 'SN1'", []);
   assert.deepEqual([unit.disposition, unit.kind], ['stock', 'quarantine']);
   assert.equal(why(await t.dev.op('pos.return', { shift: t.shift, invoice: i1, lines: [{ line: 1, qty: 1, serials: ['SN-1'] }] }), 409, 'STATE_CONFLICT'), 'RETURN_QTY_EXCEEDED');
   assert.ok(i2);
@@ -474,14 +484,18 @@ test('R15 الاستبدال: أغلى ⇒ يدفع الفرق، أرخص ⇒ ي
   const c1 = { lines: [{ variant: jeans, qty: 1 }] };
   const q1 = await t.dev.quote(c1);
   const x1 = must(await t.dev.op('pos.exchange', { shift: t.shift, return: { invoice: inv, lines: [{ line: 1, qty: 1 }] }, cart: c1, fingerprint: q1.fingerprint, pay: { cash: 40 } }), 200).body.result;
-  assert.ok(x1.invoice && x1.exchange);
+  assert.ok(x1.id && !('invoice' in x1) && !('exchange' in x1)); // النتيجة القياسية وحدها (إعادة الأمر بالمعرّف نفسه تطابقها)
   assert.equal(await f.book(t.drawer), drawer0 + 40);
   const r1 = await f.ret(x1.id);
-  const s1 = await f.invoice(x1.invoice);
-  assert.equal(r1.exchange_id, x1.exchange);
-  assert.equal(s1.exchange_id, x1.exchange);
+  assert.ok(r1.exchange_id);
+  const [{ id: sid }] = await f.all('SELECT id FROM app.sales_invoices WHERE company_id = $1 AND exchange_id = $2', [r1.exchange_id]);
+  const s1 = await f.invoice(sid);
+  assert.equal(s1.exchange_id, r1.exchange_id);
   assert.equal((await f.retEntries(x1.id)).length, 1);
-  assert.equal((await f.entries(x1.invoice)).length, 1);
+  assert.equal((await f.entries(sid)).length, 1);
+  // إيصال المرتجع يحمل فاتورة الاستبدال (تقرؤها شاشة الكاشير بدل نتيجة الأمر)
+  const rc1 = must(await t.dev.read(`/return-receipts/${x1.id}`), 200).body.receipt;
+  assert.equal(rc1.exchangeInvoice.id, sid);
   // أرخص: قميص (60) بقبعة (25) ⇒ يُرد 35 نقداً
   const c2 = { lines: [{ variant: cap, qty: 1 }] };
   const q2 = await t.dev.quote(c2);
@@ -506,6 +520,8 @@ test('R16 المندوب يُورث ويُجمَّد؛ المشغّل لا ير�
   must(await f.run('parties.assign_rep', { customer: cu, rep, from: f.today }), 200);
   const t = await f.till();
   const inv = rid(await t.dev.sell({ lines: [{ variant: v, qty: 2 }], customer: cu }, { cash: 300 }));
+  await f.fund(f.safe, 1000); // مرتجع المكتب يُرد من الخزنة
+  const safeBefore = await f.book(f.safe);
   const rep2 = rid(await f.run('parties.create', { kind: 'person', name: 'مندوب جديد', roles: ['employee'] }));
   const tomorrow = (await f.su.query('SELECT ($1::date + 1)::text AS d', [f.today])).rows[0].d;
   must(await f.run('parties.assign_rep', { customer: cu, rep: rep2, from: tomorrow }), 200);
@@ -518,7 +534,7 @@ test('R16 المندوب يُورث ويُجمَّد؛ المشغّل لا ير�
   const doc = must(await f.get(`/sales-returns/${d}`), 200).body.sales_return;
   assert.equal(doc.channel, 'office');
   assert.equal(doc.refunds[0].method, 'cash');
-  assert.equal(await f.book(f.safe), -150);
+  assert.equal(await f.book(f.safe), safeBefore - 150);
   must(await f.get('/sales-returns?kind=invoice'), 200);
   // الوردية المغلقة
   must(await t.dev.op('pos.close_shift', { shift: t.shift, count: await f.book(t.drawer) }), 200);
@@ -546,6 +562,8 @@ test('R16ب + ضابط 2 مرتجع في فرع آخر: المستند والق�
   must(await dev.pin(ownerMember, '482915'), 200);
   const op = (type, payload) => dev.post(`/pos/commands/${type}`, { operationId: v7(), version: 1, payload });
   const shift = rid(await op('pos.open_shift', { openingCount: 0 }));
+  await f.fund(drawer, 500, b2); // درج بنغازي بلا نقد قبل الرد
+  const drawerBefore = await f.book(drawer);
   const r = rid(await op('pos.return', { shift, invoice: inv, lines: [{ line: 1, qty: 1 }] }));
   const x = await f.ret(r);
   assert.equal(x.branch_id, b2);
@@ -554,7 +572,7 @@ test('R16ب + ضابط 2 مرتجع في فرع آخر: المستند والق�
   const e = (await f.retEntries(r))[0];
   assert.equal(e.branch_id, b2);
   assert.equal(num((await f.one('SELECT sum(amount) AS s FROM app.journal_lines WHERE company_id = $1 AND branch_id = $2', [b2])).s), 0, 'قيد بنغازي متوازن بذاته');
-  assert.equal(await f.book(drawer), -120);
+  assert.equal(await f.book(drawer), drawerBefore - 120);
   no500(f.app);
 });
 
