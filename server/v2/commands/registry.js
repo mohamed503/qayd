@@ -78,6 +78,12 @@ const purchaseLine = object({ variant: uuid, unit: optional(uuid), qty: optional
   serials: optional(list(code, 1000)), receipt: optional(uuid), receipt_line: optional(int(1, 500)), override_reason: optional(text(3, 300)) });
 const fxRate = (v, f) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e10 && Math.abs(Math.round(v * 1e10) - v * 1e10) < 1e-3 ? v : bad(f));
 const poLine = object({ variant: uuid, unit: optional(uuid), qty: optional(qty), price: optional(money), discount: optional(money), note: optional(text(1, 200)) });
+// R6-8: حقول الطلب القابلة للتعديل قبل التجهيز (العنوان والرسم والمندوب)، وسطر شحنة بكميته وتسلسلاته
+const orderFields = { fulfillment: optional(oneOf('pickup', 'courier')), city: (v, f) => (v === null ? null : v === undefined ? undefined : int(1, 32767)(v, f)),
+  area: optional(text(1, 120)), street: optional(text(1, 200)), landmark: optional(text(1, 200)), phone2: optional(phone), discount: optional(money), fee: optional(money),
+  fee_payer: optional(oneOf('customer', 'store', 'split')), store_share: optional(money), courier: (v, f) => (v === null ? null : v === undefined ? undefined : uuid(v, f)),
+  marketer: optional(uuid), allow_open: optional(flag), note: optional(text(1, 500)) };
+const shipLine = object({ line: int(1, 500), qty, serials: optional(list(text(1, 64), 1000)) });
 const grLine = object({ variant: uuid, unit: optional(uuid), qty: optional(qty), bonus: optional(money), price: optional(money), discount: optional(money),
   order_line: optional(int(1, 500)), warehouse: optional(uuid), note: optional(text(1, 200)),
   lots: optional(list(object({ lot_no: code, expiry: optional(dateText), qty }), 200)), serials: optional(list(code, 1000)) });
@@ -480,6 +486,34 @@ export const COMMANDS = {
   'returns.set_policy': company({ return_days: int(0, 365), exchange_days: (v, f) => (v === null ? null : v === undefined ? undefined : int(0, 365)(v, f)) }),
   'returns.set_returnable': company({ category: optional(uuid), product: optional(uuid), returnable: (v, f) => (v === null ? null : flag(v, f)) }),
   'parties.assign_rep': company({ customer: uuid, rep: uuid, from: dateText }),
+  // R6-8: الطلبات والعربون والتوصيل (المندوب الذاتي؛ 3PL في R6-8B)
+  'orders.create': company({ branch: uuid, warehouse: uuid, customer: optional(uuid), phone: optional(phone), name: optional(name),
+    source: optional(oneOf('phone', 'whatsapp', 'facebook', 'walk_in', 'storefront', 'other')), lines: list(object({ variant: uuid, qty }), 200), waitlist: optional(flag),
+    ...orderFields }),
+  'orders.update': company({ reservation: uuid, ...orderFields }, { needsVersion: true }),
+  'orders.take_deposit': company({ reservation: uuid, amount: positive, method: oneOf('cash', 'card'), treasury: uuid }),
+  'pos.take_deposit': company({ shift: uuid, reservation: uuid, amount: positive, method: oneOf('cash', 'card') }, { operator: true }),
+  'orders.refund_deposit': company({ reservation: uuid, amount: positive, method: oneOf('cash', 'card'), treasury: uuid, reason: required }),
+  'orders.forfeit_deposit': company({ reservation: uuid, amount: positive, method: optional(oneOf('cash', 'card')), treasury: optional(uuid), reason: required }),
+  'orders.close': company({ reservation: uuid, deposit: optional(oneOf('refund', 'credit')), method: optional(oneOf('cash', 'card')), treasury: optional(uuid), reason: required }),
+  'orders.set_policy': company({ return_days: int(1, 60), attempts: int(1, 10) }),
+  'courier.set_profile': company({ party: optional(uuid), name: optional(name), phone: optional(phone), kind: optional(oneOf('company', 'private')),
+    principal: optional(oneOf('courier', 'store')), mode: optional(oneOf('self', '3pl')), fee: optional(money), refusal_fee: optional(money), liable: optional(flag),
+    branch: optional(uuid), status: optional(oneOf('active', 'inactive')) }),
+  'customers.merge': company({ from: uuid, into: uuid }),
+  'shipments.create': company({ reservation: uuid, courier: uuid, lines: optional(list(object({ line: int(1, 500), qty }), 200)), declared: optional(money),
+    external_ref: optional(text(1, 80)), waybill: optional(text(1, 80)), carrier_data: optional((v, f) => (v && typeof v === 'object' && !Array.isArray(v) && JSON.stringify(v).length <= 4000 ? v : bad(f))) }),
+  'shipments.cancel': company({ shipment: uuid }),
+  'shipments.pack': company({ shipment: uuid, scans: list(code, 500) }),
+  'shipments.unpack': company({ shipment: uuid }),
+  'shipments.handover': company({ courier: uuid, shipments: list(uuid, 200) }),
+  'shipments.record_attempt': company({ shipment: uuid, result: oneOf('no_answer', 'postponed', 'refused', 'wrong_address'), note: optional(text(1, 300)) }),
+  'shipments.deliver': company({ shipment: uuid, lines: optional(list(shipLine, 200)), store_credit: optional(money), note: optional(text(1, 300)) }),
+  'shipments.mark_returning': company({ shipment: uuid, reason: required, refusal_fee: optional(flag) }),
+  'shipments.receive_return': company({ shipment: uuid, scans: optional(list(code, 500)), lines: optional(list(shipLine, 200)) }),
+  'shipments.report_loss': company({ shipment: uuid, lines: optional(list(object({ line: int(1, 500), qty }), 200)), reason: required, acknowledged: optional(flag) }),
+  'shipments.inspect': company({ shipment: uuid, line: int(1, 500), qty: positive, decision: oneOf('sound', 'discounted', 'scrap'), amount: optional(positive),
+    warehouse: optional(uuid), reason }),
   'credit.set_terms': company({ party: uuid, days: (v, f) => (v === null ? null : v === undefined ? undefined : int(0, 365)(v, f)) }),
   'prices.create_list': company({ name: text(1, 80) }),
   'prices.update_list': company({ list: uuid, name: optional(text(1, 80)), status: optional(oneOf('active', 'inactive')) }, { needsVersion: true }),

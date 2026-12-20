@@ -475,7 +475,52 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
     { action: 'sales_exchanged', entity: 'sales_return' });
   const sold2S = must(await tillS.run('pos.checkout', { shift: shS.id, cart: cartS, fingerprint: qS2.fingerprint, pay: { cash: 10 } }), 200).body.result;
   await run(tillS, 'pos.return', { shift: shS.id, invoice: sold2S.id, lines: [{ line: 1, qty: 1 }] }, { action: 'sales_return_posted', entity: 'sales_return' });
-  must(await tillS.run('pos.close_shift', { shift: shS.id, count: 10 }), 200); // وردية مفتوحة تمنع إقفال الفترة
+  // R6-8: الطلبات والعربون والتوصيل — السياسة، وملف المندوب، والطلب وتعديله، والعربون من المكتب والكاشير ورده ومصادرته، والشحنة بإلغائها وتجهيزها وفكّه،
+  // والكشف، والمحاولة، والتسليم، والراجع واستلامه وفحصه، والفقد، وإغلاق الطلب، ودمج زبون مكرر
+  await run(boss, 'orders.set_policy', { return_days: 5, attempts: 3 }, { action: 'order_policy_set', entity: 'order_policy' });
+  const kC = await run(boss, 'courier.set_profile', { name: 'مندوب C1', phone: '0915550001', kind: 'private', principal: 'store', fee: 5, refusal_fee: 2, liable: true, branch: ID.branch(1) },
+    { action: 'courier_profile_set', entity: 'courier_profile' });
+  const bcS = (await app.su.query('SELECT barcode FROM app.variant_barcodes WHERE variant_id = $1 LIMIT 1', [vS])).rows[0].barcode;
+  const order = (phone, extra = {}) => ({ branch: ID.branch(1), warehouse: W, phone, name: 'زبونة C1', source: 'phone', lines: [{ variant: vS, qty: 1 }], fulfillment: 'courier',
+    city: 1, area: 'حي الأندلس', street: 'شارع الجرابة', fee: 5, fee_payer: 'customer', courier: kC.id, ...extra });
+  const oA = await run(boss, 'orders.create', order('0915550002'), { action: 'reservation_created', entity: 'reservation' });
+  const vA = (await app.su.query('SELECT version AS v FROM app.reservations WHERE id = $1', [oA.id])).rows[0].v;
+  await run(boss, 'orders.update', { reservation: oA.id, landmark: 'قرب المسجد', allow_open: true }, { action: 'reservation_order_updated', entity: 'reservation', expected: vA });
+  await run(boss, 'orders.take_deposit', { reservation: oA.id, amount: 3, method: 'cash', treasury: tX.id }, { action: 'order_deposit_received', entity: 'order_deposit' });
+  const s1X = must(await boss.run('shipments.create', { reservation: oA.id, courier: kC.id }), 200).body.result;
+  await run(boss, 'shipments.cancel', { shipment: s1X.id }, { action: 'shipment_cancelled', entity: 'shipment' });
+  const sA = await run(boss, 'shipments.create', { reservation: oA.id, courier: kC.id }, { action: 'shipment_created', entity: 'shipment' });
+  await run(boss, 'shipments.pack', { shipment: sA.id, scans: [bcS] }, { action: 'shipment_packed', entity: 'shipment' });
+  await run(boss, 'shipments.unpack', { shipment: sA.id }, { action: 'shipment_unpacked', entity: 'shipment' });
+  must(await boss.run('shipments.pack', { shipment: sA.id, scans: [bcS] }), 200);
+  await run(boss, 'shipments.handover', { courier: kC.id, shipments: [sA.id] }, { action: 'courier_manifest_issued', entity: 'courier_manifest' });
+  await run(boss, 'shipments.record_attempt', { shipment: sA.id, result: 'no_answer', note: 'لم يرد C1' }, { action: 'shipment_attempt_recorded', entity: 'shipment' });
+  await run(boss, 'shipments.deliver', { shipment: sA.id }, { action: 'shipment_delivered', entity: 'shipment' });
+  // راجع برفض الزبون: عربون يُصادر جزؤه ويُرد جزؤه، والباقي رصيد للزبون بإغلاق الطلب
+  const oB = must(await boss.run('orders.create', order('0915550003')), 200).body.result;
+  must(await boss.run('orders.take_deposit', { reservation: oB.id, amount: 4, method: 'cash', treasury: tX.id }), 200);
+  const sB = must(await boss.run('shipments.create', { reservation: oB.id, courier: kC.id }), 200).body.result;
+  must(await boss.run('shipments.pack', { shipment: sB.id, scans: [bcS] }), 200);
+  must(await boss.run('shipments.handover', { courier: kC.id, shipments: [sB.id] }), 200);
+  await run(boss, 'shipments.mark_returning', { shipment: sB.id, reason: 'رفض الاستلام C1' }, { action: 'shipment_returning', entity: 'shipment' });
+  await run(boss, 'shipments.receive_return', { shipment: sB.id }, { action: 'shipment_return_received', entity: 'shipment' });
+  await run(boss, 'shipments.inspect', { shipment: sB.id, line: 1, qty: 1, decision: 'sound' }, { action: 'return_inspected', entity: 'return_inspection' });
+  await run(boss, 'orders.forfeit_deposit', { reservation: oB.id, amount: 2, reason: 'رفض بعد الشحن C1' }, { action: 'order_deposit_forfeited', entity: 'order_deposit' });
+  await run(boss, 'orders.refund_deposit', { reservation: oB.id, amount: 1, method: 'cash', treasury: tX.id, reason: 'رد جزء C1' }, { action: 'order_deposit_refunded', entity: 'order_deposit' });
+  await run(boss, 'orders.close', { reservation: oB.id, deposit: 'credit', reason: 'أُغلق بعد الرفض C1' }, { action: 'reservation_closed', entity: 'reservation' });
+  // فقد مع مندوب ملزم بالتعويض
+  const oD = must(await boss.run('orders.create', order('0915550004')), 200).body.result;
+  must(await boss.run('reservations.confirm', { reservation: oD.id }), 200);
+  const sD = must(await boss.run('shipments.create', { reservation: oD.id, courier: kC.id }), 200).body.result;
+  must(await boss.run('shipments.pack', { shipment: sD.id, scans: [bcS] }), 200);
+  must(await boss.run('shipments.handover', { courier: kC.id, shipments: [sD.id] }), 200);
+  await run(boss, 'shipments.report_loss', { shipment: sD.id, reason: 'ضاعت الشحنة C1' }, { action: 'shipment_loss_reported', entity: 'shipment' });
+  // عربون من الكاشير على طلب استلام من المحل
+  const oE = must(await boss.run('orders.create', order('0915550005', { fulfillment: 'pickup', city: null, fee: 0, courier: null })), 200).body.result;
+  await run(tillS, 'pos.take_deposit', { shift: shS.id, reservation: oE.id, amount: 2, method: 'cash' }, { action: 'order_deposit_received', entity: 'order_deposit' });
+  const dupX = must(await boss.run('parties.create', { kind: 'person', name: 'زبون مكرر C1', roles: ['customer'] }), 200).body.result;
+  await run(boss, 'customers.merge', { from: dupX.id, into: pX.id }, { action: 'customer_merged', entity: 'customer' });
+  must(await tillS.run('pos.close_shift', { shift: shS.id, count: 12 }), 200); // وردية مفتوحة تمنع إقفال الفترة؛ R6-8: + عربون الكاشير 2
   // R5-8: بند افتتاح (عربون حجز: بلا طرف ولا خزينة)
   await run(boss, 'opening.post', { event: 'opening_customer_deposit', branch: ID.branch(1), date: dayX, amount: 5, description: 'عربون افتتاحي C1' }, { action: 'journal_opening_posted', entity: 'journal_entry' });
   // R6-3: مستند الافتتاح بمسودة (كله أو لا شيء)

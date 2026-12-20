@@ -96,6 +96,10 @@ export const SALES_REASONS = new Set(['QUOTE_STALE', 'CUSTOMER_REQUIRED', 'CREDI
   // R6-7: المرتجع والاستبدال والفحص ورصيد الزبون
   'RETURN_QTY_EXCEEDED', 'RETURN_EXCEEDS_INVOICE', 'RETURN_OTHER_BRANCH', 'RETURN_COST_UNKNOWN', 'RETURN_POSTED', 'SERIAL_NOT_SOLD_HERE',
   'STORE_CREDIT_SHORT', 'INSPECT_QTY_EXCEEDED', 'WRITEDOWN_EXCEEDED', 'ALREADY_POSTED']);
+// R6-8: الطلب والعربون والتجهيز والكشف والتسليم والراجع والدمج (سبب مسمّى تعرضه لوحة الطلبات برسالته)
+export const ORDER_REASONS = new Set(['DEPOSIT_OPEN', 'ORDER_IN_PROGRESS', 'ORDER_CLOSED', 'ORDER_NOT_CONFIRMED', 'ORDER_FOR_DELIVERY', 'FORFEIT_TOO_EARLY',
+  'REFUND_LIMIT', 'MERGE_POSTED', 'MANIFEST_SEALED', 'SCAN_UNKNOWN', 'SCAN_NOT_IN_ORDER', 'SCAN_EXCEEDS', 'SERIAL_REQUIRED', 'SHIPMENT_CLOSED',
+  'SHIPMENT_NOT_OUT', 'SHIPMENT_NOT_PACKED', 'SHIPMENT_OUT', 'SHIPMENT_QTY_EXCEEDED']);
 
 /** أي خطأ ⇒ رمز من الجدول وتفاصيل آمنة. غير المعروف INTERNAL بلا تفاصيل. command: أخطاء قيود القاعدة ترد برمزها. */
 export function classify(err, { command = false } = {}) {
@@ -133,7 +137,7 @@ export function classify(err, { command = false } = {}) {
     'BASE_UNIT_LOCKED', 'DUPLICATE_NAME', 'FIELD_LIMIT', 'IMPORT_CHANGED', 'IMPORT_HAS_ERRORS'].includes(detail)) return { code, details: { reason: detail } };
   // R6-3: أسباب الفترات والقيود؛ HINT يميّز ما يجمعه DETAIL (الفترة المقفلة نهائياً أو مبدئياً أو قفل الفرع).
   // R6-7: بوابة المرتجع تسمّي سياستها في HINT (return_late…) لتطلب الشاشة الموافقة الصحيحة.
-  if (code === 'STATE_CONFLICT' && (POS_REASONS.has(detail) || SALES_REASONS.has(detail))) {
+  if (code === 'STATE_CONFLICT' && (POS_REASONS.has(detail) || SALES_REASONS.has(detail) || ORDER_REASONS.has(detail))) {
     const action = /^[a-z_]{3,40}$/.test(String(err.hint ?? '')) ? String(err.hint) : null;
     return { code, details: { reason: detail, ...(action ? { action } : {}) } };
   }
