@@ -428,7 +428,7 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
       INSERT INTO app.shipments (company_id, id, reservation_id, branch_id, year, no, operator_party_id, courier_id, status, result, warehouse_id, transit_warehouse_id, quarantine_id,
           manifest_id, invoice_id, return_id, fee_entry_id, loss_entry_id, return_document_id, created_by)
         SELECT ${c}, x.id, ${one('reservations')}, bw.branch_id, 2026, x.no, ${party(0)}, ${cp}, 'closed', 'delivered', bw.warehouse_id, ${cw}, ${one('warehouses')},
-          ${mf}, ${inv}, ${ret}, ${one('journal_entries')}, ${one('journal_entries')}, ${one('stock_documents')}, ${u1}
+          ${mf}, CASE x.no WHEN 1 THEN ${inv}::uuid END, ${ret}, ${one('journal_entries')}, ${one('journal_entries')}, ${one('stock_documents')}, ${u1}
         FROM (SELECT * FROM app.branch_warehouses WHERE company_id = ${c} ORDER BY branch_id, warehouse_id LIMIT 1) bw, (VALUES (${s1}::uuid, 1), (${s2}::uuid, 2)) x (id, no);
       INSERT INTO app.shipment_lines (company_id, shipment_id, line_no, reservation_id, order_line_no, variant_id, qty, unit_price)
         SELECT ${c}, ${s1}, 1, l.reservation_id, l.line_no, l.variant_id, 1, 1 FROM app.reservation_lines l WHERE l.company_id = ${c} ORDER BY l.reservation_id, l.line_no LIMIT 1;
@@ -573,9 +573,11 @@ test('T7 كل مفتاح أجنبي يرفض صف شركة أخرى', async () =
     // والحجز طلب توصيل حين يُعبر المندوب، والفاتورة فاتورة توصيل حين تُعبر الشحنة أو المندوب، والفحص من مصدر الشحنة حين يُعبر سطرها، والطرف مدموج حين يُعبر المدموج فيه
     const sib = (base) => uid(base + (row.company_id === ID.company(1) ? 1 : 2));
     if (['app.courier_manifests', 'app.shipments'].includes(fk.src)) row.no = 900 + k;
+    if (fk.src === 'app.shipments' && !fk.cols.includes('invoice_id')) row.invoice_id = null; // فاتورة التسليم فريدة للشحنة
     if (fk.src === 'app.order_deposits') { if (fk.cols.includes('invoice_id')) Object.assign(row, { kind: 'applied', method: null, treasury_id: null, no: null, year: null }); else row.no = 900 + k; }
     if (fk.src === 'app.courier_profiles' && !fk.cols.some((x) => ['party_id', 'branch_id', 'transit_warehouse_id'].includes(x))) Object.assign(row, { party_id: sib(981620), transit_warehouse_id: sib(981630) });
     if (fk.src === 'app.shipment_lines' && !fk.cols.includes('shipment_id')) row.shipment_id = sib(981660);
+    if (fk.src === 'app.shipment_lines') Object.assign(row, { serials: JSON.stringify(row.serials), lots: JSON.stringify(row.lots) }); // مصفوفتا JSON
     if (fk.src === 'app.reservations' && fk.cols.includes('courier_id')) row.fulfillment = 'courier';
     if (fk.src === 'app.sales_invoices' && (fk.cols.includes('shipment_id') || fk.cols.includes('courier_id'))) Object.assign(row, { channel: 'delivery', register_id: null, shift_id: null, shipment_id: sib(981660), courier_id: sib(981600) });
     if (fk.src === 'app.return_inspections' && fk.cols.includes('shipment_id')) Object.assign(row, { return_id: null, line_no: null });

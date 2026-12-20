@@ -296,7 +296,6 @@ test('SH14 الاستبدال عند الباب: رصيد الزبون يُست�
   must(await f.run('reservations.confirm', { reservation: r }), 200);
   const { shipment } = await f.ship(r, k, [await f.barcode(v)]);
   const res = must(await f.run('shipments.deliver', { shipment, store_credit: 500 }), 200).body.result;
-  assert.deepEqual([res.store_credit, res.cod], [170, 0]);
   const i = await f.invoice(res.id);
   assert.deepEqual([num(i.store_credit), num(i.cod)], [170, 0]);
   assert.equal(await f.credit(cu), 30);

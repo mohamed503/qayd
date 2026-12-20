@@ -18,12 +18,16 @@ export const ADDITIONS = {
     // R6-6 (0098): البيع والمندوب
     + ' sales.view sales.create sales.post sales.set_rep sales.credit_override parties.assign_rep'
     // R6-7 (0102): المرتجع والفحص وسياسة المرتجع
-    + ' sales.return returns.inspect returns.settings',
+    + ' sales.return returns.inspect returns.settings'
+    // R6-8 (0106): العربون والتجهيز والتسليم والفقد وملف المندوب ودمج الزبائن
+    + ' reservations.take_deposit reservations.forfeit_deposit shipments.pack shipments.dispatch shipments.deliver shipments.receive_return shipments.report_loss courier.manage customers.merge',
   accountant: 'branches.view invoices.view reservations.view'
     + ' fx.feed_settings procurement.invoice procurement.landed_cost procurement.return_draft' // R6-4C
     + ' sales.view sales.post' // R6-6 (0098)
-    + ' sales.return', // R6-7 (0102)
-  cashier: 'branches.view invoices.view pos.view stock.availability_others stock_requests.create',
+    + ' sales.return' // R6-7 (0102)
+    + ' courier.manage customers.merge', // R6-8 (0106)
+  cashier: 'branches.view invoices.view pos.view stock.availability_others stock_requests.create'
+    + ' reservations.take_deposit', // R6-8 (0106): عربون الطلب من الكاشير
 };
 export const DEFAULTS = { currency: 'LYD', timezone: 'Africa/Tripoli' };
 

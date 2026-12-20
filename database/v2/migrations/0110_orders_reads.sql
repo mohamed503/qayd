@@ -11,13 +11,18 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
 $$;
 
 -- رصيد حساب حدث (الطرف الدائن في قاعدة القالب الفعّالة)، بلا اسم دور في المنطق: الحساب من دور سطر الحدث
+-- حسابات دور جانب الحدث في كل إصدارات القوالب، وكل حساب رُبط بالدور (لا قالب الملف الحالي وحده): تغيير القالب لا يُخفي رصيداً قائماً
+CREATE FUNCTION app_private.event_side_accounts(p_company uuid, p_event text, p_side text) RETURNS SETOF uuid
+LANGUAGE sql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
+  SELECT DISTINCT d.account_id FROM app.account_determination d
+  WHERE d.company_id = p_company AND d.account_id IS NOT NULL
+    AND d.role IN (SELECT t.role FROM app.template_rule_lines t WHERE t.event_key = p_event AND t.side = p_side)
+$$;
+
 CREATE FUNCTION app_private.event_side_balance(p_event text, p_side text, p_line integer) RETURNS numeric
 LANGUAGE sql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
   SELECT coalesce(sum(l.amount), 0) FROM app.journal_lines l
-  WHERE l.company_id = app.company_id() AND l.book = 'main' AND l.account_id IN (
-    SELECT d.account_id FROM app.account_determination d JOIN app.template_rule_lines t ON t.role = d.role
-    JOIN app.accounting_profiles pf ON pf.company_id = d.company_id AND pf.template_key = t.template_key AND pf.template_version = t.version
-    WHERE d.company_id = app.company_id() AND t.event_key = p_event AND t.side = p_side AND t.line_no = p_line AND d.account_id IS NOT NULL)
+  WHERE l.company_id = app.company_id() AND l.book = 'main' AND l.account_id IN (SELECT app_private.event_side_accounts(app.company_id(), p_event, p_side))
 $$;
 
 CREATE FUNCTION app_private.order_total(r app.reservations) RETURNS numeric
@@ -85,7 +90,9 @@ DECLARE
 BEGIN
   SELECT * INTO r FROM app.reservations x WHERE x.company_id = c AND x.id = p_order;
   IF r.id IS NULL OR NOT app_private.orders_can_view(r.branch_id) THEN
-    PERFORM app_private.require_any('reservations.view');
+    IF NOT app_private.has_any_scope('{reservations.view,orders.view,shipments.deliver,shipments.dispatch}') THEN
+      PERFORM app_private.require_any('reservations.view');
+    END IF;
     RETURN;
   END IF;
   RETURN QUERY SELECT r.id, jsonb_build_object(
@@ -141,7 +148,9 @@ DECLARE
 BEGIN
   SELECT * INTO m FROM app.courier_manifests x WHERE x.company_id = c AND x.id = p_manifest;
   IF m.id IS NULL OR NOT app_private.orders_can_view(m.branch_id) THEN
-    PERFORM app_private.require_any('shipments.dispatch');
+    IF NOT app_private.has_any_scope('{reservations.view,orders.view,shipments.deliver,shipments.dispatch}') THEN
+      PERFORM app_private.require_any('shipments.dispatch');
+    END IF;
     RETURN;
   END IF;
   RETURN QUERY SELECT m.id, jsonb_build_object('id', m.id, 'number', app_private.document_number(m.branch_id, 'courier_manifest', m.year, m.no),
@@ -165,17 +174,13 @@ CREATE FUNCTION app_private.custody_party_balance(p_party uuid) RETURNS numeric
 LANGUAGE sql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
   SELECT coalesce(sum(b.balance), 0) FROM app.party_balances b JOIN app.accounts a ON a.company_id = b.company_id AND a.id = b.account_id
   WHERE b.company_id = app.company_id() AND b.party_id = p_party AND a.control_kind = 'custody'
-    AND b.account_id IN (SELECT d.account_id FROM app.account_determination d JOIN app.template_rule_lines t ON t.role = d.role
-      JOIN app.accounting_profiles pf ON pf.company_id = d.company_id AND pf.template_key = t.template_key AND pf.template_version = t.version
-      WHERE d.company_id = app.company_id() AND t.event_key = 'courier_fee' AND t.side = 'credit')
+    AND b.account_id IN (SELECT app_private.event_side_accounts(app.company_id(), 'courier_fee', 'credit'))
 $$;
 CREATE FUNCTION app_private.claims_party_balance(p_party uuid) RETURNS numeric
 LANGUAGE sql STABLE SET search_path = pg_catalog, app, pg_temp AS $$
   SELECT coalesce(sum(b.balance), 0) FROM app.party_balances b
   WHERE b.company_id = app.company_id() AND b.party_id = p_party
-    AND b.account_id IN (SELECT d.account_id FROM app.account_determination d JOIN app.template_rule_lines t ON t.role = d.role
-      JOIN app.accounting_profiles pf ON pf.company_id = d.company_id AND pf.template_key = t.template_key AND pf.template_version = t.version
-      WHERE d.company_id = app.company_id() AND t.event_key = 'courier_loss_claim' AND t.side = 'debit')
+    AND b.account_id IN (SELECT app_private.event_side_accounts(app.company_id(), 'courier_loss_claim', 'debit'))
 $$;
 
 CREATE FUNCTION app.list_couriers() RETURNS TABLE (id uuid, name text, phone text, code text, kind text, principal text, fee numeric, refusal_fee numeric,
@@ -376,9 +381,7 @@ BEGIN
   -- الحساب بلا قيود الأرصدة الافتتاحية (عربون منقول من النظام القديم بلا طلبات هنا)
   SELECT coalesce(-sum(l.amount), 0) INTO v_a FROM app.journal_lines l JOIN app.journal_entries e ON e.company_id = l.company_id AND e.id = l.entry_id
   WHERE l.company_id = p_company AND l.book = 'main' AND e.event_key NOT LIKE 'opening\_%' AND l.account_id IN (
-    SELECT d.account_id FROM app.account_determination d JOIN app.template_rule_lines t ON t.role = d.role
-    JOIN app.accounting_profiles pf ON pf.company_id = d.company_id AND pf.template_key = t.template_key AND pf.template_version = t.version
-    WHERE d.company_id = p_company AND t.event_key = 'deposit_received' AND t.side = 'credit' AND d.account_id IS NOT NULL);
+    SELECT app_private.event_side_accounts(p_company, 'deposit_received', 'credit'));
   deposits_ok := v_o = v_a;
   deposits := jsonb_build_object('orders', v_o, 'account', v_a);
   -- كل حساب عهدة: Σ أرصدة أطرافه = Σ سطوره، وكل طرف عليه سطر عهدة له دور courier
@@ -406,6 +409,18 @@ BEGIN
   transit_ok := v_bad = '[]';
   transit := jsonb_build_object('mismatch', v_bad);
 END $$;
+
+-- الفحص الدوري للعامل (worker_ledger_check بدور qayd_ops) يقرأ مصادر البنود الثلاثة: قراءة فقط، كجداول الإقفال في 0050
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['account_determination', 'party_roles', 'courier_profiles', 'shipments', 'shipment_lines', 'template_rule_lines'] LOOP
+    EXECUTE format('CREATE POLICY ops_read ON app.%I FOR SELECT TO qayd_ops USING (true)', t);
+    EXECUTE format('GRANT SELECT ON app.%I TO qayd_ops', t);
+  END LOOP;
+END $$;
+
+GRANT EXECUTE ON FUNCTION app_private.order_close_checks(uuid), app_private.event_side_accounts(uuid, text, text) TO qayd_ops;
 
 -- نسخة 0096 + ثلاثة بنود R6-8 في آخرها
 CREATE OR REPLACE FUNCTION app_private.close_checklist(p_company uuid, p_period uuid)

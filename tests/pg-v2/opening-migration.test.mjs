@@ -154,7 +154,7 @@ test('O3 + O4 + O6 التطبيق: قائمة الإقفال كلها ok، وا�
       assert.equal(r.status, 'applied');
       assert.equal(r.skipped, 0);
       assert.deepEqual(r.checklist.filter((k) => k.status !== 'ok'), [], `${w.i}`);
-      assert.equal(r.checklist.length, 11);
+      assert.equal(r.checklist.length, 14); // R6-8: + ثلاثة بنود
       const rec = await reconcileOpening(su, w.ids.company, w.plan, r.maps, w.ctx);
       assert.deepEqual(rec, { ok: true, diffs: [] }, `${w.i}`);
       assert.equal(await balanceOfRole(su, w.ids.company, 'opening_equity'), '0.000');

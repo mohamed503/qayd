@@ -166,10 +166,11 @@ test('O8 الهاتف بثلاث صيغ ⇒ زبون واحد، ومطابقات
   const f = await fresh('طلبات 8');
   const v = await f.product('قميص', 60);
   must(await f.stock(v, 5, 20), 200);
-  const make = (phone) => f.run('orders.create', { branch: f.branch, warehouse: f.wh, phone, name: 'سالمة', source: 'whatsapp', lines: [{ variant: v, qty: 1 }] });
-  const c1 = must(await make('0912345678'), 200).body.result.customer;
-  const c2 = must(await make('+218912345678'), 200).body.result.customer;
-  const c3 = must(await make('00218 91 234 5678'), 200).body.result.customer;
+  const make = async (phone) => (await f.res(must(await f.run('orders.create', { branch: f.branch, warehouse: f.wh, phone, name: 'سالمة', source: 'whatsapp',
+    lines: [{ variant: v, qty: 1 }] }), 200).body.result.id)).customer_id;
+  const c1 = await make('0912345678');
+  const c2 = await make('+218912345678');
+  const c3 = await make('00218 91 234 5678');
   assert.deepEqual([c2, c3], [c1, c1]);
   assert.equal(await count(f, "SELECT count(*) AS n FROM app.parties WHERE company_id = $1 AND name = 'سالمة'"), 1);
   const m = must(await f.get(`/order-customers?phone=${encodeURIComponent('0912345678')}`), 200).body.items;

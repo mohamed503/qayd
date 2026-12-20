@@ -15,13 +15,13 @@ export const TABS = [
   {
     key: 'sales', label: 'المبيعات', icon: 'shopping-bag',
     permissions: ['orders.view', 'orders.create', 'customers.view', 'customers.manage', 'reservations.view', 'prices.view', 'prices.manage', 'sales.view', 'sales.create', 'sales.post', 'sales.return', 'returns.settings',
-      'reservations.create', 'shipments.pack', 'shipments.dispatch', 'shipments.deliver', 'shipments.receive_return', 'logistics.view', 'courier.manage'],
+      'shipments.dispatch', 'shipments.deliver', 'logistics.view', 'courier.manage'],
     sections: [
       { key: 'sales-invoices', label: 'فواتير البيع', path: '#/sales/invoices', page: 'sales-invoices', batch: 'R6-6', permissions: ['sales.view', 'sales.create', 'sales.post'] },
       { key: 'sales-returns', label: 'مرتجع المبيعات', path: '#/sales/returns', page: 'sales-returns', batch: 'R6-7', permissions: ['sales.return', 'sales.view', 'sales.create', 'sales.post', 'returns.settings'] },
       { key: 'sales-customers', label: 'العملاء', path: '#/sales/customers', page: 'sales-customers', batch: 'R6-6', permissions: ['sales.view', 'sales.create', 'customers.view', 'customers.manage'] },
       { key: 'sales-orders', label: 'الطلبات والتوصيل', path: '#/sales/orders', page: 'orders', batch: 'R6-8',
-        permissions: ['reservations.view', 'orders.view', 'reservations.create', 'shipments.pack', 'shipments.dispatch', 'shipments.deliver', 'shipments.receive_return'] },
+        permissions: ['reservations.view', 'orders.view', 'shipments.dispatch', 'shipments.deliver'] },
       { key: 'sales-couriers', label: 'المناديب والعربون', path: '#/sales/couriers', page: 'couriers', batch: 'R6-8',
         permissions: ['logistics.view', 'courier.manage', 'shipments.dispatch', 'shipments.deliver'] },
       { key: 'sales-reports', label: 'تقارير المبيعات', path: '#/sales/reports', page: 'placeholder', batch: 'R6-10' },
