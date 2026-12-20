@@ -323,8 +323,8 @@ function checkOvf() {
 const DOC_HEAD = (title, no, extra) => `<div class="ah"><div><h2>${title}</h2><div class="code" style="color:#333">${no}</div>${extra || ''}</div><div style="text-align:end"><b>محل النور</b><br>فرع طرابلس · شارع عمر المختار<br><span class="tel">+218 91 333 4455</span></div></div>`;
 /* ===== بيانات تجريبية ===== */
 const ITEMS = {
-  p1: { n: 'فستان سهرة كحلي مقاس 38', p: 320, c: 190, bc: '6221000000381' },
-  p2: { n: 'فستان سهرة كحلي مقاس 40', p: 320, c: 190, bc: '6221000000404' },
+  p1: { n: 'فستان سهرة كحلي مقاس 38', p: 320, c: 200, bc: '6221000000381' },
+  p2: { n: 'فستان سهرة كحلي مقاس 40', p: 300, c: 180, bc: '6221000000404' },
   p3: { n: 'حذاء نسائي جلد مقاس 38', p: 140, c: 85, bc: '6221000003383' },
   p9: { n: 'حذاء نسائي جلد مقاس 39', p: 140, c: 85, bc: '6221000003390' },
   p4: { n: 'قميص قطني أبيض', p: 45, c: 30, bc: '6221000001004' },
@@ -333,22 +333,30 @@ const ITEMS = {
   p8: { n: 'حقيبة يد جلد بني', p: 180, c: 110, bc: '6221000008085' },
 };
 const COURIERS = {
-  k1: { n: 'فانكس للتوصيل', kind: 'شركة توصيل', principal: 'courier', fee: 15, ph: '+218 91 700 1122', bal: 3200, via: 'ملف CSV' },
-  k2: { n: 'درب السبيل', kind: 'شركة توصيل', principal: 'courier', fee: 12, ph: '+218 92 600 3344', bal: 1150, via: 'ربط API (بطلب)' },
-  k3: { n: 'علي الترهوني', kind: 'مندوب المحل (موظف)', principal: 'store', fee: 10, ph: '+218 94 812 5566', bal: 400, via: 'يدوي' },
+  k1: { n: 'فانكس للتوصيل', kind: 'شركة توصيل', principal: 'courier', fee: 20, rf: 10, liable: true, cl: 0, ph: '+218 91 700 1122', bal: 3200, via: 'ملف CSV' },
+  k2: { n: 'درب السبيل', kind: 'شركة توصيل', principal: 'courier', fee: 15, rf: 8, liable: false, cl: 0, ph: '+218 92 600 3344', bal: 1150, via: 'ربط API (بطلب)' },
+  k3: { n: 'علي الترهوني', kind: 'مندوب المحل (موظف)', principal: 'store', fee: 10, rf: 0, liable: false, cl: 0, ph: '+218 94 812 5566', bal: 400, via: 'يدوي' },
 };
 const ST = [['pending', 'بانتظار التأكيد'], ['reserved', 'محجوز'], ['packing', 'تجهيز'], ['out', 'مع المندوب'], ['returned', 'راجع'], ['closed', 'مغلق']];
 let ORDERS = [
-  { no: 'TRP-SO-2026-000052', d: '2026-12-18', ch: 'فيسبوك', cn: 'مروة الككلي', ph: '+218 91 555 0192', addr: 'بنغازي · الفويهات', st: 'pending', lines: [{ it: 'p3', q: 1 }, { it: 'p8', q: 1 }], dep: [], k: 'k2' },
-  { no: 'TRP-SO-2026-000049', d: '2026-12-16', ch: 'هاتف', cn: 'عبدالله المصراتي', ph: '+218 94 220 7781', addr: 'مصراتة · شارع طرابلس', st: 'reserved', exp: '2026-12-21', lines: [{ it: 'p7', q: 1 }], dep: [['قبض', 150, '2026-12-16', 'TRP-DP-2026-000031']], k: 'k2' },
+  { no: 'TRP-SO-2026-000052', d: '2026-12-18', ch: 'فيسبوك', cn: 'مروة الككلي', ph: '+218 91 555 0192', addr: 'بنغازي · الفويهات', payer: 'store', st: 'pending', lines: [{ it: 'p3', q: 1 }, { it: 'p8', q: 1 }], dep: [], k: 'k2' },
+  { no: 'TRP-SO-2026-000049', d: '2026-12-16', ch: 'هاتف', cn: 'عبدالله المصراتي', ph: '+218 94 220 7781', addr: 'مصراتة · شارع طرابلس', m: 'pickup', st: 'reserved', exp: '2026-12-21', lines: [{ it: 'p7', q: 1 }], dep: [['قبض', 150, '2026-12-16', 'TRP-DP-2026-000031']], k: 'k2' },
   { no: 'TRP-SO-2026-000050', d: '2026-12-17', ch: 'واتساب', cn: 'نجلاء الفيتوري', ph: '+218 92 310 4455', addr: 'طرابلس · قرقارش', st: 'packing', lines: [{ it: 'p4', q: 2 }, { it: 'p5', q: 1 }], dep: [], k: 'k3', scan: {} },
   { no: 'TRP-SO-2026-000048', d: '2026-12-17', ch: 'واتساب', cn: 'ريم بن عمران', ph: '+218 91 440 9087', addr: 'طرابلس · حي الأندلس', st: 'packing', lines: [{ it: 'p9', q: 1 }], dep: [], k: 'k1', scan: { 0: 1 } },
-  { no: 'TRP-SO-2026-000051', d: '2026-12-15', ch: 'واتساب', cn: 'سارة بن علي', ph: '+218 92 765 4321', addr: 'طرابلس · حي الأندلس، قرب جامع الصحابة', st: 'out', lines: [{ it: 'p1', q: 1 }, { it: 'p2', q: 1 }], dep: [['قبض', 100, '2026-12-15', 'TRP-DP-2026-000032']], k: 'k1', wb: 'FX-88213', mf: 'TRP-MF-2026-000011', att: [], note: 'الزبونة ستجرب المقاسين وتأخذ واحداً' },
+  { no: 'TRP-SO-2026-000051', d: '2026-12-15', ch: 'واتساب', cn: 'سارة بن علي', ph: '+218 92 765 4321', addr: 'طرابلس · حي الأندلس', lm: 'قرب جامع الصحابة', ph2: '+218 91 300 4411', open: true, fee: 20, payer: 'customer', st: 'out', lines: [{ it: 'p1', q: 1 }, { it: 'p2', q: 1 }], dep: [['قبض', 100, '2026-12-15', 'TRP-DP-2026-000032']], k: 'k1', wb: 'FX-88213', mf: 'TRP-MF-2026-000011', att: [], note: 'الزبونة ستجرب المقاسين وتأخذ واحداً' },
   { no: 'TRP-SO-2026-000047', d: '2026-12-14', ch: 'إنستغرام', cn: 'خالد الشريف', ph: '+218 92 118 2290', addr: 'الزاوية · وسط المدينة', st: 'out', lines: [{ it: 'p5', q: 2 }], dep: [], k: 'k2', wb: 'DS-410077', mf: 'TRP-MF-2026-000010', att: [['2026-12-16', 'لم يرد على الهاتف']] },
   { no: 'TRP-SO-2026-000046', d: '2026-12-12', ch: 'واتساب', cn: 'حنان السويحلي', ph: '+218 91 902 3311', addr: 'طرابلس · سوق الجمعة', st: 'returned', lines: [{ it: 'p9', q: 1 }], dep: [], k: 'k1', wb: 'FX-88102', mf: 'TRP-MF-2026-000009', att: [['2026-12-13', 'لم يرد على الهاتف'], ['2026-12-14', 'رفض الاستلام']], back: [{ it: 'p9', q: 1 }] },
   { no: 'TRP-SO-2026-000044', d: '2026-12-10', ch: 'واتساب', cn: 'سارة بن علي', ph: '+218 92 765 4321', addr: 'طرابلس · حي الأندلس', st: 'closed', res: 'سُلِّم كاملاً', lines: [{ it: 'p8', q: 1 }], dep: [], k: 'k3', wb: '—', mf: 'TRP-MF-2026-000008', att: [] },
 ];
-const CUSTS = [{ n: 'سارة بن علي', ph: '+218927654321' }, { n: 'محل الأمل للملابس', ph: '+218912345678' }];
+const CUSTS = [
+  { id: '000118', n: 'سارة بن علي', ph: '+218927654321', inv: 4, bal: 0, since: '2025-03-02' },
+  { id: '000201', n: 'ساره علي', ph: '+218927654321', inv: 0, bal: 0, since: '2026-12-11', note: 'أنشأها الكاشير بالخطأ' },
+  { id: '000044', n: 'محل الأمل للملابس', ph: '+218912345678', inv: 19, bal: 640, since: '2024-11-20' },
+  { id: '000187', n: 'محل الامل', ph: '+218912345678', inv: 2, bal: 0, since: '2026-08-04' },
+];
+/* جدول المدن الليبية (مرجع المنصة app.cities، مقتطف من نحو 40) */
+const CITIES = [['طرابلس', 'الغرب'], ['بنغازي', 'الشرق'], ['مصراتة', 'الوسط'], ['الزاوية', 'الغرب'], ['زليتن', 'الوسط'], ['الخمس', 'الوسط'], ['صبراتة', 'الغرب'], ['زوارة', 'الغرب'], ['غريان', 'الجبل'], ['ترهونة', 'الغرب'], ['بني وليد', 'الوسط'], ['سرت', 'الوسط'], ['البيضاء', 'الشرق'], ['درنة', 'الشرق'], ['طبرق', 'الشرق'], ['المرج', 'الشرق'], ['أجدابيا', 'الشرق'], ['سبها', 'الجنوب'], ['أوباري', 'الجنوب'], ['مرزق', 'الجنوب'], ['غدامس', 'الغرب'], ['نالوت', 'الجبل'], ['يفرن', 'الجبل'], ['الكفرة', 'الجنوب']];
+const PAYER = { customer: 'الزبون', store: 'المحل (توصيل مجاني)', split: 'مناصفة (المحل يدعم جزءاً)' };
 let DEP_TOTAL = 250; // customer_deposits
 const S = { dev: 'desktop', scr: 'board', st: 'out', open: null, lastSO: 52, lastDP: 32, lastMF: 11, lastWB: 88214, view: 'cards', kf: 'all' };
 function RESET() { S.open = null; }
@@ -356,7 +364,30 @@ const ordOf = (no) => ORDERS.find((o) => o.no === no);
 const tot = (o) => r3(o.lines.reduce((s, l) => s + l.q * ITEMS[l.it].p, 0));
 const cost = (lines) => r3(lines.reduce((s, l) => s + l.q * ITEMS[l.it].c, 0));
 const depBal = (o) => r3(o.dep.reduce((s, x) => s + (x[0] === 'قبض' ? x[1] : -x[1]), 0));
-const cod = (o) => r3(tot(o) - depBal(o));
+const isPick = (o) => o.m === 'pickup';
+const feeOf = (o) => isPick(o) ? 0 : (o.fee ?? COURIERS[o.k].fee);
+/* حساب التسليم: الإجمالي، ونصيب خصم الطلب بالنسبة، والعربون، والرسم ومن يدفعه، وما يحصّله المندوب وما يبقى علينا (D17–D19) */
+function econ(o, lines, feeOnce = true) {
+  const c = COURIERS[o.k]; const gross = r3(lines.reduce((s, x) => s + x.q * ITEMS[x.it].p, 0));
+  const disc = tot(o) ? r3((o.disc || 0) * gross / tot(o)) : 0; const net = r3(gross - disc);
+  const dep = Math.min(depBal(o), net); const fee = feeOnce ? feeOf(o) : 0; const payer = o.payer || 'customer';
+  const custFee = payer === 'customer' ? fee : payer === 'split' ? r3(fee - (o.sub || 0)) : 0; const storeFee = r3(fee - custFee);
+  const storePrincipal = c.principal === 'store';
+  const ours = r3(net - dep + (storePrincipal ? custFee : 0));
+  return { c, gross, disc, net, dep, fee, custFee, storeFee, storePrincipal, ours, collect: r3(net - dep + custFee) };
+}
+const cod = (o) => econ(o, o.lines).collect;
+function deliveryRows(o, e, lines) {
+  const rows = [[`عهدة المناديب · ${e.c.n} (بطرفه)`, e.ours, 0]];
+  if (e.dep) rows.push(['عربون الزبائن (customer_deposits)', e.dep, 0]);
+  if (e.disc) rows.push(['خصم المبيعات (نصيب المسلَّم من خصم الطلب)', e.disc, 0]);
+  rows.push(['إيراد المبيعات (الإجمالي)', 0, e.gross]);
+  if (e.storePrincipal && e.custFee) rows.push(['إيراد التوصيل (المحل أصيل)', 0, e.custFee]);
+  rows.push(['تكلفة المبيعات', cost(lines), 0], ['بضاعة في الطريق · مخزن ' + e.c.n, 0, cost(lines)]);
+  return rows;
+}
+const feeJe = (e) => !e.storePrincipal && e.storeFee ? je('قيد رسم التوصيل على المحل (مستقل، مرتبط بالشحنة)', [['مصروف التوصيل (5203002)', e.storeFee, 0], [`عهدة المناديب · ${e.c.n} (بطرفه)`, 0, e.storeFee]]) : '';
+const feeHint = (o, e) => e.storePrincipal ? `المحل هو الأصيل في التوصيل (مندوب موظف): ما يدفعه الزبون من الرسم (${m3(e.custFee)}) إيراد خدمة للمحل ويدخل عهدة المندوب.` : `${e.c.n} أصيلة في التوصيل: ما يدفعه الزبون من الرسم (${m3(e.custFee)}) لها لا لنا، فلا يدخل الإيراد ولا ما ستورّده.${e.storeFee ? ` وما يتحمله المحل (${m3(e.storeFee)}) مصروف توصيل يُخصم من التوريد.` : ''}`;
 const wa = (ph) => 'wa.me/' + ph.replace(/[^0-9]/g, '');
 function normPhone(v) {
   let s = String(v).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9+]/g, '');
@@ -376,23 +407,24 @@ function renderBoard() {
   const card = (o) => `<button class="card ordcard" data-open="${o.no}"><div class="r"><b class="code">${o.no}</b><span class="chip">${esc(o.ch)}</span></div>
     <div class="r"><b>${esc(o.cn)}</b><span class="tel mut">${o.ph}</span></div><div class="r mut"><span>${esc(o.addr)}</span></div>
     <div class="r"><span>${o.lines.map((l) => esc(ITEMS[l.it].n) + (l.q > 1 ? ' ×' + l.q : '')).join('، ')}</span></div>
-    <div class="r"><span>${COURIERS[o.k].n}${o.wb ? ' · ' + o.wb : ''}</span><b class="num">${m3(tot(o))}</b></div>
+    <div class="r"><span>${isPick(o) ? 'استلام من المحل' : COURIERS[o.k].n}${o.wb ? ' · ' + o.wb : ''}</span><b class="num">${m3(tot(o))}</b></div>
     ${depBal(o) ? `<div class="r"><span class="chip ok">عربون ${m3(depBal(o))}</span><span class="mut">التحصيل ${m3(cod(o))}</span></div>` : ''}
     ${o.exp ? `<div class="r"><span class="chip warn">الحجز ينتهي ${o.exp}</span></div>` : ''}${o.att?.length ? `<div class="r"><span class="chip warn">محاولات: ${o.att.length}</span></div>` : ''}${o.res ? `<div class="r"><span class="chip ok">${esc(o.res)}</span></div>` : ''}</button>`;
   $('#view').innerHTML = `<div class="page"><div class="phead"><h2>الطلبات والتوصيل</h2><span class="spacer"></span>${S.st === 'packing' ? '<button class="btn" data-a="manifest">كشف تسليم للمندوب</button>' : ''}<button class="btn pri" data-a="neword">+ طلب جديد</button></div>
   <div class="sub">${ST.map(([k, v]) => `<button class="${S.st === k ? 'on' : ''}" data-stt="${k}">${v} <span class="n">${ORDERS.filter((o) => o.st === k).length}</span></button>`).join('')}</div>
   <div class="row" style="margin-bottom:10px"><span class="mut">المندوب:</span><select class="gi" data-kf="1" style="border:1px solid var(--border);max-width:220px"><option value="all">الكل</option>${Object.entries(COURIERS).map(([k, c]) => `<option value="${k}" ${S.kf === k ? 'selected' : ''}>${c.n}</option>`).join('')}</select></div>
-  <div class="kan">${list.map(card).join('') || '<p class="hint">لا طلبات هنا.</p>'}</div></div>`;
+  <div class="kan">${list.map(card).join('') || '<p class="hint">لا طلبات هنا.</p>'}</div>
+  <div class="banner info" style="margin-top:12px"><div><b>جديد في هذه النسخة (O8)</b>العنوان المنظّم بالمدينة الليبية والهاتف الثاني، والاستلام من المحل، ورسم التوصيل ومن يدفعه، و«يسمح بفتح الطرد»، وخصم الطلب، ودمج الزبون المكرر من «طلب جديد»، وتحويل العربون الزائد رصيداً للزبون، ومطالبات الفقد بطرف المندوب في صفحة الأرصدة.</div></div></div>`;
 }
 function actions(o) {
   const b = (a, t, pri) => `<button class="btn ${pri ? 'pri' : ''}" data-a="${a}">${t}</button>`;
   return {
     pending: b('confirm', 'أكّد واحجز المخزون', 1) + b('dep', 'اقبض عربوناً') + b('cancel', 'ألغِ الطلب'),
-    reserved: b('topack', 'إلى التجهيز', 1) + b('dep', 'اقبض عربوناً') + (depBal(o) ? b('refund', 'رد العربون') + b('forfeit', 'صادر العربون') : '') + b('cancel', 'ألغِ الطلب'),
+    reserved: (isPick(o) ? b('pick', 'سلّم في المحل وأصدر الفاتورة', 1) : b('topack', 'إلى التجهيز', 1)) + b('dep', 'اقبض عربوناً') + (depBal(o) ? b('refund', 'رد العربون') + b('forfeit', 'صادر العربون') : '') + b('cancel', 'ألغِ الطلب'),
     packing: b('manifest', 'كشف تسليم للمندوب', 1),
     out: b('full', 'سُلِّم كاملاً', 1) + b('partial', 'تسليم جزئي عند الباب') + b('swap', 'استبدال عند الباب') + b('attempt', 'سجّل محاولة') + b('loss', 'أبلغ عن فقد'),
-    returned: b('recv', 'استلم الراجع إلى الفحص', 1),
-    closed: '',
+    returned: b('recv', 'استلم الراجع إلى الفحص', 1) + (depBal(o) ? b('excess', 'العربون الزائد') : ''),
+    closed: depBal(o) ? b('excess', 'العربون الزائد', 1) : '',
   }[o.st];
 }
 function renderOrder() {
@@ -404,34 +436,67 @@ function renderOrder() {
   const deps = `<div class="card box"><h4>العربون</h4><div class="kv"><span>رصيد العربون لهذا الطلب</span><b class="num">${m3(depBal(o))}</b></div>
     ${o.dep.length ? `<div class="tablewrap"><table><thead><tr><th>الحركة</th><th>التاريخ</th><th>السند</th><th>المبلغ</th></tr></thead><tbody>${o.dep.map((x) => `<tr><td>${x[0]}</td><td>${x[2]}</td><td class="code">${x[3]}</td><td class="num">${m3(x[1])}</td></tr>`).join('')}</tbody></table></div>` : '<div class="hint">لا عربون.</div>'}
     <div class="hint">العربون التزام على المحل (حساب «عربون الزبائن» customer_deposits)، لا إيراد، حتى يُسلَّم الطلب أو يُرد أو يُصادر.</div></div>`;
-  const ship = `<div class="card box"><h4>الشحنة</h4><div class="kv"><span>المندوب</span><b>${c.n}</b></div><div class="kv"><span>النوع</span><b>${c.kind}</b></div>
+  const e = econ(o, o.lines);
+  const ship = isPick(o) ? `<div class="card box"><h4>الاستلام</h4><div class="kv"><span>الطريقة</span><b>من المحل</b></div><div class="kv"><span>يدفعه عند الاستلام</span><b class="num">${m3(e.collect)}</b></div><div class="hint">تصدر فاتورة بيع (sales.pickup) يُخصم فيها العربون، بلا شحنة ولا مندوب (O10).</div></div>` : `<div class="card box"><h4>الشحنة</h4><div class="kv"><span>المندوب</span><b>${c.n}</b></div><div class="kv"><span>النوع</span><b>${c.kind}</b></div>
     <div class="kv"><span>البوليصة</span><b class="code">${o.wb || 'تصدر مع كشف التسليم'}</b></div>${o.mf ? `<div class="kv"><span>كشف التسليم</span><b class="code">${o.mf}</b></div>` : ''}
-    <div class="kv"><span>المطلوب تحصيله عند الباب</span><b class="num">${m3(cod(o))}</b></div>
-    <div class="kv"><span>رسم التوصيل على الزبون</span><b class="num">${m3(c.fee)}</b></div>
-    <div class="hint">${c.principal === 'courier' ? 'الرسم يأخذه المندوب لنفسه (هو الأصيل في التوصيل): ليس إيراداً للمحل ولا يدخل العهدة.' : 'المحل هو الأصيل في التوصيل: الرسم إيراد خدمة للمحل ويدخل عهدة المندوب.'}</div>
+    <div class="kv"><span>رسم التوصيل</span><b class="num">${m3(e.fee)}</b></div><div class="kv"><span>يدفعه</span><b>${PAYER[o.payer || 'customer']}</b></div>
+    <div class="kv"><span>يُسمح بفتح الطرد</span><b>${o.open ? 'نعم' : 'لا'}</b></div><div class="kv"><span>القيمة المصرَّح بها</span><b class="num">${m3(r3(tot(o) - (o.disc || 0)))}</b></div>
+    <div class="due"><span>يحصّله المندوب من الزبون</span><b class="num">${m3(e.collect)}</b></div><div class="kv"><span>يبقى في عهدته لنا</span><b class="num">${m3(e.ours)}</b></div>
+    <div class="hint">${feeHint(o, e)}</div>
     ${o.att?.length ? `<div class="tl">${o.att.map((a) => `<div><b>${esc(a[1])}</b><div class="hint">${a[0]}</div></div>`).join('')}</div>` : ''}</div>`;
   $('#view').innerHTML = `<div class="page"><div class="dbar"><button class="btn sm" data-a="back">→</button><h3 class="code" style="font-size:15px">${o.no}</h3><span class="chip ${chip(o.st)}">${stName(o.st)}</span>${o.res ? `<span class="chip ok">${esc(o.res)}</span>` : ''}<span class="spacer"></span><button class="btn sm" data-a="a4">A4</button></div>
   ${flow}<div style="height:10px"></div>
   <div class="grid2"><div style="display:grid;gap:10px;align-content:start">
-    <div class="card box"><h4>الزبون</h4><div class="row"><b>${esc(o.cn)}</b><span class="tel">${o.ph}</span><button class="wa" data-a="wa">واتساب</button></div><div class="mut">${esc(o.addr)}</div><div class="hint">مصدر الطلب: ${esc(o.ch)}${o.note ? ' · ' + esc(o.note) : ''}</div></div>
+    <div class="card box"><h4>الزبون</h4><div class="row"><b>${esc(o.cn)}</b><span class="tel">${o.ph}</span><button class="wa" data-a="wa">واتساب</button></div><div class="mut">${isPick(o) ? 'يستلم من المحل' : esc(o.addr) + (o.lm ? ' · ' + esc(o.lm) : '')}</div>${o.ph2 ? `<div class="mut">هاتف ثانٍ: <span class="tel">${o.ph2}</span></div>` : ''}<div class="hint">مصدر الطلب: ${esc(o.ch)}${o.note ? ' · ' + esc(o.note) : ''}</div></div>
     <div class="card box"><h4>السطور</h4><div class="tablewrap"><table><thead><tr><th>الصنف</th><th>الكمية</th><th>محجوز</th><th>السعر</th><th>المبلغ</th></tr></thead><tbody>${o.lines.map((l) => `<tr><td>${esc(ITEMS[l.it].n)}</td><td>${l.q}</td><td>${['pending', 'closed'].includes(o.st) ? '—' : l.q}</td><td class="num">${m3(ITEMS[l.it].p)}</td><td class="num">${m3(l.q * ITEMS[l.it].p)}</td></tr>`).join('')}</tbody></table></div>
-    <div class="kv"><span>الإجمالي</span><b class="num big">${m3(tot(o))}</b></div></div>${packing}
+    ${o.disc ? `<div class="kv"><span>خصم الطلب</span><b class="num">${m3(o.disc)}</b></div>` : ''}<div class="kv"><span>الإجمالي</span><b class="num big">${m3(r3(tot(o) - (o.disc || 0)))}</b></div></div>${packing}
     <div class="row">${actions(o)}${o.st === 'packing' && !ready ? '<span class="hint">أكمل المسح أولاً.</span>' : ''}</div></div>
     <div style="display:grid;gap:10px;align-content:start">${deps}${ship}</div></div></div>`;
 }
 
 /* ===== النوافذ ===== */
+function custMatches(p) { return p ? CUSTS.filter((c) => c.ph === p && !c.merged) : []; }
 function newOrderDlg() {
   dlg('طلب جديد', `<label class="field"><span>هاتف الزبون</span><input id="nph" class="tel" placeholder="091 234 5678 أو ٠٩٢٧٦٥٤٣٢١"></label><div id="phmsg"></div>
-    <label class="field"><span>الاسم</span><input id="nname"></label>
-    <div class="two"><label class="field"><span>المصدر</span><select id="nch"><option>واتساب</option><option>فيسبوك</option><option>إنستغرام</option><option>هاتف</option><option>في المحل</option></select></label>
-    <label class="field"><span>المندوب</span><select id="nk">${Object.entries(COURIERS).map(([k, c]) => `<option value="${k}">${c.n}</option>`).join('')}</select></label></div>
-    <label class="field"><span>العنوان</span><input id="naddr" placeholder="المدينة · الحي · علامة مميزة"></label>
-    <label class="field"><span>الصنف</span><select id="nit">${Object.entries(ITEMS).map(([k, i]) => `<option value="${k}">${i.n} · ${m3(i.p)}</option>`).join('')}</select></label>`,
-  '<button class="btn" data-a="closedlg">إلغاء</button><button class="btn pri" data-a="savenew">احفظ بانتظار التأكيد</button>');
-  $('#nph').oninput = (e) => { const p = normPhone(e.target.value); const m = $('#phmsg'); const hit = p && CUSTS.find((c) => c.ph === p);
-    m.innerHTML = !e.target.value ? '' : !p ? '<div class="err">رقم ليبي غير صالح.</div>' : hit ? `<div class="banner info"><div><b>الرقم لزبونة موجودة: ${esc(hit.n)}</b>سيُربط الطلب ببطاقتها نفسها، فلا تُسجَّل مرتين. يُحفظ <span class="tel">${fmtPh(p)}</span></div></div>` : `<div class="hint">يُحفظ: <span class="tel">${fmtPh(p)}</span> (زبون جديد)</div>`;
-    if (hit) $('#nname').value = hit.n; };
+    <div class="two"><label class="field"><span>الاسم</span><input id="nname"></label>
+    <label class="field"><span>المصدر</span><select id="nch"><option>واتساب</option><option>فيسبوك</option><option>إنستغرام</option><option>هاتف</option><option>في المحل</option></select></label></div>
+    <div class="two"><label class="field"><span>الصنف</span><select id="nit">${Object.entries(ITEMS).map(([k, i]) => `<option value="${k}">${i.n} · ${m3(i.p)}</option>`).join('')}</select></label>
+    <label class="field"><span>خصم الطلب</span><input id="ndisc" type="number" step="0.001" value="0"></label></div>
+    <div class="field"><span>طريقة الاستلام</span><div class="row"><label class="row"><input type="radio" name="nm" value="courier" checked> توصيل</label><label class="row"><input type="radio" name="nm" value="pickup"> يستلم من المحل</label></div></div>
+    <div id="nship"><div class="two"><label class="field"><span>المدينة</span><select id="ncity">${CITIES.map(([n, r]) => `<option>${n}</option>`).join('')}</select></label>
+    <label class="field"><span>المنطقة أو الحي</span><input id="narea" placeholder="حي الأندلس"></label></div>
+    <div class="two"><label class="field"><span>علامة مميزة</span><input id="nlm" placeholder="قرب جامع الصحابة"></label><label class="field"><span>هاتف ثانٍ (اختياري)</span><input id="nph2" class="tel" placeholder="091 300 4411"></label></div>
+    <div class="two"><label class="field"><span>المندوب أو شركة التوصيل</span><select id="nk">${Object.entries(COURIERS).map(([k, c]) => `<option value="${k}">${c.n}</option>`).join('')}</select></label>
+    <label class="field"><span>رسم التوصيل</span><input id="nfee" type="number" step="0.001" value="${COURIERS.k1.fee}"></label></div>
+    <div class="two"><label class="field"><span>من يدفع الرسم</span><select id="npay">${Object.entries(PAYER).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+    <label class="field" id="nsubw" hidden><span>ما يتحمله المحل</span><input id="nsub" type="number" step="0.001" value="10"></label></div>
+    <label class="row"><input type="checkbox" id="nopen"> يُسمح للزبون بفتح الطرد قبل الدفع (يُطبع على الكشف)</label></div>
+    <div id="nsum"></div>`,
+  '<button class="btn" data-a="closedlg">إلغاء</button><button class="btn pri" data-a="savenew">احفظ بانتظار التأكيد</button>', true);
+  const draft = () => { const m = ($('input[name=nm]:checked') || {}).value || 'courier'; const k = $('#nk').value || 'k1'; return { k, m, disc: +$('#ndisc').value || 0, fee: +$('#nfee').value || 0, payer: $('#npay').value || 'customer', sub: +$('#nsub').value || 0, lines: [{ it: $('#nit').value || 'p1', q: 1 }], dep: [] }; };
+  const sum = () => { const o = draft(); $('#nship').hidden = o.m === 'pickup'; $('#nsubw').hidden = o.payer !== 'split'; const e = econ(o, o.lines);
+    $('#nsum').innerHTML = `<div class="kv"><span>إجمالي الطلب بعد الخصم</span><b class="num">${m3(e.net)}</b></div>${o.m === 'pickup' ? '<div class="hint">لا شحنة ولا رسم: يدفع في المحل، ويُخصم العربون من الفاتورة.</div>' : `<div class="kv"><span>يحصّله المندوب من الزبون (قبل العربون)</span><b class="num">${m3(e.collect)}</b></div><div class="hint">${feeHint(o, e)}</div>`}`; };
+  ['#nk', '#nfee', '#npay', '#nsub', '#ndisc', '#nit'].forEach((q) => { $(q).oninput = sum; $(q).onchange = sum; });
+  $('#nk').onchange = () => { $('#nfee').value = COURIERS[$('#nk').value].fee; $('#npay').value = COURIERS[$('#nk').value].principal === 'store' ? 'customer' : $('#npay').value; sum(); };
+  $$('input[name=nm]').forEach((r) => r.onchange = sum);
+  $('#nph').oninput = (ev) => { const p = normPhone(ev.target.value); const msg = $('#phmsg'); const hits = custMatches(p);
+    msg.innerHTML = !ev.target.value ? '' : !p ? '<div class="err">رقم ليبي غير صالح.</div>'
+      : hits.length > 1 ? `<div class="banner warn"><div><b>بهذا الرقم بطاقتان: ${hits.map((h) => esc(h.n) + ' (' + h.id + ')').join(' و')}</b>سيُربط الطلب بالأقدم. <button class="btn sm" data-a="mergedlg" data-ph="${p}">راجع التكرار</button></div></div>`
+      : hits.length ? `<div class="banner info"><div><b>الرقم لزبون موجود: ${esc(hits[0].n)}</b>سيُربط الطلب ببطاقته نفسها، فلا يُسجَّل مرتين. يُحفظ <span class="tel">${fmtPh(p)}</span></div></div>`
+      : `<div class="hint">يُحفظ: <span class="tel">${fmtPh(p)}</span> (زبون جديد)</div>`;
+    if (hits.length) $('#nname').value = hits[0].n; };
+  sum();
+}
+/* دمج الزبون المكرر (D3، O3): الدمج الفعلي للتكرار النظيف فقط، وما عليه تاريخ مرحّل يُربط للعرض */
+function mergeDlg(ph) {
+  const hits = custMatches(ph).sort((a, b) => a.since.localeCompare(b.since)); const keep = hits[0]; const dups = hits.slice(1);
+  const clean = (c) => !c.inv && !c.bal;
+  const card = (c, tag) => `<div class="card box"><h4>${tag}</h4><div class="kv"><span>الاسم</span><b>${esc(c.n)}</b></div><div class="kv"><span>الرقم</span><b class="code">${c.id}</b></div><div class="kv"><span>منذ</span><b>${c.since}</b></div><div class="kv"><span>فواتير مرحّلة</span><b class="num">${c.inv}</b></div><div class="kv"><span>الرصيد</span><b class="num">${m3(c.bal)}</b></div>${c.note ? `<div class="hint">${esc(c.note)}</div>` : ''}</div>`;
+  const d = dups[0]; const ok = clean(d);
+  dlg('مراجعة الزبون المكرر', `<div class="grid2">${card(keep, 'تبقى')}${card(d, ok ? 'تُدمج فيها' : 'نفس الشخص؟')}</div>
+    ${ok ? `<div class="banner info"><div><b>دمج نظيف</b>البطاقة ${d.id} بلا فواتير مرحّلة ولا رصيد، فتُنقل حجوزاتها ومسوداتها وتعيين مندوبها إلى ${keep.id} وتُوقف. يحتاج صلاحية «دمج الزبائن» وموافقة.</div></div>`
+      : `<div class="banner warn"><div><b>لا يُدمج</b>البطاقة ${d.id} عليها ${d.inv} فاتورة مرحّلة، والفاتورة المختومة لا يُعاد ربطها. يمكن ربطهما «نفس الشخص» فيظهر تاريخهما معاً في البطاقة، ويبقى رصيد كل منهما في كشفه.</div></div>`}`,
+  `<button class="btn" data-a="closedlg">إلغاء</button><button class="btn pri" data-a="${ok ? 'mergeok' : 'linkok'}" data-ph="${ph}">${ok ? 'ادمج بموافقة' : 'اربطهما كنفس الشخص'}</button>`, true);
 }
 function depDlg(o) {
   dlg('قبض عربون · ' + o.no, `<div class="kv"><span>إجمالي الطلب</span><b class="num">${m3(tot(o))}</b></div>
@@ -444,25 +509,24 @@ function depDlg(o) {
 function partialDlg(o) {
   const st = S.part || (S.part = o.lines.map(() => 0));
   const deliv = o.lines.map((l, i) => ({ it: l.it, q: st[i] })).filter((x) => x.q);
-  const rev = r3(deliv.reduce((s, x) => s + x.q * ITEMS[x.it].p, 0)); const dep = Math.min(depBal(o), rev); const due = r3(rev - dep);
-  const c = COURIERS[o.k];
-  dlg('تسليم جزئي عند الباب', `<div class="hint">حدّد ما أخذه الزبون. الباقي يرجع مع المندوب ويبقى «في الطريق» حتى يُستلم ويُفحص.</div>
+  const e = econ(o, deliv);
+  dlg('تسليم جزئي عند الباب', `<div class="hint">حدّد ما أخذه الزبون. الباقي يرجع مع المندوب ويبقى «راجع في الطريق» حتى يُستلم بالمسح إلى الفحص.</div>
     <div class="tablewrap"><table><thead><tr><th>الصنف</th><th>المرسَل</th><th>أخذه الزبون</th><th>يرجع</th></tr></thead><tbody>${o.lines.map((l, i) => `<tr><td>${esc(ITEMS[l.it].n)}</td><td>${l.q}</td><td><span class="stepper"><button data-pq="${i}:-1">−</button><span>${st[i]}</span><button data-pq="${i}:1">+</button></span></td><td>${l.q - st[i]}</td></tr>`).join('')}</tbody></table></div>
-    <div class="kv"><span>قيمة المسلَّم (الإيراد بقدره فقط)</span><b class="num">${m3(rev)}</b></div><div class="kv"><span>يُخصم من العربون</span><b class="num">${m3(dep)}</b></div><div class="due"><span>يحصّله المندوب</span><b class="num">${m3(due)}</b></div>
-    ${depBal(o) > rev ? `<div class="banner warn"><div><b>العربون أكبر من المسلَّم</b>الفرق ${m3(depBal(o) - rev)} يبقى للزبون: يُرد أو يبقى رصيداً (سؤال مفتوح 4).</div></div>` : ''}
-    ${rev ? je('قيد التسليم الجزئي', [[`عهدة المناديب · ${c.n} (courier_clearing)`, due, 0], ['عربون الزبائن', dep, 0], ['إيراد المبيعات', 0, rev], ['تكلفة المبيعات', cost(deliv), 0], ['بضاعة في الطريق (inventory_transit)', 0, cost(deliv)]], 'لا رسم شحن مضاعف: الرسم نفسه على الشحنة كلها.') : ''}`,
-  `<button class="btn" data-a="closedlg">إلغاء</button><button class="btn pri" data-a="partok" ${rev && deliv.length ? '' : 'disabled'}>اعتمد التسليم الجزئي</button>`, true);
+    <div class="kv"><span>قيمة المسلَّم (الإيراد الإجمالي بقدره فقط)</span><b class="num">${m3(e.gross)}</b></div>${e.disc ? `<div class="kv"><span>نصيبه من خصم الطلب (بالنسبة)</span><b class="num">${m3(e.disc)}</b></div>` : ''}<div class="kv"><span>يُخصم من العربون</span><b class="num">${m3(e.dep)}</b></div><div class="due"><span>يحصّله المندوب من الزبون</span><b class="num">${m3(e.collect)}</b></div>
+    <div class="hint">${feeHint(o, e)} والرسم مرة واحدة على الشحنة.</div>
+    ${depBal(o) > e.net ? `<div class="banner warn"><div><b>العربون أكبر من المسلَّم</b>الفرق ${m3(depBal(o) - e.net)} يبقى عربوناً على الطلب، وعند الإغلاق يُرد أو يُحوَّل رصيداً للزبون (D8).</div></div>` : ''}
+    ${e.gross ? je('قيد فاتورة التسليم (قيد واحد)', deliveryRows(o, e, deliv)) + feeJe(e) : ''}`,
+  `<button class="btn" data-a="closedlg">إلغاء</button><button class="btn pri" data-a="partok" ${e.gross && deliv.length ? '' : 'disabled'}>اعتمد التسليم الجزئي</button>`, true);
 }
 function deliver(o, lines, label) {
-  const c = COURIERS[o.k]; const rev = r3(lines.reduce((s, x) => s + x.q * ITEMS[x.it].p, 0)); const dep = Math.min(depBal(o), rev); const due = r3(rev - dep);
-  const fee = c.principal === 'store' ? c.fee : 0;
-  c.bal = r3(c.bal + due + fee); DEP_TOTAL = r3(DEP_TOTAL - dep);
+  const e = econ(o, lines); const c = e.c; const dep = e.dep;
+  c.bal = r3(c.bal + e.ours - (e.storePrincipal ? 0 : e.storeFee)); DEP_TOTAL = r3(DEP_TOTAL - dep);
   if (dep) o.dep.push(['خصم من الفاتورة', dep, today, '—']);
   const back = o.lines.map((l) => ({ it: l.it, q: l.q - (lines.find((x) => x.it === l.it)?.q || 0) })).filter((x) => x.q > 0);
   o.inv = 'TRP-SI-2026-' + String(124 + ORDERS.indexOf(o)).padStart(6, '0');
   if (back.length) { o.st = 'returned'; o.back = back; o.res = label; } else { o.st = 'closed'; o.res = label; }
   S.part = null; closeDlg(); render();
-  toast(`${label}: فاتورة ${o.inv}، والمندوب ${c.n} عليه ${m3(due + fee)} زيادة في عهدته`);
+  toast(`${label}: فاتورة ${o.inv}، والمندوب ${c.n} عليه ${m3(e.ours - (e.storePrincipal ? 0 : e.storeFee))} زيادة في عهدته`);
 }
 function manifestDlg() {
   const ready = ORDERS.filter((o) => o.st === 'packing' && o.lines.every((l, i) => (o.scan[i] || 0) >= l.q));
@@ -472,13 +536,13 @@ function manifestDlg() {
   dlg('كشف تسليم للمندوب', `<label class="field"><span>المندوب أو شركة التوصيل</span><select data-mfk="1">${Object.entries(COURIERS).map(([kk, c]) => `<option value="${kk}" ${kk === k ? 'selected' : ''}>${c.n}</option>`).join('')}</select></label>
     <div class="tablewrap"><table><thead><tr><th>الطلب</th><th>الزبون</th><th>المدينة</th><th>التحصيل</th></tr></thead><tbody>${sel.map((o) => `<tr><td class="code">${o.no}</td><td>${esc(o.cn)}</td><td>${esc(o.addr.split('·')[0])}</td><td class="num">${m3(cod(o))}</td></tr>`).join('') || '<tr><td colspan="4" class="hint">لا طلبات مكتملة التجهيز لهذا المندوب.</td></tr>'}</tbody></table></div>
     ${notReady.length ? `<div class="hint">لم تكتمل بعد: ${notReady.map((o) => o.no.slice(-6)).join('، ')}</div>` : ''}
-    ${sel.length ? je('قيد التسليم للمندوب (لا إيراد)', [['بضاعة في الطريق (inventory_transit)', sel.reduce((s, o) => s + cost(o.lines), 0), 0], ['المخزون المتاح', 0, sel.reduce((s, o) => s + cost(o.lines), 0)]]) : ''}`,
+    ${sel.length ? je('قيد التسليم للمندوب (لا إيراد)', [['بضاعة في الطريق · مخزن ' + COURIERS[k].n, sel.reduce((s, o) => s + cost(o.lines), 0), 0], ['المخزون المتاح', 0, sel.reduce((s, o) => s + cost(o.lines), 0)]]) : ''}`,
   `<button class="btn" data-a="closedlg">إلغاء</button><button class="btn pri" data-a="mfok" ${sel.length ? '' : 'disabled'}>أصدر الكشف وسلّم</button>`, true);
 }
 function mfPrint(no, list, k) {
   const c = COURIERS[k];
   dlg('كشف التسليم (A4)', `<div class="a4">${DOC_HEAD('كشف تسليم للمندوب', no)}<div class="meta"><div><span class="lbl">المندوب: </span>${c.n}</div><div><span class="lbl">الهاتف: </span><span class="tel">${c.ph}</span></div><div><span class="lbl">التاريخ: </span>${today} 10:15</div><div><span class="lbl">عدد الطرود: </span>${list.length}</div></div>
-    <table><thead><tr><th>#</th><th>البوليصة</th><th>الطلب</th><th>الزبون</th><th>الهاتف</th><th>العنوان</th><th>التحصيل</th></tr></thead><tbody>${list.map((o, i) => `<tr><td>${i + 1}</td><td>${o.wb}</td><td>${o.no.slice(-6)}</td><td>${esc(o.cn)}</td><td class="tel">${o.ph}</td><td>${esc(o.addr)}</td><td>${m3(cod(o))}</td></tr>`).join('')}</tbody></table>
+    <table><thead><tr><th>#</th><th>البوليصة</th><th>الطلب</th><th>الزبون</th><th>الهاتف</th><th>العنوان</th><th>القيمة المصرَّح بها</th><th>فتح الطرد</th><th>التحصيل</th></tr></thead><tbody>${list.map((o, i) => `<tr><td>${i + 1}</td><td>${o.wb}</td><td>${o.no.slice(-6)}</td><td>${esc(o.cn)}</td><td class="tel">${o.ph}${o.ph2 ? '<br>' + o.ph2 : ''}</td><td>${esc(o.addr)}${o.lm ? ' · ' + esc(o.lm) : ''}</td><td>${m3(r3(tot(o) - (o.disc || 0)))}</td><td>${o.open ? 'يُسمح' : 'لا'}</td><td>${m3(cod(o))}</td></tr>`).join('')}</tbody></table>
     <div class="sum"><div><span>إجمالي التحصيل المطلوب</span><b>${m3(list.reduce((s, o) => s + cod(o), 0))}</b></div></div><div class="sign"><span>سلّمه: أمين المخزن</span><span>استلمه: ${c.n}</span></div></div>`, '<button class="btn pri" data-a="closedlg">طباعة</button>', true);
 }
 function orderA4(o) {
@@ -490,15 +554,16 @@ function orderA4(o) {
 /* ===== أرصدة التوصيل والعربون ===== */
 function renderBal() {
   const sum = r3(Object.values(COURIERS).reduce((s, c) => s + c.bal, 0)); const GL = sum;
+  const cls = r3(Object.values(COURIERS).reduce((s, c) => s + c.cl, 0)); const goods = (k) => cost(ORDERS.filter((o) => o.k === k && o.st === 'out').flatMap((o) => o.lines).concat(ORDERS.filter((o) => o.k === k && o.st === 'returned').flatMap((o) => o.back || [])));
   const deps = ORDERS.filter((o) => depBal(o) > 0);
   $('#view').innerHTML = `<div class="page"><div class="phead"><h2>أرصدة التوصيل والعربون</h2></div>
-  <div class="sum-strip"><div class="card kpi"><span>عهدة المناديب (courier_clearing)</span><b class="num">${m3(GL)}</b></div><div class="card kpi"><span>مجموع أرصدة المناديب</span><b class="num">${m3(sum)}</b></div><div class="card kpi"><span>المطابقة</span><b class="${sum === GL ? 'ok-t' : 'dan-t'}">${sum === GL ? 'مطابق ✓' : 'فرق!'}</b></div><div class="card kpi"><span>عربون الزبائن</span><b class="num">${m3(DEP_TOTAL)}</b></div></div>
+  <div class="sum-strip"><div class="card kpi"><span>عهدة المناديب (courier_clearing)</span><b class="num">${m3(GL)}</b></div><div class="card kpi"><span>مجموع أرصدة المناديب</span><b class="num">${m3(sum)}</b></div><div class="card kpi"><span>المطابقة</span><b class="${sum === GL ? 'ok-t' : 'dan-t'}">${sum === GL ? 'مطابق ✓' : 'فرق!'}</b></div><div class="card kpi"><span>مطالبات على المندوبين (courier_claims)</span><b class="num">${m3(cls)}</b></div><div class="card kpi"><span>عربون الزبائن</span><b class="num">${m3(DEP_TOTAL)}</b></div></div>
   <div class="banner info" style="margin-bottom:10px"><div><b>حساب واحد في الدليل، وكشف لكل مندوب (Q14)</b>كما نفعل مع الزبائن: كل حركة على «عهدة المناديب» تحمل طرفها، ولا تُقبل حركة بلا طرف.</div></div>
-  <div class="tablewrap tbl-only"><table><thead><tr><th>المندوب</th><th>النوع</th><th>الأصيل في التوصيل</th><th>الهاتف</th><th>الربط</th><th>شحنات معه</th><th>الرصيد غير المورَّد</th><th></th></tr></thead><tbody>
-  ${Object.entries(COURIERS).map(([k, c]) => `<tr><td><b>${c.n}</b></td><td>${c.kind}</td><td>${c.principal === 'courier' ? 'المندوب (الرسم له)' : 'المحل (الرسم إيراد)'}</td><td><span class="tel">${c.ph}</span> <button class="wa" data-a="wa">واتساب</button></td><td>${c.via}</td><td class="num">${ORDERS.filter((o) => o.k === k && o.st === 'out').length}</td><td class="num"><b>${m3(c.bal)}</b></td><td><button class="btn sm" data-kopen="${k}">الطلبات</button></td></tr>`).join('')}
-  <tr><td colspan="6"><b>الإجمالي = رصيد حساب عهدة المناديب</b></td><td class="num"><b>${m3(sum)}</b></td><td></td></tr></tbody></table></div>
+  <div class="tablewrap tbl-only"><table><thead><tr><th>المندوب</th><th>النوع</th><th>الأصيل في التوصيل</th><th>الهاتف</th><th>الربط</th><th>شحنات معه</th><th>بضاعة معه (مخزنه في الطريق)</th><th>مطالبات</th><th>الرصيد غير المورَّد</th><th></th></tr></thead><tbody>
+  ${Object.entries(COURIERS).map(([k, c]) => `<tr><td><b>${c.n}</b></td><td>${c.kind}</td><td>${c.principal === 'courier' ? 'المندوب (الرسم له)' : 'المحل (الرسم إيراد)'}</td><td><span class="tel">${c.ph}</span> <button class="wa" data-a="wa">واتساب</button></td><td>${c.via}</td><td class="num">${ORDERS.filter((o) => o.k === k && o.st === 'out').length}</td><td class="num">${m3(goods(k))}</td><td class="num">${m3(c.cl)}</td><td class="num"><b>${m3(c.bal)}</b></td><td><button class="btn sm" data-kopen="${k}">الطلبات</button></td></tr>`).join('')}
+  <tr><td colspan="7"><b>الإجمالي = رصيد حسابَي العهدة والمطالبات</b></td><td class="num"><b>${m3(cls)}</b></td><td class="num"><b>${m3(sum)}</b></td><td></td></tr></tbody></table></div>
   <div class="cardlist">${Object.entries(COURIERS).map(([k, c]) => `<div class="card lc"><div class="r"><b>${c.n}</b><b class="num">${m3(c.bal)}</b></div><div class="r mut"><span>${c.kind}</span><span class="tel">${c.ph}</span></div><div class="r"><span>${c.principal === 'courier' ? 'الرسم للمندوب' : 'الرسم إيراد للمحل'}</span><button class="btn sm" data-kopen="${k}">الطلبات</button></div></div>`).join('')}</div>
-  <p class="hint">التوريد وكشف الحساب والاستثناءات في R6-9.</p>
+  <p class="hint">لكل مندوب مخزن «في الطريق» خاص به، ومخزن الطريق العام لكل فرع يبقى واحداً للمناقلات وطلبات الفروع (C1). التوريد وكشف الحساب والاستثناءات في R6-9.</p>
   <h3 style="font-family:var(--display);font-size:16px">العربون المفتوح</h3>
   <div class="tablewrap"><table><thead><tr><th>الطلب</th><th>الزبون</th><th>الحالة</th><th>العربون</th></tr></thead><tbody>${deps.map((o) => `<tr class="click" data-open="${o.no}"><td class="code">${o.no}</td><td>${esc(o.cn)}</td><td>${stName(o.st)}</td><td class="num">${m3(depBal(o))}</td></tr>`).join('')}<tr><td colspan="3"><b>المجموع = رصيد عربون الزبائن</b></td><td class="num"><b>${m3(deps.reduce((s, o) => s + depBal(o), 0))}</b></td></tr></tbody></table></div></div>`;
 }
@@ -517,7 +582,8 @@ const ACT = {
   closedlg: () => { S.part = null; closeDlg(); },
   neword: newOrderDlg,
   savenew: () => { const p = normPhone($('#nph').value); if (!p) return toast('أدخل رقماً ليبياً صالحاً'); const n = $('#nname').value.trim() || 'زبون جديد'; S.lastSO++;
-    ORDERS.unshift({ no: 'TRP-SO-2026-' + String(S.lastSO).padStart(6, '0'), d: today, ch: $('#nch').value, cn: n, ph: fmtPh(p), addr: $('#naddr').value || 'طرابلس', st: 'pending', lines: [{ it: $('#nit').value, q: 1 }], dep: [], k: $('#nk').value });
+    const m = ($('input[name=nm]:checked') || {}).value || 'courier';
+    ORDERS.unshift({ no: 'TRP-SO-2026-' + String(S.lastSO).padStart(6, '0'), d: today, ch: $('#nch').value, cn: n, ph: fmtPh(p), m, addr: m === 'pickup' ? 'يستلم من المحل' : ($('#ncity').value || 'طرابلس') + ' · ' + ($('#narea').value || '—'), lm: $('#nlm').value, ph2: normPhone($('#nph2').value) ? fmtPh(normPhone($('#nph2').value)) : '', fee: +$('#nfee').value || 0, payer: $('#npay').value || 'customer', sub: +$('#nsub').value || 0, open: $('#nopen').checked, disc: +$('#ndisc').value || 0, st: 'pending', lines: [{ it: $('#nit').value || 'p1', q: 1 }], dep: [], k: $('#nk').value || 'k1' });
     closeDlg(); S.st = 'pending'; render(); toast('حُفظ الطلب بانتظار التأكيد، ولا حجز للمخزون بعد'); },
   wa: () => toast('يفتح wa.me برسالة جاهزة: «طلبك رقم ... جاهز، والمطلوب عند الاستلام ...»'),
   a4: () => orderA4(cur()),
@@ -535,9 +601,18 @@ const ACT = {
     sel.forEach((o) => { o.st = 'out'; o.mf = no; o.wb = o.wb || ({ k1: 'FX-', k2: 'DS-', k3: 'AL-' }[o.k] + (S.lastWB++)); o.att = []; }); render(); mfPrint(no, sel, S.mfk); },
   attempt: () => dlg('محاولة توصيل', `<label class="field"><span>النتيجة</span><select id="atr"><option>لم يرد على الهاتف</option><option>الزبون أجّل الموعد</option><option>العنوان خطأ</option><option>الهاتف مغلق</option></select></label><div class="hint">بعد 3 محاولات يُقترح إرجاع الشحنة.</div>`, '<button class="btn" data-a="closedlg">إلغاء</button><button class="btn pri" data-a="attok">سجّل</button>'),
   attok: () => { const o = cur(); o.att.push([today, $('#atr').value]); closeDlg(); render(); toast('سُجّلت المحاولة ' + o.att.length); },
-  full: () => { const o = cur(); const c = COURIERS[o.k]; const due = cod(o); const fee = c.principal === 'store' ? c.fee : 0;
-    const rows = [[`عهدة المناديب · ${c.n}`, due + fee, 0]]; if (depBal(o)) rows.push(['عربون الزبائن', depBal(o), 0]); rows.push(['إيراد المبيعات', 0, tot(o)]); if (fee) rows.push(['إيراد خدمة التوصيل', 0, fee]); rows.push(['تكلفة المبيعات', cost(o.lines), 0], ['بضاعة في الطريق', 0, cost(o.lines)]);
-    dlg('سُلِّم كاملاً', `<div class="due"><span>حصّله المندوب</span><b class="num">${m3(due + fee)}</b></div>${je('القيد (يصدر فاتورة بيع بقيد واحد)', rows)}`, '<button class="btn" data-a="closedlg">إلغاء</button><button class="btn pri" data-a="fullok">اعتمد</button>', true); },
+  full: () => { const o = cur(); const e = econ(o, o.lines);
+    dlg('سُلِّم كاملاً', `<div class="due"><span>حصّله المندوب من الزبون</span><b class="num">${m3(e.collect)}</b></div><div class="kv"><span>يبقى في عهدته لنا</span><b class="num">${m3(e.ours)}</b></div><div class="hint">${feeHint(o, e)}</div>${je('قيد فاتورة التسليم (فاتورة بيع بقيد واحد، القالب إصدار 2)', deliveryRows(o, e, o.lines))}${feeJe(e)}`, '<button class="btn" data-a="closedlg">إلغاء</button><button class="btn pri" data-a="fullok">اعتمد</button>', true); },
+  pick: () => { const o = cur(); const e = econ(o, o.lines); const rows = [['الخزينة (درج الوردية)', r3(e.net - e.dep), 0]]; if (e.dep) rows.push(['عربون الزبائن', e.dep, 0]); if (e.disc) rows.push(['خصم المبيعات', e.disc, 0]); rows.push(['إيراد المبيعات (الإجمالي)', 0, e.gross], ['تكلفة المبيعات', cost(o.lines), 0], ['المخزون', 0, cost(o.lines)]);
+    dlg('استلام من المحل', `<div class="due"><span>يدفعه الزبون الآن</span><b class="num">${m3(r3(e.net - e.dep))}</b></div>${je('قيد الفاتورة (sales.pickup مع رجل العربون)', rows)}`, '<button class="btn" data-a="closedlg">إلغاء</button><button class="btn pri" data-a="pickok">أصدر الفاتورة</button>', true); },
+  pickok: () => { const o = cur(); const e = econ(o, o.lines); DEP_TOTAL = r3(DEP_TOTAL - e.dep); if (e.dep) o.dep.push(['خصم من الفاتورة', e.dep, today, '—']); o.st = 'closed'; o.res = 'استُلم من المحل'; closeDlg(); render(); toast('صدرت فاتورة البيع وأُغلق الطلب'); },
+  excess: () => { const o = cur(); const a = depBal(o); dlg('العربون الزائد · ' + o.no, `<div class="kv"><span>عربون باقٍ على الطلب</span><b class="num">${m3(a)}</b></div><div class="hint">لا يُغلق طلب وعليه عربون. اختر:</div>
+    ${je('الخيار الأول: رد نقدي', [['عربون الزبائن', a, 0], ['الخزينة', 0, a]])}${je('الخيار الثاني: رصيد للزبون (deposit_to_credit، C3)', [['عربون الزبائن', a, 0], [`الذمم المدينة · ${o.cn} (بند دائن مفتوح)`, 0, a]], 'يظهر في بطاقة الزبون رصيداً يُستعمل في فاتورته القادمة كما في R6-7.')}`,
+    '<button class="btn" data-a="closedlg">إلغاء</button><button class="btn" data-a="refok">رد نقداً</button><button class="btn pri" data-a="credok">حوّل رصيداً للزبون</button>', true); },
+  credok: () => { const o = cur(); const a = depBal(o); o.dep.push(['إلى رصيد الزبون', a, today, 'TRP-DP-2026-' + String(++S.lastDP).padStart(6, '0')]); DEP_TOTAL = r3(DEP_TOTAL - a); closeDlg(); render(); toast(`حُوّل ${m3(a)} رصيداً لـ${o.cn}`); },
+  mergedlg: (t) => mergeDlg(t.dataset.ph),
+  mergeok: (t) => { closeDlg(); approvalDlg('دمج زبون مكرر', () => { const hits = custMatches(t.dataset.ph).sort((a, b) => a.since.localeCompare(b.since)); hits.slice(1).forEach((h) => { h.merged = hits[0].id; }); toast(`دُمجت البطاقة في ${hits[0].id}، ونُقلت حجوزاتها ومسوداتها`); newOrderDlg(); }); },
+  linkok: () => { closeDlg(); toast('رُبطت البطاقتان «نفس الشخص»: تاريخهما معاً في البطاقة، وكل رصيد في كشفه'); },
   fullok: () => { const o = cur(); deliver(o, o.lines.map((l) => ({ ...l })), 'سُلِّم كاملاً'); },
   partial: () => { S.part = null; partialDlg(cur()); },
   partok: () => { const o = cur(); deliver(o, o.lines.map((l, i) => ({ it: l.it, q: S.part[i] })).filter((x) => x.q), 'سُلِّم جزئياً'); },
@@ -546,9 +621,9 @@ const ACT = {
     <div class="banner info"><div><b>يُبنى على استبدال R6-7</b>مرتجع إلى الفحص + بيع بديل، بقيدين مرتبطين، والفرق يُحصَّل أو يُرد عند الباب.</div></div>`, '<button class="btn" data-a="closedlg">إلغاء</button><button class="btn pri" data-a="swapok">أنشئ الطلب البديل</button>'); },
   swapok: () => { S.lastSO++; ORDERS.unshift({ no: 'TRP-SO-2026-' + String(S.lastSO).padStart(6, '0'), d: today, ch: 'استبدال', cn: cur().cn, ph: cur().ph, addr: cur().addr, st: 'packing', lines: [{ it: 'p2', q: 1 }], dep: [], k: cur().k, scan: {}, note: 'بديل للطلب ' + cur().no }); closeDlg(); render(); toast('أُنشئ طلب بديل في «تجهيز»'); },
   loss: () => { const o = cur(); const cs = cost(o.lines); dlg('الإبلاغ عن فقد', `<div class="kv"><span>تكلفة البضاعة المفقودة</span><b class="num">${m3(cs)}</b></div>
-    <label class="row"><input type="radio" name="lo" id="lo1" checked> المندوب ملزم بالتعويض بالعقد أو أقرّ به: يُثبت مطالبة عليه</label><label class="row"><input type="radio" name="lo"> لا التزام مؤكد: خسارة الآن، والتعويض إن جاء إيراد آخر</label>
-    ${je('القيد (الخيار الأول)', [['مطالبات على المناديب (courier_claims)', cs, 0], ['بضاعة في الطريق', 0, cs]])}${je('القيد (الخيار الثاني)', [['خسائر فقد لدى المناديب (courier_loss)', cs, 0], ['بضاعة في الطريق', 0, cs]])}`, '<button class="btn" data-a="closedlg">إلغاء</button><button class="btn dan" data-a="lossok">سجّل الفقد بموافقة</button>', true); },
-  lossok: () => { closeDlg(); approvalDlg('فقد شحنة ' + cur().no, () => { const o = cur(); o.st = 'closed'; o.res = 'فُقدت'; render(); toast('سُجّل الفقد'); }); },
+    <div class="hint">${COURIERS[o.k].liable ? COURIERS[o.k].n + ' ملزمة بالتعويض في ملفها.' : COURIERS[o.k].n + ' غير ملزمة في ملفها؛ اختر الأول فقط إن أقرّت كتابة.'}</div><label class="row"><input type="radio" name="lo" id="lo1" ${COURIERS[o.k].liable ? 'checked' : ''}> المندوب ملزم بالتعويض بالعقد أو أقرّ به: يُثبت مطالبة عليه</label><label class="row"><input type="radio" name="lo" ${COURIERS[o.k].liable ? '' : 'checked'}> لا التزام مؤكد: خسارة الآن، والتعويض إن جاء إيراد آخر</label>
+    ${je('القيد (الخيار الأول، بالتكلفة)', [[`مطالبات على المندوبين · ${COURIERS[o.k].n} (بطرفها، C2)`, cs, 0], ['بضاعة في الطريق', 0, cs]])}${je('القيد (الخيار الثاني)', [['خسائر فقد لدى المناديب (courier_loss)', cs, 0], ['بضاعة في الطريق', 0, cs]])}`, '<button class="btn" data-a="closedlg">إلغاء</button><button class="btn dan" data-a="lossok">سجّل الفقد بموافقة</button>', true); },
+  lossok: () => { const claim = $('#lo1').checked; closeDlg(); approvalDlg('فقد شحنة ' + cur().no, () => { const o = cur(); if (claim) COURIERS[o.k].cl = r3(COURIERS[o.k].cl + cost(o.lines)); o.st = 'closed'; o.res = 'فُقدت'; render(); toast('سُجّل الفقد'); }); },
   recv: () => { const o = cur(); const b = o.back || o.lines; dlg('استلام الراجع', `${b.map((x) => `<div class="scanline done"><span class="tick">✓</span><span style="flex:1">${esc(ITEMS[x.it].n)} ×${x.q}</span></div>`).join('')}${je('القيد', [['مخزن الفحص (بتكلفة الأصل)', cost(b), 0], ['بضاعة في الطريق', 0, cost(b)]], 'الراجع لا يعود للمتاح قبل الفحص (شاشة الفحص في R6-7).')}`, '<button class="btn" data-a="closedlg">إلغاء</button><button class="btn pri" data-a="recvok">استلم إلى الفحص</button>'); },
   recvok: () => { const o = cur(); o.st = 'closed'; o.res = (o.res ? o.res + ' · ' : '') + 'استُلم الراجع للفحص'; closeDlg(); render(); toast('دخل الراجع مخزن الفحص'); },
 };
