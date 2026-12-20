@@ -95,6 +95,9 @@ for (const t of ['sales_invoices', 'sales_invoice_lines', 'sales_invoice_payment
 for (const t of ['sales_returns', 'sales_return_lines', 'sales_return_refunds', 'return_policies', 'return_inspections']) LEDGER[t] = ['tenant'];
 // R6-8: ملف المندوب وسياسة الطلبات وحركات العربون والكشف والشحنات وسطورها والمحاولات جداول شركة؛ والمدن الليبية منصة للقراءة
 for (const t of ['courier_profiles', 'order_policies', 'order_deposits', 'courier_manifests', 'shipments', 'shipment_lines', 'delivery_attempts']) LEDGER[t] = ['tenant'];
+// وقراءة العامل لمصادر بنود الإقفال الثلاثة (العربون والعهدة ومخزن الطريق)
+for (const t of ['account_determination', 'party_roles', 'courier_profiles', 'shipments', 'shipment_lines']) LEDGER[t] = ['ops_read', 'tenant'];
+CATALOG.template_rule_lines = ['catalog_read', 'ops_read'];
 CATALOG.cities = ['catalog_read'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,

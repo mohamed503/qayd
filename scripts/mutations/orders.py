@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 NPM = 'npm.cmd' if os.name == 'nt' else 'npm'
 M044 = 'database/v2/migrations/0044_parties_treasuries.sql'
+M079 = 'database/v2/migrations/0079_purchases_a_engine.sql'
 M106 = 'database/v2/migrations/0106_orders_core.sql'
 M107 = 'database/v2/migrations/0107_orders_posting.sql'
 M108 = 'database/v2/migrations/0108_orders_commands.sql'
@@ -28,7 +29,8 @@ OT = pg('orders')
 ST = pg('shipments')
 
 MUTATIONS = [
-    ('M1 سطر العهدة بلا طرف يُقبل', M044, [("  IF (coalesce(a.control_kind = ANY ('{receivable,payable,custody}'::text[]), false)) IS DISTINCT FROM (NEW.party_id IS NOT NULL) THEN",
+    # M1 يكسر الطبقتين معاً (قادح السطر في 0044 وطرف السياق في ledger_post الأخير 0079)، فكل واحدة تحمي الأخرى وحدها
+    ('M1 سطر العهدة بلا طرف يُقبل', M044, [(M079, "    ELSIF v_acc_ctl = ANY ('{receivable,payable,custody}'::text[]) THEN", "    ELSIF v_acc_ctl = ANY ('{receivable,payable}'::text[]) THEN"), ("  IF (coalesce(a.control_kind = ANY ('{receivable,payable,custody}'::text[]), false)) IS DISTINCT FROM (NEW.party_id IS NOT NULL) THEN",
                                           "  IF (coalesce(a.control_kind = ANY ('{receivable,payable}'::text[]), false)) IS DISTINCT FROM (NEW.party_id IS NOT NULL) AND a.control_kind IS DISTINCT FROM 'custody' THEN")], ST),
     ('M2 بلا فحص دور courier على سطر العهدة والمطالبات', M107, [("     AND NOT EXISTS (SELECT 1 FROM app.party_roles r WHERE r.company_id = NEW.company_id AND r.party_id = NEW.party_id AND r.role = 'courier' AND r.status = 'active') THEN",
                                                               '     AND false THEN')], ST),
@@ -62,16 +64,20 @@ def digest(b):
 
 
 def run(index, name, rel, edits, cmd):
-    path = ROOT / rel
-    original = path.read_bytes()
-    text = original.decode('utf-8')
-    for old, new in edits:
-        n = text.count(old)
+    # التعديل (قديم، جديد) على ملف الطفرة، أو (ملف، قديم، جديد) على ملف آخر
+    files = {}
+    for e in edits:
+        f, old, new = e if len(e) == 3 else (rel, *e)
+        path = ROOT / f
+        if path not in files:
+            files[path] = [path.read_bytes(), path.read_bytes().decode('utf-8')]
+        n = files[path][1].count(old)
         if n != 1:
             return f'{name}: نص الطفرة وُجد {n} مرة (المطلوب 1) — لم تُشغَّل', False
-        text = text.replace(old, new, 1)
+        files[path][1] = files[path][1].replace(old, new, 1)
     try:
-        path.write_bytes(text.encode('utf-8'))
+        for path, (_, text) in files.items():
+            path.write_bytes(text.encode('utf-8'))
         t0 = time.time()
         r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace')
         log = ROOT / 'tests' / 'pg-v2' / 'results' / f'mutation-orders-{index:02d}.log'
@@ -80,8 +86,9 @@ def run(index, name, rel, edits, cmd):
         killed = r.returncode != 0
         return f"{name}: {'قُتلت ✓' if killed else 'نجت ✗'} ({time.time() - t0:.0f}s، رمز الخروج {r.returncode})", killed
     finally:
-        path.write_bytes(original)
-        assert digest(path.read_bytes()) == digest(original), f'{rel} لم يُستعد!'
+        for path, (original, _) in files.items():
+            path.write_bytes(original)
+            assert digest(path.read_bytes()) == digest(original), f'{path} لم يُستعد!'
 
 
 def main():

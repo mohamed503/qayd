@@ -22,16 +22,19 @@ LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, app, pg_temp AS $$
 DECLARE
   c uuid := app.company_id();
   s app.shipments;
+  w uuid;
 BEGIN
   IF coalesce(p_id, '') !~ '^[0-9a-f-]{36}$' THEN
     PERFORM app_private.invalid('shipment');
   END IF;
   SELECT * INTO s FROM app.shipments x WHERE x.company_id = c AND x.id = p_id::uuid FOR UPDATE;
-  IF s.id IS NULL OR NOT app_private.can(p_permission, s.branch_id, coalesce(p_warehouse, CASE WHEN p_permission = 'shipments.pack' THEN s.warehouse_id END)) THEN
+  -- مفاتيح المخزن (التجهيز والاستلام) تُسأل عن المخزن وحده: منحة أمين المخزن عليه، ومنحة الفرع تغطيه بعهدته
+  w := coalesce(p_warehouse, CASE WHEN p_permission = 'shipments.pack' THEN s.warehouse_id END);
+  IF s.id IS NULL OR NOT app_private.can(p_permission, CASE WHEN w IS NULL THEN s.branch_id END, w) THEN
     PERFORM app_private.require_any(p_permission);
     RAISE EXCEPTION 'not found' USING ERRCODE = 'P0002';
   END IF;
-  PERFORM app_private.require(p_permission, s.branch_id, coalesce(p_warehouse, CASE WHEN p_permission = 'shipments.pack' THEN s.warehouse_id END));
+  PERFORM app_private.require(p_permission, CASE WHEN w IS NULL THEN s.branch_id END, w);
   RETURN s;
 END $$;
 
@@ -624,7 +627,7 @@ BEGIN
   PERFORM app_private.reservation_event(c, r.id, CASE WHEN v_partial THEN 'partial' ELSE 'delivered' END, u, NULL);
   PERFORM app_private.order_refresh(p_op, r.id);
   PERFORM app_private.record_company_event(c, u, 'shipment_delivered', s.id);
-  RETURN v_res || jsonb_build_object('shipment', s.id, 'cod', v_cod, 'deposit', v_dep, 'store_credit', v_sc, 'discount', v_disc);
+  RETURN v_res; -- نتيجة قياسية (الفاتورة) لتتطابق الإعادة بالمعرّف نفسه؛ التحصيل والعربون في الفاتورة
 END $$;
 
 -- 8. الرفض والراجع (D16، D19): الشحنة كلها «راجع في الطريق» بمهلة؛ رسم الرفض من ملف المندوب على المحل إن طُلب
@@ -747,7 +750,7 @@ BEGIN
   PERFORM app_private.reservation_event(c, s.reservation_id, 'return_received', app.user_id(), NULL);
   PERFORM app_private.order_refresh(p_op, s.reservation_id);
   PERFORM app_private.record_company_event(c, app.user_id(), 'shipment_return_received', s.id);
-  RETURN app_private.res('shipment', s.id, s.version + 1) || jsonb_build_object('quarantine', q);
+  RETURN app_private.res('shipment', s.id, s.version + 1);
 END $$;
 
 -- 10. الفقد (D22، O5): بالتكلفة؛ مندوب ملزم أو أقرّ كتابة ⇒ م مطالبات على المندوبين (بطرفه) · د بضاعة في الطريق، وإلا م خسائر المندوبين.
@@ -811,7 +814,7 @@ BEGIN
   PERFORM app_private.reservation_event(c, s.reservation_id, 'lost', app.user_id(), v_reason);
   PERFORM app_private.order_refresh(p_op, s.reservation_id);
   PERFORM app_private.record_company_event(c, app.user_id(), 'shipment_loss_reported', s.id);
-  RETURN app_private.res('shipment', s.id, s.version + 1) || jsonb_build_object('cost', v_cost, 'liable', v_liable);
+  RETURN app_private.res('shipment', s.id, s.version + 1);
 END $$;
 
 -- 11. فحص راجع الشحنة (D21) بمنطق returns.inspect (0104) على سطر الشحنة: من مخزن الفحص إلى المخزن البيعي للطلب، أو تخفيض، أو هالك.

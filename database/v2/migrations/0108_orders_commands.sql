@@ -161,7 +161,7 @@ BEGIN
     phone2 = n.phone2, order_discount = n.order_discount, delivery_fee = n.delivery_fee, fee_payer = n.fee_payer, store_fee_share = n.store_fee_share,
     courier_id = n.courier_id, marketer_id = n.marketer_id, allow_open_package = n.allow_open_package, note = n.note
   WHERE x.company_id = c AND x.id = v_id;
-  RETURN v_res || jsonb_build_object('customer', cu) || app_private.phone_warnings(ph, cu);
+  RETURN v_res || app_private.phone_warnings(ph, cu); -- النتيجة قياسية لتتطابق الإعادة بالمعرّف نفسه
 END $$;
 
 -- تعديل الطلب قبل التجهيز (D23: reservations.update_order): الحقول وحدها، لا السطور.
@@ -555,10 +555,11 @@ BEGIN
   END IF;
   INSERT INTO app.customer_branches (company_id, customer_id, branch_id)
   SELECT c, v_into, x.branch_id FROM app.customer_branches x WHERE x.company_id = c AND x.customer_id = v_from ON CONFLICT DO NOTHING;
+  -- الدمج أولاً: مشغّل الطلب لا يقبل تغيير الزبون إلا إلى من دُمج فيه
+  UPDATE app.parties x SET merged_into = v_into, merged_at = now(), version = x.version + 1 WHERE x.company_id = c AND x.id = v_from;
   UPDATE app.reservations x SET customer_id = v_into, version = x.version + 1 WHERE x.company_id = c AND x.customer_id = v_from;
   UPDATE app.sales_invoices x SET customer_id = v_into WHERE x.company_id = c AND x.customer_id = v_from AND x.status = 'draft';
   UPDATE app.sales_returns x SET customer_id = v_into WHERE x.company_id = c AND x.customer_id = v_from AND x.status = 'draft';
-  UPDATE app.parties x SET merged_into = v_into, merged_at = now(), version = x.version + 1 WHERE x.company_id = c AND x.id = v_from;
   UPDATE app.party_roles x SET status = 'inactive' WHERE x.company_id = c AND x.party_id = v_from AND x.status = 'active';
   PERFORM app_private.record_company_event(c, app.user_id(), 'customer_merged', v_from);
   RETURN app_private.res('party', v_into, pi.version);

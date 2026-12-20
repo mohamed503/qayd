@@ -505,8 +505,9 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'shipments.mark_returning', { shipment: sB.id, reason: 'رفض الاستلام C1' }, { action: 'shipment_returning', entity: 'shipment' });
   await run(boss, 'shipments.receive_return', { shipment: sB.id }, { action: 'shipment_return_received', entity: 'shipment' });
   await run(boss, 'shipments.inspect', { shipment: sB.id, line: 1, qty: 1, decision: 'sound' }, { action: 'return_inspected', entity: 'return_inspection' });
-  await run(boss, 'orders.forfeit_deposit', { reservation: oB.id, amount: 2, reason: 'رفض بعد الشحن C1' }, { action: 'order_deposit_forfeited', entity: 'order_deposit' });
   await run(boss, 'orders.refund_deposit', { reservation: oB.id, amount: 1, method: 'cash', treasury: tX.id, reason: 'رد جزء C1' }, { action: 'order_deposit_refunded', entity: 'order_deposit' });
+  // المصادرة الجزئية تسوّي العربون كله: الباقي يُرد من الخزينة في القيد نفسه
+  await run(boss, 'orders.forfeit_deposit', { reservation: oB.id, amount: 2, method: 'cash', treasury: tX.id, reason: 'رفض بعد الشحن C1' }, { action: 'order_deposit_forfeited', entity: 'order_deposit' });
   await run(boss, 'orders.close', { reservation: oB.id, deposit: 'credit', reason: 'أُغلق بعد الرفض C1' }, { action: 'reservation_closed', entity: 'reservation' });
   // فقد مع مندوب ملزم بالتعويض
   const oD = must(await boss.run('orders.create', order('0915550004')), 200).body.result;

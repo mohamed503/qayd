@@ -119,6 +119,19 @@ ALTER TABLE app.parties ADD COLUMN merged_at timestamptz;
 ALTER TABLE app.parties ADD CONSTRAINT parties_merged_into_fkey FOREIGN KEY (company_id, merged_into) REFERENCES app.parties (company_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT;
 ALTER TABLE app.parties ADD CONSTRAINT parties_merged_check CHECK ((merged_into IS NULL) = (merged_at IS NULL) AND merged_into IS DISTINCT FROM id);
 CREATE INDEX parties_merged_into_idx ON app.parties (company_id, merged_into) WHERE merged_into IS NOT NULL;
+-- زبون الطلب ثابت إلا بالدمج (D3): يتغير فقط إلى الطرف الذي دُمج فيه زبونه القديم
+DROP TRIGGER t20_identity ON app.reservations;
+CREATE TRIGGER t20_identity BEFORE UPDATE ON app.reservations FOR EACH ROW EXECUTE FUNCTION app_private.guard_identity('company_id', 'id', 'branch_id', 'year', 'no', 'source', 'policy_id', 'created_by', 'created_at');
+CREATE FUNCTION app_private.guard_order_customer() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, app, pg_temp AS $$
+BEGIN
+  IF NEW.customer_id IS DISTINCT FROM OLD.customer_id AND NOT EXISTS (SELECT 1 FROM app.parties p WHERE p.company_id = OLD.company_id AND p.id = OLD.customer_id
+      AND p.merged_into = NEW.customer_id) THEN
+    RAISE EXCEPTION 'column reservations.customer_id is immutable' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER t21_order_customer BEFORE UPDATE OF customer_id ON app.reservations FOR EACH ROW EXECUTE FUNCTION app_private.guard_order_customer();
 
 -- 6. الطلب = الحجز موسَّعاً (D1، D2): المرحلة للوحة، والمحرك يبقى على hold_status --------------------------------------
 --    pending بانتظار التأكيد (held/waitlisted)، reserved محجوز (confirmed)، packing تجهيز، out مع المندوب، returning راجع، closed مغلق.
@@ -145,6 +158,8 @@ ALTER TABLE app.reservations NO FORCE ROW LEVEL SECURITY;
 UPDATE app.reservations SET stage = CASE WHEN hold_status IN ('released', 'expired', 'fulfilled') THEN 'closed' WHEN hold_status = 'confirmed' THEN 'reserved' ELSE 'pending' END,
   close_reason = CASE hold_status WHEN 'fulfilled' THEN 'picked_up' WHEN 'released' THEN 'cancelled' WHEN 'expired' THEN 'cancelled' END;
 ALTER TABLE app.reservations FORCE ROW LEVEL SECURITY;
+-- قيد phone2 يستدعي norm_phone، والعامل (qayd_ops) يحدّث الطلب عند انتهاء المهلة
+GRANT EXECUTE ON FUNCTION app_private.norm_phone(text), app_private.e164(text) TO qayd_ops;
 ALTER TABLE app.reservations
   ADD CONSTRAINT reservations_courier_fkey FOREIGN KEY (company_id, courier_id) REFERENCES app.courier_profiles (company_id, party_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   ADD CONSTRAINT reservations_marketer_fkey FOREIGN KEY (company_id, marketer_id) REFERENCES app.parties (company_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT,
