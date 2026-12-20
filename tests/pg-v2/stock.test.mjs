@@ -373,7 +373,7 @@ test('S10 قائمة الأنواع واحدة تغطي R2-02 (F40)، وبطاق
   const keys = (await app.su.query('SELECT key, manual FROM app.stock_movement_types ORDER BY key')).rows;
   const r202 = 'opening, purchase_receipt, purchase_return, sale, sale_return, transfer_out, transfer_in, transfer_dispatch, transfer_receive, handover, courier_return, courier_delivery, count_adjust, damage, loss, production_out, production_in, repair_consume, repair_return'.split(', ');
   const r204b = ['production_consume', 'production_output', 'coproduct', 'byproduct', 'custody', 'cost_adjust']; // R6-4B: + cost_adjust (آلي)
-  assert.deepEqual(keys.map((x) => x.key).sort(), [...r202, ...r204b, 'adjustment', 'quarantine_release'].sort()); // R6-7: + quarantine_release (تحرير مخزن الفحص، آلي)
+  assert.deepEqual(keys.map((x) => x.key).sort(), [...r202, ...r204b, 'adjustment', 'quarantine_release', 'courier_loss'].sort()); // R6-8: + courier_loss (فقد شحنة مع المندوب، آلي) · R6-7: + quarantine_release (تحرير مخزن الفحص، آلي)
   assert.deepEqual(keys.filter((x) => x.manual).map((x) => x.key), ['adjustment', 'damage', 'loss', 'opening']);
   // لا نوع حركة نصي في جدول آخر: المستند يشير إلى القائمة
   const fk = (await app.su.query(`SELECT conrelid::regclass::text AS t FROM pg_constraint WHERE contype = 'f' AND confrelid = 'app.stock_movement_types'::regclass`)).rows.map((x) => x.t);
