@@ -99,7 +99,9 @@ export const SALES_REASONS = new Set(['QUOTE_STALE', 'CUSTOMER_REQUIRED', 'CREDI
 // R6-8: الطلب والعربون والتجهيز والكشف والتسليم والراجع والدمج (سبب مسمّى تعرضه لوحة الطلبات برسالته)
 export const ORDER_REASONS = new Set(['DEPOSIT_OPEN', 'ORDER_IN_PROGRESS', 'ORDER_CLOSED', 'ORDER_NOT_CONFIRMED', 'ORDER_FOR_DELIVERY', 'FORFEIT_TOO_EARLY',
   'REFUND_LIMIT', 'MERGE_POSTED', 'MANIFEST_SEALED', 'SCAN_UNKNOWN', 'SCAN_NOT_IN_ORDER', 'SCAN_EXCEEDS', 'SERIAL_REQUIRED', 'SHIPMENT_CLOSED',
-  'SHIPMENT_NOT_OUT', 'SHIPMENT_NOT_PACKED', 'SHIPMENT_OUT', 'SHIPMENT_QTY_EXCEEDED']);
+  'SHIPMENT_NOT_OUT', 'SHIPMENT_NOT_PACKED', 'SHIPMENT_OUT', 'SHIPMENT_QTY_EXCEEDED',
+  // R6-8B: 3PL
+  'THREE_PL_WAREHOUSE_MISMATCH', 'SERIAL_NOT_ALLOWED_3PL', 'USE_3PL_DISPATCH', 'NOT_3PL_SHIPMENT']);
 
 /** أي خطأ ⇒ رمز من الجدول وتفاصيل آمنة. غير المعروف INTERNAL بلا تفاصيل. command: أخطاء قيود القاعدة ترد برمزها. */
 export function classify(err, { command = false } = {}) {
