@@ -88,7 +88,7 @@ test('OR2 طلب واتساب من الشاشة ثم عربون منه يؤكد�
   const x = await setup(page, info, 'طلب الشاشة');
   const ph = phone();
   await open(page, '#/sales/orders');
-  await page.getByRole('button', { name: '+ طلب جديد' }).click();
+  await (info.project.name === 'mobile' ? page.locator('.qd-coa-fab', { hasText: '+ طلب' }) : page.locator('.qd-pi-headadd', { hasText: '+ طلب جديد' })).click();
   const dlg = page.getByRole('dialog');
   const br = dlg.getByRole('combobox', { name: 'الفرع', exact: true });
   if (await br.count()) await br.selectOption(x.b);
@@ -103,7 +103,7 @@ test('OR2 طلب واتساب من الشاشة ثم عربون منه يؤكد�
   await expect(pick.locator('.qd-pick-row')).toHaveCount(1);
   await pick.getByLabel(`اختيار ${x.name}`).check();
   await pick.getByRole('button', { name: 'إدراج المختار' }).click();
-  await expect(dlg.getByText(x.name)).toBeVisible();
+  await expect(dlg.locator('.qd-or-nlines').getByText(x.name, { exact: true })).toBeVisible();
   await dlg.getByRole('combobox', { name: 'المدينة' }).selectOption({ index: 1 });
   await dlg.getByLabel('المنطقة').fill('حي الأندلس');
   await dlg.getByRole('combobox', { name: 'المندوب' }).selectOption(x.courier);
