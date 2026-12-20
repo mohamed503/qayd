@@ -42,3 +42,5 @@ import './sales-returns.js';
 import './price-lists.js';
 import './pos-admin.js';
 import './sales.js';
+import './orders.js';
+import './couriers.js';

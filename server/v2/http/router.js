@@ -102,6 +102,8 @@ const POS_ROUTES = [
   ['GET', '/api/v2/pos/return-invoice', 'device', null, posRead('SELECT * FROM app.pos_return_invoice($1, NULL)', (x) => [posQuery(x, 'q', qText) ?? bad('q')], { one: true })],
   ['GET', '/api/v2/pos/return-receipts/{return}', 'device', null, posRead('SELECT receipt FROM app.pos_return_receipt($1, NULL)', (x) => [x.params.return], { one: true })],
   ['GET', '/api/v2/pos/customers/{party}/credit', 'device', null, posRead('SELECT * FROM app.pos_customer_credit($1, NULL)', (x) => [x.params.party], { one: true })],
+  // R6-8: «سند عربون» يجد الطلب برقمه المطبوع
+  ['GET', '/api/v2/pos/order', 'device', null, posRead('SELECT * FROM app.pos_find_order($1, NULL)', (x) => [posQuery(x, 'q', qText) ?? bad('q')], { one: true })],
   // التسعير كله من الخادم: السلة تُسعَّر هنا وبصمتها هي ما يُطلب عليه الإذن.
   ['POST', '/api/v2/pos/quote', 'device', { cart: posCart }, posRead('SELECT * FROM app.pos_quote_cart($1, NULL)', (x) => [JSON.stringify(x.body.cart)], { one: true })],
   // موافقة المشرف بالـPIN على جهاز الكاشير نفسه: يُعاد الرمز للجهاز ليرفقه بالأمر المحمي.
