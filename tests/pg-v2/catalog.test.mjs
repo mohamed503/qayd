@@ -32,23 +32,26 @@ const GROUPS = {
   sales: [words('sales.view sales.create sales.post sales.set_rep sales.credit_override parties.assign_rep'), 6],
   // R6-7 (0102، R23): المرتجع والفحص وسياسة المرتجع
   returns: [words('sales.return returns.inspect returns.settings'), 3],
+  // R6-8 (0106، D7 وD11 وD22 وD25): العربون ومصادرته، والتجهيز والكشف والتسليم والراجع والفقد، وملف المندوب، ودمج الزبائن
+  orders: [words('reservations.take_deposit reservations.forfeit_deposit shipments.pack shipments.dispatch shipments.deliver shipments.receive_return shipments.report_loss courier.manage customers.merge'), 9],
 };
 const ALL = Object.values(GROUPS).flatMap(([k]) => k);
 const UNBUILT = ['pharmacy', 'rental', 'integrations'].flatMap((g) => GROUPS[g][0]);
 const HIGH = words(`company.manage company.export members.invite members.suspend roles.manage coa.manage accounting.rules.manage templates.apply payroll.view payroll.manage payroll.approve
-  journal.post journal.reverse sales.post sales.credit_override sales.return returns.inspect periods.close periods.reopen writeoff.approve reservations.write_off fx.approve bank.reconcile approvals.manage integrations.manage devices.approve devices.transfer guests.export tracking.view payments.disburse`);
+  journal.post journal.reverse sales.post sales.credit_override sales.return returns.inspect periods.close periods.reopen writeoff.approve reservations.write_off fx.approve bank.reconcile approvals.manage integrations.manage devices.approve devices.transfer guests.export tracking.view payments.disburse
+  reservations.forfeit_deposit shipments.report_loss customers.merge`); // R6-8: المصادرة والفقد والدمج
 const SCOPE = {
   register: words('pos.approve pos.sell pos.shift.open pos.shift.close_own pos.shift.close_any pos.discount pos.exchange pos.view stock.availability_others stock_requests.create catalog.view'),
-  warehouse: words('inventory.view inventory.receive inventory.adjust inventory.dispose transfers.create transfers.approve audit.count audit.approve stock.lot_override stock_requests.respond procurement.receive procurement.return_draft returns.inspect'), // R6-7: فحص المرتجعات بنطاق مخزن الفحص
+  warehouse: words('inventory.view inventory.receive inventory.adjust inventory.dispose transfers.create transfers.approve audit.count audit.approve stock.lot_override stock_requests.respond procurement.receive procurement.return_draft returns.inspect shipments.pack shipments.receive_return'), // R6-7: فحص المرتجعات بنطاق مخزن الفحص؛ R6-8: التجهيز واستلام الراجع بنطاق المخزن
   company: words(`coa.manage periods.close periods.reopen payroll.view payroll.manage payroll.approve accounting.rules.manage templates.apply capabilities.manage integrations.manage
-    company.manage company.export members.suspend catalog.manage inventory.edit_catalog group.reports.view group.companies.create group.members.manage fx.feed_settings pos.policies.manage pos.settings.manage prices.manage returns.settings`),
+    company.manage company.export members.suspend catalog.manage inventory.edit_catalog group.reports.view group.companies.create group.members.manage fx.feed_settings pos.policies.manage pos.settings.manage prices.manage returns.settings courier.manage customers.merge`), // R6-8: ملف المندوب ودمج الزبائن بنطاق الشركة
 };
 const READ = ALL.filter((k) => /\.(view|export)$/.test(k)).concat('reports.finance', 'stock.availability_others');
 const sorted = (a) => [...a].sort();
 
-test('P1 126 مفتاحاً بأسمائها ونطاقها وخطرها، وإقلاع بمفتاح مجهول يفشل', async () => {
+test('P1 135 مفتاحاً بأسمائها ونطاقها وخطرها، وإقلاع بمفتاح مجهول يفشل', async () => {
   for (const [g, [keys, n]] of Object.entries(GROUPS)) assert.equal(keys.length, n, g);
-  assert.equal(new Set(ALL).size, 126); // R6-4C: 106 + 6، R6-5: + 5، R6-6: + 6، R6-7: + 3
+  assert.equal(new Set(ALL).size, 135); // R6-4C: 106 + 6، R6-5: + 5، R6-6: + 6، R6-7: + 3، R6-8: + 9
   const { name, su } = await database({ seeded: false });
   const rows = (await su.query('SELECT * FROM app.permissions')).rows;
   const keys = (f) => sorted(rows.filter(f).map((r) => r.key));
@@ -59,13 +62,13 @@ test('P1 126 مفتاحاً بأسمائها ونطاقها وخطرها، وإ�
   assert.deepEqual(keys((r) => r.when_read_only), sorted([...READ, 'pos.shift.close_own']));
   assert.deepEqual(keys((r) => r.when_suspended), ['company.export']);
   for (const [s, list] of Object.entries(SCOPE)) assert.deepEqual(keys((r) => r.finest_scope === s), sorted(list), s);
-  assert.equal(keys((r) => r.finest_scope === 'branch').length, 126 - Object.values(SCOPE).flat().length); // R6-4C: 106 + 6، R6-5: + 5، R6-6: + 6 بالفرع، R6-7: + 1 بالفرع و1 بالمخزن و1 بالشركة
+  assert.equal(keys((r) => r.finest_scope === 'branch').length, 135 - Object.values(SCOPE).flat().length); // R6-4C: 106 + 6، R6-5: + 5، R6-6: + 6 بالفرع، R6-7: + 1 بالفرع و1 بالمخزن و1 بالشركة، R6-8: + 5 بالفرع و2 بالمخزن و2 بالشركة
   assert.ok(rows.filter((r) => /^(customers|members|roles|payroll|coa|journal|company|periods)\./.test(r.key)).every((r) => !r.by_activity));
   assert.ok(rows.filter((r) => /^(pos|inventory|orders|reservations)\./.test(r.key)).every((r) => r.by_activity));
   const sod = (await su.query('SELECT permission_a || $1 || permission_b AS p, level FROM app.sod_rules ORDER BY 1', [' x '])).rows;
   assert.deepEqual(sod.map((r) => `${r.p}:${r.level}`), ['audit.approve x audit.count:same_document', 'expenses.create x journal.post:same_document', 'fx.approve x fx.enter:same_document',
     'payments.disburse x procurement.manage_suppliers:same_document', 'payroll.approve x payroll.manage:same_document', 'rentals.assess_damage x rentals.forfeit_deposit:same_document',
-    'reservations.record_collection x reservations.settle:both', 'stock_requests.create x stock_requests.respond:same_document', 'transfers.approve x transfers.create:same_document', 'treasury.count x treasury.transfer:same_user']);
+    'reservations.forfeit_deposit x reservations.take_deposit:same_document', 'reservations.record_collection x reservations.settle:both', 'shipments.dispatch x shipments.report_loss:same_document', 'stock_requests.create x stock_requests.respond:same_document', 'transfers.approve x transfers.create:same_document', 'treasury.count x treasury.transfer:same_user']);
   // السجل: مفتاح مجهول، مسار بلا إعلان، دالة غير متاحة
   const p = pool(name);
   await assertRegistry(p);
@@ -100,20 +103,20 @@ test('P2 القوالب الثمانية كما كُتبت، وفرقها عن r
   const legacy = (r) => Object.entries(DEFAULT_ROLE_PERMISSIONS[r]).filter(([, v]) => v).map(([k]) => k);
   // R6-4C (0088): المفاتيح الوظيفية للمشتريات في القوالب (C10)
   const proc = words('procurement.order procurement.receive procurement.invoice procurement.landed_cost procurement.return_draft');
-  assert.deepEqual(T.company_manager, sorted([...legacy('manager'), ...reads, ...reserve, 'reservations.record_collection', ...others, 'stock_requests.respond', ...proc, 'fx.feed_settings', ...words('pos.approve pos.policies.manage pos.settings.manage prices.view prices.manage'), ...GROUPS.sales[0], ...GROUPS.returns[0]])); // R6-5: + 5، R6-6: + 6، R6-7: + 3
-  assert.deepEqual(T.accountant, sorted([...legacy('accountant'), 'branches.view', 'invoices.view', 'reservations.view', 'procurement.invoice', 'procurement.landed_cost', 'procurement.return_draft', 'fx.feed_settings', 'sales.view', 'sales.post', 'sales.return'])); // R6-6: عرض الفواتير وترحيلها، R6-7: مرتجع المكتب
-  assert.deepEqual(T.cashier, sorted([...legacy('staff'), ...reads, ...others]));
+  assert.deepEqual(T.company_manager, sorted([...legacy('manager'), ...reads, ...reserve, 'reservations.record_collection', ...others, 'stock_requests.respond', ...proc, 'fx.feed_settings', ...words('pos.approve pos.policies.manage pos.settings.manage prices.view prices.manage'), ...GROUPS.sales[0], ...GROUPS.returns[0], ...GROUPS.orders[0]])); // R6-5: + 5، R6-6: + 6، R6-7: + 3، R6-8: + 9
+  assert.deepEqual(T.accountant, sorted([...legacy('accountant'), 'branches.view', 'invoices.view', 'reservations.view', 'procurement.invoice', 'procurement.landed_cost', 'procurement.return_draft', 'fx.feed_settings', 'sales.view', 'sales.post', 'sales.return', 'courier.manage', 'customers.merge'])); // R6-6: عرض الفواتير وترحيلها، R6-7: مرتجع المكتب، R6-8: ملف المندوب والدمج
+  assert.deepEqual(T.cashier, sorted([...legacy('staff'), ...reads, ...others, 'reservations.take_deposit'])); // R6-8: عربون الطلب من الكاشير
   assert.deepEqual(legacy('owner').filter((k) => !T.owner.includes(k)), ['rbac.manage']); // توزع على members.* وroles.manage
   assert.ok(['members.invite', 'members.suspend', 'roles.manage'].every((k) => T.owner.includes(k)));
   // الجديدة بلا أصل في rbac.js
   assert.deepEqual(T.branch_manager, sorted([...words(`catalog.view customers.view customers.manage orders.view orders.create orders.manage orders.refund invoices.view invoices.create payments.collect
     inventory.view inventory.receive inventory.adjust transfers.create transfers.approve audit.count procurement.view logistics.view expenses.create branches.view pos.view
     pos.sell pos.shift.open pos.shift.close_own pos.shift.close_any pos.discount pos.exchange reservations.record_collection stock_requests.respond`), ...reserve, ...others, ...proc, 'procurement.return',
-    'pos.approve', 'prices.view', ...GROUPS.sales[0], 'sales.return', 'returns.inspect'])); // R6-5: موافقة المشرف وعرض الأسعار، R6-6: البيع كله، R6-7: المرتجع والفحص (سياسة المرتجع بنطاق الشركة)
-  assert.deepEqual(T.warehouse_keeper, sorted(words('catalog.view inventory.view inventory.receive transfers.create audit.count stock_requests.respond procurement.receive procurement.return_draft returns.inspect').concat(others))); // R6-7: فحص المرتجعات
+    'pos.approve', 'prices.view', ...GROUPS.sales[0], 'sales.return', 'returns.inspect', ...GROUPS.orders[0].filter((k) => !['courier.manage', 'customers.merge'].includes(k))])); // R6-8: الطلبات والتوصيل بلا مفاتيح الشركة؛ R6-5: موافقة المشرف وعرض الأسعار، R6-6: البيع كله، R6-7: المرتجع والفحص (سياسة المرتجع بنطاق الشركة)
+  assert.deepEqual(T.warehouse_keeper, sorted(words('catalog.view inventory.view inventory.receive transfers.create audit.count stock_requests.respond procurement.receive procurement.return_draft returns.inspect shipments.pack shipments.receive_return').concat(others))); // R6-7: فحص المرتجعات؛ R6-8: التجهيز واستلام الراجع
   assert.deepEqual(T.purchasing_officer, sorted(words(`catalog.view inventory.view branches.view stock.availability_others procurement.view procurement.order procurement.receive
     procurement.invoice procurement.landed_cost procurement.return procurement.return_draft procurement.manage_suppliers`))); // R6-4C: دور جديد
-  assert.deepEqual(T.reservations_officer, sorted(words('catalog.view customers.view customers.manage inventory.view branches.view').concat(reserve, others)));
+  assert.deepEqual(T.reservations_officer, sorted(words('catalog.view customers.view customers.manage inventory.view branches.view reservations.take_deposit orders.view').concat(reserve, others))); // R6-8: + العربون ورؤية لوحة الطلبات
   assert.deepEqual(T.courier_settler, sorted(words('orders.view branches.view logistics.view logistics.settle reservations.view reservations.settle')));
   for (const [k, list] of Object.entries(T)) {
     assert.deepEqual(list.filter((x) => UNBUILT.includes(x) || x.startsWith('group.')), [], k);

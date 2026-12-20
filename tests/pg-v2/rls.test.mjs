@@ -93,6 +93,9 @@ LEDGER.pos_shifts = ['ops_read', 'tenant'];
 for (const t of ['sales_invoices', 'sales_invoice_lines', 'sales_invoice_payments', 'party_rep_assignments', 'pos_events']) LEDGER[t] = ['tenant'];
 // R6-7: المرتجع وسطوره وأرجل استرداده وسياسة المرتجع وقرارات الفحص جداول شركة
 for (const t of ['sales_returns', 'sales_return_lines', 'sales_return_refunds', 'return_policies', 'return_inspections']) LEDGER[t] = ['tenant'];
+// R6-8: ملف المندوب وسياسة الطلبات وحركات العربون والكشف والشحنات وسطورها والمحاولات جداول شركة؛ والمدن الليبية منصة للقراءة
+for (const t of ['courier_profiles', 'order_policies', 'order_deposits', 'courier_manifests', 'shipments', 'shipment_lines', 'delivery_attempts']) LEDGER[t] = ['tenant'];
+CATALOG.cities = ['catalog_read'];
 const EXPECTED = {
   ...CATALOG, ...RBAC, ...OPS, ...DEVICES, ...KATALOG, ...STOCK, ...RESERVE, ...MOVES, ...LOTS, ...SERIALS, ...REQUESTS, ...LEDGER,
   company_groups: ['auth_access'],

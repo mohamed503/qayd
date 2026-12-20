@@ -52,6 +52,9 @@ async function subledgerContext(su, company, context) {
     p = crypto.randomUUID();
     await su.query("INSERT INTO app.parties (company_id, id, kind, name) VALUES ($1, $2, 'person', 'طرف الاختبار')", [company, p]);
   }
+  // R6-8 (D11): سطر عهدة المندوب لطرف بدور courier وحده
+  await su.query(`INSERT INTO app.party_roles (company_id, party_id, role, created_by) SELECT $1, $2, 'courier', m.user_id FROM app.company_memberships m
+    WHERE m.company_id = $1 ORDER BY m.id LIMIT 1 ON CONFLICT DO NOTHING`, [company, p]);
   return { treasuries: { treasury: t, treasury_transit: t }, parties: { receivables: p, payables: p, courier_clearing: p }, ...context };
 }
 

@@ -19,9 +19,9 @@ const createRole = async (w, u, permissions, limits = []) => {
 test('P7 نطاق أضيق من المفتاح: رفض يسمّيه، وتعديل دور يكسر منحاً قائماً يُرفض', async () => {
   const w = await world();
   const u = await w.user();
-  await w.violates(w.grantCmd(w.OWNER, u.membership, 'company_manager', { branch: A }), '^SCOPE_TOO_NARROW:catalog.manage,fx.feed_settings,inventory.edit_catalog,pos.policies.manage,pos.settings.manage,prices.manage,returns.settings$'); // R6-4C: + fx.feed_settings (شركة)؛ R6-5: + ثلاثة مفاتيح شركة؛ R6-7: + returns.settings (شركة)
-  await w.violates(w.grantCmd(w.OWNER, u.membership, 'accountant', { branch: A }), '^SCOPE_TOO_NARROW:fx.feed_settings,payroll.view$'); // R6-4C: + fx.feed_settings (شركة)
-  await w.violates(w.grantCmd(w.OWNER, u.membership, 'cashier', { warehouse: ID.warehouse(1) }), '^SCOPE_TOO_NARROW:branches.view,customers.manage,customers.view,invoices.view,orders.create,orders.view$');
+  await w.violates(w.grantCmd(w.OWNER, u.membership, 'company_manager', { branch: A }), '^SCOPE_TOO_NARROW:catalog.manage,courier.manage,customers.merge,fx.feed_settings,inventory.edit_catalog,pos.policies.manage,pos.settings.manage,prices.manage,returns.settings$'); // R6-8: + courier.manage وcustomers.merge (شركة)؛ R6-4C: + fx.feed_settings (شركة)؛ R6-5: + ثلاثة مفاتيح شركة؛ R6-7: + returns.settings (شركة)
+  await w.violates(w.grantCmd(w.OWNER, u.membership, 'accountant', { branch: A }), '^SCOPE_TOO_NARROW:courier.manage,customers.merge,fx.feed_settings,payroll.view$'); // R6-8: + ملف المندوب والدمج (شركة)؛ R6-4C: + fx.feed_settings (شركة)
+  await w.violates(w.grantCmd(w.OWNER, u.membership, 'cashier', { warehouse: ID.warehouse(1) }), '^SCOPE_TOO_NARROW:branches.view,customers.manage,customers.view,invoices.view,orders.create,orders.view,reservations.take_deposit$'); // R6-8: + العربون (فرع)
   await w.violates(w.grantCmd(w.OWNER, u.membership, 'warehouse_keeper', { register: ID.register(1) }), 'SCOPE_TOO_NARROW:.*inventory.view');
   await w.violates(w.grantCmd(w.OWNER, u.membership, 'cashier', { activity: ID.activity(1) }), '^NOT_BY_ACTIVITY:.*customers.view');
   await w.violates(w.exceptionCmd(w.OWNER, u.membership, 'members.suspend', 'deny', { branch: A }), '^SCOPE_TOO_NARROW:members.suspend$');
