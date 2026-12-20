@@ -111,13 +111,16 @@ BEGIN
       FROM app.order_deposits d WHERE d.company_id = c AND d.reservation_id = r.id),
     'shipments', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'number', app_private.document_number(s.branch_id, 'shipment', s.year, s.no),
         'type', s.shipment_type, 'status', s.status, 'result', s.result, 'courier', s.courier_id, 'cod', s.cod_amount, 'declared', s.declared_value,
-        'fee', s.delivery_fee, 'storeFee', s.store_fee, 'allowOpen', s.allow_open_package, 'attempts', s.attempts, 'returnDueAt', s.return_due_at,
+        'fee', s.delivery_fee, 'storeFee', s.store_fee, 'allowOpen', s.allow_open_package, 'attempts', s.attempts, 'returnDueAt', s.return_due_at, 'quarantine', s.quarantine_id,
         'waybill', s.waybill_no, 'invoice', s.invoice_id,
         'invoiceNumber', (SELECT app_private.document_number(i.branch_id, 'invoice', i.year, i.no) FROM app.sales_invoices i WHERE i.company_id = c AND i.id = s.invoice_id),
         'manifestNumber', (SELECT app_private.document_number(m.branch_id, 'courier_manifest', m.year, m.no) FROM app.courier_manifests m WHERE m.company_id = c AND m.id = s.manifest_id),
         'manifest', s.manifest_id,
         'lines', (SELECT coalesce(jsonb_agg(jsonb_build_object('line', l.line_no, 'orderLine', l.order_line_no, 'variant', l.variant_id, 'qty', l.qty,
             'packed', l.packed, 'delivered', l.delivered, 'received', l.received, 'lost', l.lost, 'withCourier', l.packed - l.delivered - l.received - l.lost,
+            'inspected', (SELECT coalesce(sum(i.base_qty), 0) FROM app.return_inspections i WHERE i.company_id = c AND i.shipment_id = s.id AND i.shipment_line_no = l.line_no),
+            'name', (SELECT pp.name FROM app.product_variants pv JOIN app.products pp ON pp.company_id = pv.company_id AND pp.id = pv.product_id
+              WHERE pv.company_id = c AND pv.id = l.variant_id),
             'price', l.unit_price, 'cost', l.cost) ORDER BY l.line_no), '[]') FROM app.shipment_lines l WHERE l.company_id = c AND l.shipment_id = s.id),
         'attemptsLog', (SELECT coalesce(jsonb_agg(jsonb_build_object('result', a.result, 'note', a.note, 'at', a.at) ORDER BY a.at), '[]')
           FROM app.delivery_attempts a WHERE a.company_id = c AND a.shipment_id = s.id)) ORDER BY s.created_at, s.id), '[]')
@@ -325,9 +328,39 @@ BEGIN
   ORDER BY p.created_at, p.id LIMIT 20;
 END $$;
 
+-- 8. الكاشير: «سند عربون» يجد الطلب برقمه المطبوع (B01-RS-2026-…) في فروع يحق له قبض عربونها
+CREATE FUNCTION app.pos_find_order(p_q text, p_register uuid DEFAULT NULL) RETURNS TABLE (id uuid, sales_order jsonb)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
+DECLARE
+  g app.pos_registers := app_private.pos_read_register(p_register);
+  c uuid := app.company_id();
+  v text := upper(btrim(coalesce(p_q, '')));
+  r app.reservations;
+BEGIN
+  PERFORM app_private.require_any('pos.sell'); -- والقرار بالنطاق في pos_read_register
+  IF v !~ '^[A-Z][A-Z0-9]{1,4}-RS-[0-9]{4}-[0-9]{1,12}$' THEN
+    RETURN;
+  END IF;
+  SELECT x.* INTO r FROM app.reservations x JOIN app.branches b ON b.company_id = x.company_id AND b.id = x.branch_id
+  WHERE x.company_id = c AND b.doc_prefix = split_part(v, '-', 1) AND x.year = split_part(v, '-', 3)::smallint AND x.no = split_part(v, '-', 4)::bigint;
+  IF r.id IS NULL OR NOT app_private.can('reservations.take_deposit', r.branch_id) THEN
+    RETURN;
+  END IF;
+  id := r.id;
+  sales_order := jsonb_build_object('id', r.id, 'number', app_private.document_number(r.branch_id, 'reservation', r.year, r.no), 'stage', r.stage,
+    'branchName', (SELECT b.name FROM app.branches b WHERE b.company_id = c AND b.id = r.branch_id), 'sameBranch', r.branch_id = g.branch_id,
+    'customerName', (SELECT p.name FROM app.parties p WHERE p.company_id = c AND p.id = r.customer_id),
+    'phone', (SELECT x.phone FROM app.customers x WHERE x.company_id = c AND x.party_id = r.customer_id),
+    'total', app_private.order_total(r), 'depositBalance', r.deposit_balance,
+    'deposits', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'kind', d.kind, 'amount', d.amount, 'method', d.method, 'at', d.created_at,
+        'number', CASE WHEN d.no IS NOT NULL THEN app_private.document_number(d.branch_id, 'order_deposit', d.year, d.no) END) ORDER BY d.created_at, d.id), '[]')
+      FROM app.order_deposits d WHERE d.company_id = c AND d.reservation_id = r.id));
+  RETURN NEXT;
+END $$;
+
 GRANT EXECUTE ON FUNCTION app.list_orders(text, text, uuid, uuid, uuid), app.order_counts(uuid), app.read_order(uuid), app.read_manifest(uuid),
   app.list_couriers(), app.courier_totals(), app.read_courier(uuid), app.list_open_deposits(uuid), app.deposit_totals(), app.list_cities(),
-  app.read_order_settings(), app.order_customer_matches(text) TO qayd_app;
+  app.read_order_settings(), app.order_customer_matches(text), app.pos_find_order(text, uuid) TO qayd_app;
 
 -- 8. بنود الإقفال (D6، D11، C2): العربون = حسابه، أرصدة أطراف العهدة والمطالبات = حساباتها وكل طرف مندوب، ومخازن المندوبين = شحناتهم.
 --    في دالة مساعدة (اشتقاق الحساب من سطر الحدث لا من اسم دور)، والقائمة نسخة 0096 تضيف بنودها الثلاثة.

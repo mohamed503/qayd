@@ -17,6 +17,7 @@ import { printSale } from '../sales-doc.js';
 import { readyDevice, enrollDevice, signInDevice, forgetDevice, POS, posCommandPath } from '../pos-device.js';
 import { posError, SOURCE, calcEval, tintOf, DENOMS, countForm, countValue, setMyPin } from './pos-common.js';
 import { returnFlow } from './pos-return.js';
+import { depositFlow } from './pos-deposit.js';
 
 const r3 = (n) => Math.round(Number(n) * 1000) / 1000;
 const num = (v) => {
@@ -332,7 +333,8 @@ class Terminal {
       st.settings?.scale_enabled ? mi(() => this.readScale(), 'scale', 'قراءة الميزان', h('span.st', {}, 'Web Serial')) : null,
       mi(() => { st.sound = !st.sound; toast(st.sound ? 'صوت المسح مفعّل' : 'صوت المسح صامت'); }, 'bell', 'صوت المسح', h(`span.st${st.sound ? '.on' : ''}`, {}, st.sound ? 'مفعّل' : 'صامت')),
       h('hr'),
-      mi(() => returnFlow(this), 'receipt', 'المرتجع والاستبدال', h('span.st', {}, 'بالفاتورة أو بلا فاتورة'), { disabled: !this.shift() }));
+      mi(() => returnFlow(this), 'receipt', 'المرتجع والاستبدال', h('span.st', {}, 'بالفاتورة أو بلا فاتورة'), { disabled: !this.shift() }),
+      mi(() => depositFlow(this), 'wallet', 'سند عربون', h('span.st', {}, 'لطلب برقمه'), { disabled: !this.shift() }));
   }
 
   paintBanner() {
