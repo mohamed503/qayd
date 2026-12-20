@@ -21,7 +21,7 @@ const kv = (label, value) => h('div.qd-or-kv', {}, h('span', {}, label), h('b', 
 const opt = (value, label, selected) => h('option', { value, selected: value === selected }, label);
 const goOrders = (id) => { window.location.hash = `#/sales/orders?stage=out&courier=${id}`; };
 const goTransfers = () => { window.location.hash = '#/inventory/transfers'; };
-const tplBadge = (r) => (r.mode === '3pl' ? h('span.qd-chip.qd-chip-info', {}, '3PL') : null);
+const tplBadge = (r) => (r.mode === '3pl' ? h('span.qd-chip.qd-chip-info', {}, 'تخزين لديها') : null);
 
 registerPage('couriers', (container) => {
   const canManage = hasAny(['courier.manage']);
@@ -54,7 +54,7 @@ registerPage('couriers', (container) => {
         h('td', {}, h('b', {}, r.name), ' ', tplBadge(r), r.status !== 'active' ? h('span.qd-chip', {}, ' موقوف') : null),
         h('td', {}, KIND[r.kind] || r.kind),
         h('td', {}, PRINCIPAL[r.principal] || r.principal), h('td', {}, tel(r.phone)), h('td', {}, String(r.shipments_out)),
-        h('td', {}, money(r.goods_value), r.mode === '3pl' ? h('div.qd-muted', {}, `مخزون 3PL: ${money(r.storage_value)} (${qty(r.storage_qty)})`) : null),
+        h('td', {}, money(r.goods_value), r.mode === '3pl' ? h('div.qd-muted', {}, `مخزون لديها: ${money(r.storage_value)} (${qty(r.storage_qty)})`) : null),
         h('td', {}, money(r.claims)), h('td', {}, h('b', {}, money(r.custody))), h('td', {}, h('div.qd-or-actions', {}, ...actions(r))))),
       rows.length ? h('tr.qd-or-total', {}, h('td', { colspan: 5 }, h('b', {}, 'الإجمالي = رصيد حسابَي العهدة والمطالبات')), h('td', {}, money(sum('goods_value'))),
         h('td', {}, h('b', {}, money(sum('claims')))), h('td', {}, h('b', {}, money(sum('custody')))), h('td', {})) : null)));
@@ -62,7 +62,7 @@ registerPage('couriers', (container) => {
       h('div.qd-or-r', {}, h('span', {}, h('b', {}, r.name), ' ', tplBadge(r)), h('b', {}, money(r.custody))),
       h('div.qd-or-r.qd-muted', {}, h('span', {}, KIND[r.kind] || r.kind), tel(r.phone)),
       kv('شحنات معه', String(r.shipments_out)), kv('بضاعة معه', `${money(r.goods_value)} (${qty(r.goods_qty)} قطعة)`),
-      r.mode === '3pl' ? kv('مخزون لديه (3PL)', `${money(r.storage_value)} (${qty(r.storage_qty)} قطعة)`) : null,
+      r.mode === '3pl' ? kv('مخزون لديها', `${money(r.storage_value)} (${qty(r.storage_qty)} قطعة)`) : null,
       kv('المطالبات', money(r.claims)),
       kv('الرصيد غير المورَّد', money(r.custody)), h('p.qd-muted', {}, r.principal === 'courier' ? 'الرسم للمندوب' : 'الرسم إيراد للمحل'),
       h('div.qd-or-actions', {}, ...actions(r)))));
@@ -76,7 +76,7 @@ registerPage('couriers', (container) => {
       h('div.qd-inv-head', {}, h('h1', {}, 'المناديب والعربون'),
         h('div.qd-inv-wbtools', {}, canManage ? h('button.qd-btn-primary.qd-pi-headadd', { type: 'button', on: { click: () => profile(null) } }, '+ مندوب') : null)),
       strip,
-      h('p.qd-muted', {}, 'حساب واحد للعهدة في الدليل وكشف لكل مندوب، كما مع الزبائن: كل حركة على العهدة تحمل طرفها، ولا تُقبل حركة بلا طرف. ولكل مندوب مخزن «في الطريق» خاص به، ولشركة 3PL مخزنا «تخزين 3PL» و«فحص 3PL».'),
+      h('p.qd-muted', {}, 'حساب واحد للعهدة في الدليل وكشف لكل مندوب، كما مع الزبائن: كل حركة على العهدة تحمل طرفها، ولا تُقبل حركة بلا طرف. ولكل مندوب مخزن «في الطريق» خاص به، وللشركة التي تخزّن بضاعتك مخزن لبضاعتك عندها ومخزن لفحص الراجع.'),
       rows.length ? [table, cardsEl] : h('div.qd-card', {}, h('p', {}, 'لا مناديب بعد. أضف مندوب المحل أو شركة التوصيل.')),
       h('h2.qd-or-h2', {}, 'العربون المفتوح'),
       deps.length ? depTable : h('p.qd-muted', {}, 'لا عربون مفتوح.'),
@@ -95,15 +95,15 @@ registerPage('couriers', (container) => {
     await openDialog((panel, close) => {
       panel.parentElement?.classList.add('qp-wide-dlg');
       mount(panel, [h('h2', {}, c.name, ' ', tplBadge(c)), kv('الرصيد غير المورَّد', money(c.custody)), kv('المطالبات', money(c.claims)),
-        c.mode === '3pl' ? kv('السماح بالسيريال', c.serialsAllowed ? 'نعم' : 'لا (ممنوع افتراضياً)') : null,
-        c.mode === '3pl' ? h('div.qd-or-r', {}, h('h3', {}, 'مخزن التخزين لديه (3PL)'),
-          h('button.qd-btn-secondary', { type: 'button', on: { click: () => { close(); goTransfers(); } } }, 'تزويد بمناقلة مخزنية')) : null,
-        c.mode === '3pl' ? goodsTable(c.storageGoods, 'لا مخزون في مخزن التخزين لدى الشركة بعد. زوّدها بمناقلة من «المخزون ← المناقلات».') : null,
-        c.mode === '3pl' ? h('h3', {}, 'مخزن الفحص لديه (3PL)') : null,
+        c.mode === '3pl' ? kv('الأصناف ذات الرقم التسلسلي', c.serialsAllowed ? 'مسموحة' : 'ممنوعة افتراضياً') : null,
+        c.mode === '3pl' ? h('div.qd-or-r', {}, h('h3', {}, 'مخزونك لدى الشركة'),
+          h('button.qd-btn-secondary', { type: 'button', on: { click: () => { close(); goTransfers(); } } }, 'إرسال بضاعة للشركة')) : null,
+        c.mode === '3pl' ? goodsTable(c.storageGoods, 'لا بضاعة لك عند الشركة بعد. أرسل لها بضاعة عبر «المخزون ← المناقلات».') : null,
+        c.mode === '3pl' ? h('h3', {}, 'راجع بانتظار الفحص لدى الشركة') : null,
         c.mode === '3pl' ? goodsTable(c.quarantineGoods, 'لا راجع بانتظار الفحص لدى الشركة.') : null,
         h('h3', {}, 'بضاعة في الطريق معه'), goodsTable(c.goods, 'لا بضاعة في الطريق معه.'),
         h('h3', {}, 'شحنات معه'), (c.shipments || []).length ? h('div.qd-table-wrap', {}, h('table.qd-table', {}, h('thead', {}, h('tr', {}, ...['الشحنة', 'الحالة', 'التحصيل', 'محاولات'].map((x) => h('th', {}, x)))),
-          h('tbody', {}, ...c.shipments.map((s) => h('tr', {}, h('td', {}, h('span.qd-code', { dir: 'ltr' }, s.number), ' ', s.mode === '3pl' ? h('span.qd-chip.qd-chip-info', {}, '3PL') : null),
+          h('tbody', {}, ...c.shipments.map((s) => h('tr', {}, h('td', {}, h('span.qd-code', { dir: 'ltr' }, s.number), ' ', s.mode === '3pl' ? h('span.qd-chip.qd-chip-info', {}, 'تخزين لديها') : null),
             h('td', {}, s.status === 'out' ? 'مع المندوب' : 'راجعة'), h('td', {}, money(s.cod)), h('td', {}, String(s.attempts))))))) : h('p.qd-muted', {}, 'لا شحنات معه.'),
         h('h3', {}, 'كشف الحساب'), (c.lines || []).length ? h('div.qd-table-wrap', {}, h('table.qd-table', {}, h('thead', {}, h('tr', {}, ...['التاريخ', 'البيان', 'المبلغ'].map((x) => h('th', {}, x)))),
           h('tbody', {}, ...c.lines.slice(-50).map((l) => h('tr', {}, h('td', {}, dateOnly(l.date)), h('td', {}, l.description || l.event || '—'), h('td', {}, money(l.amount))))))) : h('p.qd-muted', {}, 'لا حركات.'),
@@ -131,17 +131,17 @@ registerPage('couriers', (container) => {
           if (d.kind === 'private') { d.principal = 'store'; d.mode = 'self'; d.serialsAllowed = false; }
           paint();
         } } }, opt('private', KIND.private, d.kind), opt('company', KIND.company, d.kind))),
-        d.kind === 'company' ? field('وضع التشغيل', h('select', { 'aria-label': 'وضع التشغيل', disabled: modeLocked, on: { change: (e) => { d.mode = e.target.value; if (d.mode !== '3pl') d.serialsAllowed = false; paint(); } } },
-          opt('self', 'مخزن المحل (تجهيز بالباركود وكشف تسليم)', d.mode),
-          opt('3pl', 'شركة تخزين وتوصيل 3PL (البضاعة مخزّنة لديها)', d.mode))) : null,
-        d.mode === '3pl' ? h('p.qd-muted', {}, modeLocked ? 'وضع 3PL مقفل ولا يُعاد إلى الوضع العادي بعد إنشاء مخازن الشركة.' : 'يُنشئ النظام مخزن «تخزين 3PL» ومخزن «فحص 3PL» تلقائياً لهذه الشركة في فرعها.') : null,
-        d.mode === '3pl' ? h('label.qd-or-check', {}, h('input', { type: 'checkbox', checked: d.serialsAllowed, on: { change: (e) => { d.serialsAllowed = e.target.checked; } } }), ' السماح بالأصناف المسلسلة (السيريال) في شحنات 3PL') : null,
+        d.kind === 'company' ? field('أين تُخزَّن البضاعة؟', h('select', { 'aria-label': 'مكان تخزين البضاعة', disabled: modeLocked, on: { change: (e) => { d.mode = e.target.value; if (d.mode !== '3pl') d.serialsAllowed = false; paint(); } } },
+          opt('self', 'في مخزني (أجهّزها هنا وأسلّمها للمندوب)', d.mode),
+          opt('3pl', 'لدى شركة التوصيل (تُخزّنها وتجهّزها من عندها)', d.mode))) : null,
+        d.mode === '3pl' ? h('p.qd-muted', {}, modeLocked ? 'بعد تفعيل التخزين لدى الشركة وإنشاء مخازنها لا يمكن الرجوع للوضع العادي.' : 'يُنشئ النظام تلقائياً مخزناً لبضاعتك عند الشركة ومخزناً لفحص الراجع عندها.') : null,
+        d.mode === '3pl' ? h('label.qd-or-check', {}, h('input', { type: 'checkbox', checked: d.serialsAllowed, on: { change: (e) => { d.serialsAllowed = e.target.checked; } } }), ' السماح بالأصناف ذات الرقم التسلسلي (السيريال) مع هذه الشركة') : null,
         field('الأصيل في التوصيل', h('select', { 'aria-label': 'الأصيل في التوصيل', on: { change: (e) => { d.principal = e.target.value; } } },
           opt('store', 'المحل: ما يدفعه الزبون من الرسم إيراد للمحل', d.principal), opt('courier', 'المندوب: الرسم له لا للمحل', d.principal))),
         field('الرسم المعتاد (د.ل)', h('input', { value: d.fee, inputmode: 'decimal', dir: 'ltr', 'aria-label': 'الرسم المعتاد', on: { input: s('fee') } })),
         field('رسم الرفض (د.ل)', h('input', { value: d.refusal, inputmode: 'decimal', dir: 'ltr', 'aria-label': 'رسم الرفض', on: { input: s('refusal') } })),
         h('label.qd-or-check', {}, h('input', { type: 'checkbox', checked: d.liable, on: { change: (e) => { d.liable = e.target.checked; } } }), ' مسؤول عن الفقد (قيمة الفقد مطالبة عليه)'),
-        r ? null : field('الفرع (مخزن «في الطريق» ومخازن 3PL تُنشأ فيه)', h('select', { 'aria-label': 'الفرع', on: { change: s('branch') } }, ...branches.map((b) => opt(b.id, b.name, d.branch)))),
+        r ? null : field('الفرع (تُنشأ مخازن المندوب فيه)', h('select', { 'aria-label': 'الفرع', on: { change: s('branch') } }, ...branches.map((b) => opt(b.id, b.name, d.branch)))),
         r ? field('الحالة', h('select', { 'aria-label': 'الحالة', on: { change: s('status') } }, opt('active', 'فعّال', d.status), opt('inactive', 'موقوف', d.status))) : null,
         h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close() } }, 'إلغاء'),
           h('button.qd-btn-primary', { type: 'button', on: { click: async () => {

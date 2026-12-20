@@ -68,12 +68,12 @@ BEGIN
     IF v_mode = '3pl' THEN
       w_store := app_private.new_id();
       INSERT INTO app.warehouses (id, company_id, home_branch_id, name, kind)
-      VALUES (w_store, c, b, left('تخزين 3PL: ' || v_pname, 120), 'sales');
+      VALUES (w_store, c, b, left('مخزون لدى: ' || v_pname, 120), 'sales');
       INSERT INTO app.branch_warehouses (company_id, branch_id, warehouse_id) VALUES (c, b, w_store);
       PERFORM app_private.record_company_event(c, u, 'warehouse_created', w_store);
       w_q3pl := app_private.new_id();
       INSERT INTO app.warehouses (id, company_id, home_branch_id, name, kind)
-      VALUES (w_q3pl, c, b, left('فحص 3PL: ' || v_pname, 120), 'quarantine');
+      VALUES (w_q3pl, c, b, left('فحص راجع: ' || v_pname, 120), 'quarantine');
       PERFORM app_private.record_company_event(c, u, 'warehouse_created', w_q3pl);
     END IF;
     INSERT INTO app.courier_profiles (company_id, party_id, kind, delivery_principal, fulfillment_mode, default_fee, refusal_fee, liable_for_loss,
@@ -94,12 +94,12 @@ BEGIN
     IF old.fulfillment_mode = 'self' AND v_mode = '3pl' THEN
       w_store := app_private.new_id();
       INSERT INTO app.warehouses (id, company_id, home_branch_id, name, kind)
-      VALUES (w_store, c, old.branch_id, left('تخزين 3PL: ' || v_pname, 120), 'sales');
+      VALUES (w_store, c, old.branch_id, left('مخزون لدى: ' || v_pname, 120), 'sales');
       INSERT INTO app.branch_warehouses (company_id, branch_id, warehouse_id) VALUES (c, old.branch_id, w_store);
       PERFORM app_private.record_company_event(c, u, 'warehouse_created', w_store);
       w_q3pl := app_private.new_id();
       INSERT INTO app.warehouses (id, company_id, home_branch_id, name, kind)
-      VALUES (w_q3pl, c, old.branch_id, left('فحص 3PL: ' || v_pname, 120), 'quarantine');
+      VALUES (w_q3pl, c, old.branch_id, left('فحص راجع: ' || v_pname, 120), 'quarantine');
       PERFORM app_private.record_company_event(c, u, 'warehouse_created', w_q3pl);
     END IF;
     UPDATE app.courier_profiles x SET kind = v_kind, delivery_principal = coalesce(p ->> 'principal', x.delivery_principal),

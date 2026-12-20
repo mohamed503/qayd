@@ -39,12 +39,12 @@ const tel = (p) => (p ? h('span.qd-or-tel', { dir: 'ltr' }, p) : '—');
 
 /** رسالة الخطأ: أسباب الطلبات من قائمة الكاشير، والتسلسلي في التجهيز له نصه. */
 const TPL_ERR = {
-  THREE_PL_WAREHOUSE_MISMATCH: 'مخزن الطلب يختلف عن مخزن تخزين شركة 3PL. أنشئ الطلب على مخزن الشركة نفسه.',
-  SERIAL_NOT_ALLOWED_3PL: 'الأصناف المسلسلة ممنوعة لدى شركة 3PL هذه. فعّل السماح بالسيريال من ملف المندوب أولاً.',
-  USE_3PL_DISPATCH: 'شحنة 3PL لا تُجهَّز بالباركود ولا بكشف ورقي؛ استخدم «صرف من 3PL».',
-  NOT_3PL_SHIPMENT: 'هذا الإجراء لشحنات 3PL فقط.',
-  THREE_PL_COMPANY_ONLY: 'وضع 3PL متاح لشركات التوصيل فقط لا لمندوب المحل.',
-  MODE_LOCKED: 'لا يمكن إرجاع شركة 3PL إلى الوضع العادي بعد إنشاء مخازنها.',
+  THREE_PL_WAREHOUSE_MISMATCH: 'مخزن هذا الطلب ليس مخزن شركة التوصيل. اختر مخزن الشركة عند إنشاء الطلب.',
+  SERIAL_NOT_ALLOWED_3PL: 'الأصناف ذات الرقم التسلسلي غير مفعّلة لهذه الشركة. فعّلها من ملف الشركة أولاً.',
+  USE_3PL_DISPATCH: 'هذه الشحنة تُجهَّز لدى شركة التوصيل لا هنا؛ استخدم «تأكيد خروج الشحنة» بدلاً من الباركود والكشف.',
+  NOT_3PL_SHIPMENT: 'هذا الإجراء للشحنات المخزّنة لدى شركة التوصيل فقط.',
+  THREE_PL_COMPANY_ONLY: 'خيار التخزين لدى شركة التوصيل متاح لشركات التوصيل فقط لا لمندوب المحل.',
+  MODE_LOCKED: 'لا يمكن إلغاء وضع التخزين لدى الشركة بعد إنشاء مخازنها.',
 };
 
 export function orderError(e, { packing = false } = {}) {
@@ -249,9 +249,9 @@ registerPage('orders', (container) => {
 
   function shipmentBox(s) {
     return box(`الشحنة ${s.number}`, h('div.qd-or-r', {}, h('span.qd-chip', {}, SHIP[s.status] || s.status),
-      s.mode === '3pl' ? h('span.qd-chip.qd-chip-info', {}, '3PL') : null,
+      s.mode === '3pl' ? h('span.qd-chip.qd-chip-info', {}, 'تخزين لديها') : null,
       s.result ? h('span.qd-chip.qd-chip-success', {}, RESULT[s.result] || s.result) : null),
-      kv('المندوب', courierName(s.courier)), kv('البوليصة', s.waybill || (s.mode === '3pl' ? 'تُكتب عند الصرف من 3PL' : 'تصدر مع الكشف')),
+      kv('المندوب', courierName(s.courier)), kv('البوليصة', s.waybill || (s.mode === '3pl' ? 'تُكتب عند تأكيد خروج الشحنة' : 'تصدر مع الكشف')),
       s.externalRef ? kv('مرجع الشركة', s.externalRef) : null,
       s.manifestNumber ? h('div.qd-or-kv', {}, h('span', {}, 'كشف التسليم'), h('button.qd-link-btn', { type: 'button', on: { click: () => printManifest(s.manifest) } }, s.manifestNumber, ' ', icon('printer', { size: 14 }))) : null,
       kv('رسم التوصيل', money(s.fee)), Number(s.storeFee) ? kv('يتحمله المحل', money(s.storeFee)) : null,
@@ -268,8 +268,8 @@ registerPage('orders', (container) => {
   function tplDispatchBox(s, msg) {
     const wb = h('input', { type: 'text', dir: 'ltr', maxlength: '80', placeholder: 'مثال: VNX-2026-001', 'aria-label': 'رقم البوليصة' });
     const ext = h('input', { type: 'text', dir: 'ltr', maxlength: '80', placeholder: 'اختياري', 'aria-label': 'مرجع الشركة' });
-    return box(`صرف من مخزن 3PL · ${s.number}`,
-      h('p.qd-muted', {}, 'البضاعة مخزّنة لدى شركة 3PL وتُجهَّز لديها. اصرف الشحنة هنا لنقلها من مخزن التخزين لديها إلى «في الطريق» بلا مسح باركود ولا كشف ورقي.'),
+    return box(`إخراج الشحنة من عند الشركة · ${s.number}`,
+      h('p.qd-muted', {}, 'البضاعة موجودة عند شركة التوصيل وهي من تجهّزها. أدخل رقم البوليصة إن وُجد ثم أكّد خروج الشحنة لتتحول إلى «مع المندوب».'),
       h('div.qd-or-two', {}, field('رقم البوليصة (اختياري)', wb), field('مرجع الشركة (اختياري)', ext)),
       h('div.qd-or-actions', {},
         can.pack || can.dispatch ? h('button.qd-btn-secondary', { type: 'button', on: { click: async () => {
@@ -278,8 +278,8 @@ registerPage('orders', (container) => {
         } } }, 'ألغِ الشحنة') : null,
         can.dispatch ? h('button.qd-btn-primary', { type: 'button', on: { click: async () => {
           const p = { shipment: s.id, ...(wb.value.trim() ? { waybill: wb.value.trim() } : {}), ...(ext.value.trim() ? { external_ref: ext.value.trim() } : {}) };
-          if ((await run('shipments.dispatch_tpl', p, msg)).ok) { toast('صُرفت الشحنة من مخزن 3PL وصارت مع المندوب', { kind: 'success' }); reload(); }
-        } } }, 'صرف من 3PL') : null));
+          if ((await run('shipments.dispatch_tpl', p, msg)).ok) { toast('خرجت الشحنة من عند الشركة وصارت مع المندوب', { kind: 'success' }); reload(); }
+        } } }, 'تأكيد خروج الشحنة') : null));
   }
 
   function packingBox(s, msg) {
@@ -327,7 +327,7 @@ registerPage('orders', (container) => {
       if (can.create) a.push(b('عدّل', () => editDialog(o)));
     }
     if (o.stage === 'reserved') {
-      if (o.fulfillment === 'pickup') { if (can.pickup) a.push(b('سلّم في المحل وأصدر الفاتورة', () => pickupDialog(o), true)); } else if (can.pack || can.dispatch) a.push(b(o.courierMode === '3pl' ? 'إنشاء شحنة 3PL' : 'إلى التجهيز', () => toPacking(o, msg), true));
+      if (o.fulfillment === 'pickup') { if (can.pickup) a.push(b('سلّم في المحل وأصدر الفاتورة', () => pickupDialog(o), true)); } else if (can.pack || can.dispatch) a.push(b(o.courierMode === '3pl' ? 'تجهيز لدى الشركة' : 'إلى التجهيز', () => toPacking(o, msg), true));
       if (can.deposit) a.push(b('اقبض عربوناً', () => depositDialog(o)));
       if (can.create) a.push(b('عدّل', () => editDialog(o)));
       if (dep && can.release) a.push(b('رد العربون', () => refundDialog(o)));
@@ -371,7 +371,7 @@ registerPage('orders', (container) => {
     const r = await run('shipments.create', { reservation: o.id, courier: k }, msg);
     if (r.ok) {
       const is3pl = cache.couriers.find((c) => c.id === k)?.mode === '3pl';
-      toast(is3pl ? 'أُنشئت شحنة 3PL: اصرفها الآن من مخزن الشركة' : 'أُنشئت الشحنة: امسح القطع للتجهيز', { kind: 'success' });
+      toast(is3pl ? 'أُنشئت الشحنة: أكّد خروجها الآن من عند الشركة' : 'أُنشئت الشحنة: امسح القطع للتجهيز', { kind: 'success' });
       reload();
     }
   }
@@ -609,8 +609,8 @@ registerPage('orders', (container) => {
         panel.parentElement?.classList.add('qp-wide-dlg');
         const msg = h('div');
         const st = Object.fromEntries(pend.map((l) => [l.line, Number(l.withCourier)]));
-        const paint = () => mount(panel, [h('h2', {}, `استلام راجع 3PL · ${s.number}`), msg,
-          h('p.qd-muted', {}, 'تدخل القطع الراجعة إلى «مخزن فحص 3PL» الخاص بالشركة بتكلفتها، ولا تعود لمخزن التخزين قبل الفحص.'),
+        const paint = () => mount(panel, [h('h2', {}, `استلام راجع لدى الشركة · ${s.number}`), msg,
+          h('p.qd-muted', {}, 'تُقيَّد القطع الراجعة في «فحص راجع الشركة» بتكلفتها، ولا تعود لمخزونك المتاح للبيع عندها قبل الفحص.'),
           h('div.qd-table-wrap', {}, h('table.qd-table', {}, h('thead', {}, h('tr', {}, ...['الصنف', 'مع المندوب', 'الكمية الراجعة'].map((x) => h('th', {}, x)))),
             h('tbody', {}, ...pend.map((l) => h('tr', {}, h('td', {}, l.name || '—'), h('td', {}, qty(l.withCourier)),
               h('td', {}, h('span.qd-or-stepper', {},
@@ -622,10 +622,10 @@ registerPage('orders', (container) => {
               const lines = pend.filter((l) => Number(st[l.line]) > 0).map((l) => ({ line: l.line, qty: Number(st[l.line]) }));
               if (!lines.length) { mount(msg, errorBox('حدّد الكمية الراجعة أولاً.')); return; }
               if ((await run('shipments.receive_return', { shipment: s.id, lines }, msg)).ok) close(true);
-            } } }, 'استلم إلى فحص 3PL'))]);
+            } } }, 'تأكيد استلام الراجع للفحص'))]);
         paint();
       });
-      if (done) { toast('استُلم الراجع إلى مخزن فحص 3PL: افحصه الآن', { kind: 'success' }); reload(); }
+      if (done) { toast('استُلم الراجع إلى فحص الشركة: افحصه الآن', { kind: 'success' }); reload(); }
       return;
     }
     const done = await openDialog((panel, close) => {
@@ -692,7 +692,7 @@ registerPage('orders', (container) => {
       h('div.qd-or-two', {}, field('الشارع', h('input', { value: d.street || '', maxlength: '200', 'aria-label': 'الشارع', on: { input: s('street') } })),
         field('علامة مميزة', h('input', { value: d.landmark || '', maxlength: '200', placeholder: 'قرب جامع الصحابة', 'aria-label': 'علامة مميزة', on: { input: s('landmark') } }))),
       h('div.qd-or-two', {}, field('هاتف ثانٍ (اختياري)', h('input', { value: d.phone2 || '', dir: 'ltr', inputmode: 'tel', 'aria-label': 'هاتف ثان', on: { input: s('phone2') } })),
-        field('المندوب أو شركة التوصيل', sel([opt('', 'يُحدَّد لاحقاً', d.courier || ''), ...activeCouriers.map((c) => opt(c.id, c.mode === '3pl' ? `${c.name} (3PL)` : c.name, d.courier || ''))], (v) => {
+        field('المندوب أو شركة التوصيل', sel([opt('', 'يُحدَّد لاحقاً', d.courier || ''), ...activeCouriers.map((c) => opt(c.id, c.mode === '3pl' ? `${c.name} (تخزين لديها)` : c.name, d.courier || ''))], (v) => {
           d.courier = v || null;
           const c = activeCouriers.find((x) => x.id === v);
           if (c && !d.feeTouched) d.fee = String(Number(c.fee));
@@ -704,7 +704,7 @@ registerPage('orders', (container) => {
       d.payer === 'split' ? field('ما يتحمله المحل (د.ل)', h('input', { value: d.share ?? '', inputmode: 'decimal', dir: 'ltr', 'aria-label': 'ما يتحمله المحل', on: { input: s('share') } })) : null,
       h('label.qd-or-check', {}, h('input', { type: 'checkbox', checked: !!d.open, on: { change: (e) => { d.open = e.target.checked; } } }), ' يُسمح للزبون بفتح الطرد قبل الدفع (يُطبع على الكشف)'),
       cache.couriers.find((c) => c.id === d.courier)?.mode === '3pl'
-        ? h('div.qd-sr-banner.ok', {}, 'شركة 3PL: يُختار مخزن التخزين لديها تلقائياً، وتُصرف الشحنة من مخزنها مباشرة بلا مسح باركود.') : null,
+        ? h('div.qd-sr-banner.ok', {}, 'بضاعة هذه الشركة مخزّنة عندها: اختير مخزنها تلقائياً، وستخرج الشحنة من عندها مباشرة بلا مسح باركود.') : null,
       h('p.qd-muted', {}, cache.couriers.find((c) => c.id === d.courier)?.principal === 'store'
         ? 'المندوب موظف والمحل أصيل في التوصيل: ما يدفعه الزبون من الرسم إيراد للمحل.'
         : 'شركة التوصيل أصيلة: ما يدفعه الزبون من الرسم لها لا للمحل، وما يتحمله المحل مصروف توصيل يُخصم من التوريد.'),

@@ -64,8 +64,8 @@ test('TPL-UI1 إنشاء شركة 3PL من شاشة المناديب وعرض م
   await dlg.getByLabel('الاسم').fill(cName);
   await dlg.getByLabel('الهاتف').fill(phone());
   await dlg.getByRole('combobox', { name: 'النوع' }).selectOption('company');
-  await dlg.getByRole('combobox', { name: 'وضع التشغيل' }).selectOption('3pl');
-  await expect(dlg.getByText(/تخزين 3PL/)).toBeVisible();
+  await dlg.getByRole('combobox', { name: 'مكان تخزين البضاعة' }).selectOption('3pl');
+  await expect(dlg.getByText(/مخزناً لبضاعتك عند الشركة/)).toBeVisible();
   await dlg.getByRole('button', { name: 'احفظ' }).click();
   await expect(dlg).toBeHidden();
 
@@ -73,15 +73,15 @@ test('TPL-UI1 إنشاء شركة 3PL من شاشة المناديب وعرض م
     ? page.locator('.qd-or-ccards section', { hasText: cName })
     : page.locator('.qd-or-ctable tbody tr', { hasText: cName });
   await expect(rowOrCard).toBeVisible();
-  await expect(rowOrCard.getByText('3PL', { exact: true })).toBeVisible();
+  await expect(rowOrCard.getByText('تخزين لديها', { exact: true })).toBeVisible();
   await settle(page);
   await noOverflow(page);
 
   await rowOrCard.getByRole('button', { name: 'التفاصيل' }).click();
   const det = page.getByRole('dialog');
-  await expect(det.getByRole('heading', { name: /مخزن التخزين لديه \(3PL\)/ })).toBeVisible();
-  await expect(det.getByRole('heading', { name: /مخزن الفحص لديه \(3PL\)/ })).toBeVisible();
-  await expect(det.getByRole('button', { name: 'تزويد بمناقلة مخزنية' })).toBeVisible();
+  await expect(det.getByRole('heading', { name: 'مخزونك لدى الشركة' })).toBeVisible();
+  await expect(det.getByRole('heading', { name: 'راجع بانتظار الفحص لدى الشركة' })).toBeVisible();
+  await expect(det.getByRole('button', { name: 'إرسال بضاعة للشركة' })).toBeVisible();
   await det.getByRole('button', { name: 'إغلاق' }).click();
 });
 
@@ -95,14 +95,14 @@ test('TPL-UI2 دورة شحنة 3PL من بطاقة الطلب: إنشاء شح�
   await call(page, 'reservations.confirm', { reservation: orderId });
 
   await open(page, `#/sales/orders?open=${orderId}`);
-  await expect(page.getByRole('button', { name: 'إنشاء شحنة 3PL' })).toBeVisible();
-  await page.getByRole('button', { name: 'إنشاء شحنة 3PL' }).click();
+  await expect(page.getByRole('button', { name: 'تجهيز لدى الشركة' })).toBeVisible();
+  await page.getByRole('button', { name: 'تجهيز لدى الشركة' }).click();
 
-  await expect(page.getByRole('heading', { name: /صرف من مخزن 3PL/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /إخراج الشحنة من عند الشركة/ })).toBeVisible();
   await expect(page.locator('.qd-or-scan')).toHaveCount(0);
   const wb = `VNX-${info.project.name}-${String(stamp).slice(-5)}`;
   await page.getByLabel('رقم البوليصة').fill(wb);
-  await page.getByRole('button', { name: 'صرف من 3PL' }).click();
+  await page.getByRole('button', { name: 'تأكيد خروج الشحنة' }).click();
 
   await expect(page.getByText(wb)).toBeVisible();
   await expect(page.getByRole('button', { name: 'سُلِّم كاملاً' })).toBeVisible();
@@ -134,8 +134,8 @@ test('TPL-UI3 تسليم جزئي 3PL واستلام الراجع بالكمية
 
   await page.getByRole('button', { name: /استلم الراجع إلى الفحص/ }).click();
   const rd = page.getByRole('dialog');
-  await expect(rd.getByRole('heading', { name: /استلام راجع 3PL/ })).toBeVisible();
-  await rd.getByRole('button', { name: 'استلم إلى فحص 3PL' }).click();
+  await expect(rd.getByRole('heading', { name: /استلام راجع لدى الشركة/ })).toBeVisible();
+  await rd.getByRole('button', { name: 'تأكيد استلام الراجع للفحص' }).click();
   await expect(rd).toBeHidden();
 
   const [qBal] = await dbQuery('SELECT on_hand FROM app.stock_balances WHERE company_id = $1 AND warehouse_id = $2 AND variant_id = $3', [S().companyId, x.quarantine, x.v]);
@@ -157,7 +157,7 @@ test('TPL-UI4 طلب جديد يختار مخزن تخزين 3PL تلقائيا�
   await (info.project.name === 'mobile' ? page.locator('.qd-coa-fab', { hasText: '+ طلب' }) : page.locator('.qd-pi-headadd', { hasText: '+ طلب جديد' })).click();
   const dlg = page.getByRole('dialog');
   await dlg.getByRole('combobox', { name: 'المندوب' }).selectOption(x.courier);
-  await expect(dlg.getByText(/شركة 3PL: يُختار مخزن التخزين لديها تلقائياً/)).toBeVisible();
+  await expect(dlg.getByText(/بضاعة هذه الشركة مخزّنة عندها/)).toBeVisible();
   const wh = dlg.getByRole('combobox', { name: 'المخزن', exact: true });
   await expect(wh).toHaveValue(x.storage);
   await dlg.getByRole('button', { name: 'إلغاء' }).click();
