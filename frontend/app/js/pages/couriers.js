@@ -107,7 +107,7 @@ registerPage('couriers', (container) => {
             h('td', {}, s.status === 'out' ? 'مع المندوب' : 'راجعة'), h('td', {}, money(s.cod)), h('td', {}, String(s.attempts))))))) : h('p.qd-muted', {}, 'لا شحنات معه.'),
         h('h3', {}, 'كشف الحساب'), (c.lines || []).length ? h('div.qd-table-wrap', {}, h('table.qd-table', {}, h('thead', {}, h('tr', {}, ...['التاريخ', 'البيان', 'المبلغ'].map((x) => h('th', {}, x)))),
           h('tbody', {}, ...c.lines.slice(-50).map((l) => h('tr', {}, h('td', {}, dateOnly(l.date)), h('td', {}, l.description || l.event || '—'), h('td', {}, money(l.amount))))))) : h('p.qd-muted', {}, 'لا حركات.'),
-        h('p.qd-muted', {}, 'التوريد وكشف الحساب الكامل والاستثناءات في الدفعة التالية (R6-9).'),
+        h('p.qd-muted', {}, 'التوريد وكشف الحساب الكامل سيتوفران قريباً.'),
         h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close() } }, 'إغلاق'))]);
     });
   }

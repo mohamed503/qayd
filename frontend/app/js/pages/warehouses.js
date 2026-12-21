@@ -13,7 +13,7 @@ registerPage('warehouses', (container) => {
   const tableBox = h('div');
   mount(container, h('div.qd-page', {},
     h('h1', {}, 'المخازن'),
-    h('p.qd-muted', {}, 'إضافة المخازن وتعديلها في R6-1.'),
+    h('p.qd-muted', {}, 'عرض المخازن المسجّلة في الشركة.'),
     tableBox,
   ));
   renderTable(tableBox, {

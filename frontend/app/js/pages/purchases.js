@@ -490,7 +490,7 @@ registerPage('purchase-invoices', (container) => {
     const span = 3 + cols.length + (tracked ? 1 : 0);
     return h('div', {},
       h('div.qd-pi-linetools', {}, gear,
-        dis ? null : h('button.qd-btn-secondary.qd-inv-mini', { type: 'button', on: { click: importDialog } }, icon('upload', { size: 14 }), ' استيراد Excel/CSV'),
+        dis ? null : h('button.qd-btn-secondary.qd-inv-mini', { type: 'button', on: { click: importDialog } }, icon('upload', { size: 14 }), ' استيراد من إكسل'),
         dis ? null : h('span.qd-muted.qd-pi-keys', {}, 'Enter التالي · ↑↓ بين السطور · F2 سطر الإدخال · Ctrl+D تكرار السطر · Ctrl+Delete حذفه')),
       h('div.qd-table-wrap', {}, h('table.qd-table.qd-inv-lines.qd-pi-lines', { on: { keydown: gridKeys } },
         h('thead', {}, h('tr', {}, h('th', {}, 'م'), h('th', {}, 'الصنف'), ...cols.map((c) => h('th', {}, c.label)), tracked ? h('th', {}, 'التتبع') : null, h('th', { 'aria-label': 'حذف' }))),
@@ -770,10 +770,10 @@ registerPage('purchase-invoices', (container) => {
   async function importDialog() {
     const rows = await openDialog((panel, close) => {
       const area = h('textarea.qd-inv-serials', { rows: 8, dir: 'ltr', 'aria-label': 'بيانات الاستيراد', placeholder: 'barcode,qty,price,discount%' });
-      const file = h('input', { type: 'file', accept: '.csv,text/csv,text/plain', 'aria-label': 'ملف CSV',
+      const file = h('input', { type: 'file', accept: '.csv,text/csv,text/plain', 'aria-label': 'ملف جدول بيانات',
         on: { change: async (e) => { const f = e.target.files?.[0]; if (f) area.value = await f.text(); } } });
       mount(panel, [h('h2', {}, 'استيراد أصناف'),
-        h('p.qd-muted', {}, 'انسخ الأعمدة من Excel والصقها هنا، أو اختر ملف CSV (من Excel: حفظ باسم ← CSV). الأعمدة بالترتيب: الباركود أو رقم الصنف، الكمية، السعر، الخصم %.'),
+        h('p.qd-muted', {}, 'انسخ الأعمدة من إكسل والصقها هنا، أو اختر ملف جدول بيانات (CSV). الأعمدة بالترتيب: الباركود أو رقم الصنف، الكمية، السعر، الخصم %.'),
         file, area,
         h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(undefined) } }, 'إلغاء'),
           h('button.qd-btn-primary', { type: 'button', on: { click: () => close(area.value) } }, 'استيراد'))]);

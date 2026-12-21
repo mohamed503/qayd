@@ -32,7 +32,7 @@ const FIELD_WORDS = {
   parent: 'المستوى الأب يجب أن يكون قبله.',
   defaults: 'افتراضي واحد للشراء وواحد للبيع، ومن وحدة متاحة لذلك.',
   extras: 'فرق السعر غير صحيح.',
-  sku: 'SKU مكرر أو غير صحيح.',
+  sku: 'رمز الصنف مكرر أو غير صحيح.',
   barcodes: 'الباركود مكرر أو غير صحيح.',
   variants: 'التوليفة موجودة أو ناقصة.',
   price: 'السعر غير صحيح.',
@@ -180,7 +180,7 @@ export async function renderItemCard(page, id, { onBack, canManage = false, tab 
       h('td', {}, v.price == null ? '' : money(v.price)),
       h('td', {}, v.status === 'active' ? h('span.qd-chip', {}, 'فعّال') : h('span.qd-chip.qd-muted', {}, 'موقوف'))));
     const list1 = h('section.qd-card', {}, h('h2', {}, `المتغيرات (${(p.variants || []).length})`),
-      h('div.qd-table-wrap', {}, h('table.qd-table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'المتغير'), h('th', {}, 'SKU'), h('th', {}, 'الباركود'), h('th', {}, 'السعر'), h('th', {}, 'الحالة'))),
+      h('div.qd-table-wrap', {}, h('table.qd-table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'المتغير'), h('th', {}, 'رمز الصنف'), h('th', {}, 'الباركود'), h('th', {}, 'السعر'), h('th', {}, 'الحالة'))),
         h('tbody', {}, ...rows))));
     if (!opts.length) {
       return h('div', {}, list1, h('p.qd-muted', {}, 'صنف بلا سمات: متغير واحد. السمات تُختار عند إنشاء الصنف.'));
@@ -205,11 +205,11 @@ export async function renderItemCard(page, id, { onBack, canManage = false, tab 
       } } }, 'حفظ الفروق')) : null);
     // متغير جديد من قيم موجودة (يرث التعبئة الفعالة K9)
     const sels = opts.map((o) => h('select', { 'aria-label': o.name }, h('option', { value: '' }, `— ${o.name} —`), ...o.values.map((v) => h('option', { value: v.id }, v.value))));
-    const sku = h('input', { maxlength: 40, dir: 'ltr', 'aria-label': 'SKU المتغير الجديد' });
+    const sku = h('input', { maxlength: 40, dir: 'ltr', 'aria-label': 'رمز الصنف للمتغير الجديد' });
     const vprice = h('input', { inputmode: 'decimal', dir: 'ltr', 'aria-label': 'سعر المتغير الجديد' });
     const addErr = h('div');
     const add = canManage ? h('section.qd-card', {}, h('h2', {}, 'متغير جديد'),
-      h('div.qd-inv-grid', {}, ...sels.map((s, i) => field(opts[i].name, s)), field('SKU', sku), field('السعر', vprice, 'فارغ = السعر المرجعي مع فروق القيم.')),
+      h('div.qd-inv-grid', {}, ...sels.map((s, i) => field(opts[i].name, s)), field('رمز الصنف', sku), field('السعر', vprice, 'فارغ = السعر المرجعي مع فروق القيم.')),
       h('small.qd-muted', {}, 'يرث المتغير الجديد مستويات التعبئة الفعالة بباركود داخلي جديد لكل مستوى.'),
       addErr,
       h('div.qd-modal-actions', {}, h('button.qd-btn-primary', { type: 'button', on: { click: async () => {

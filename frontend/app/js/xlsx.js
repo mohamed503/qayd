@@ -50,7 +50,7 @@ export function zipEntries(buf) {
 async function inflate(data, method, usize) {
   if (method === 0) return data;
   if (method !== 8) throw new SheetError('ضغط غير مدعوم في الملف.');
-  if (typeof DecompressionStream !== 'function') throw new SheetError('المتصفح لا يدعم فك الضغط. حدّثه أو احفظ الملف CSV.');
+  if (typeof DecompressionStream !== 'function') throw new SheetError('المتصفح لا يدعم فك الضغط. حدّثه أو احفظ الملف بصيغة جدول نصي (CSV).');
   const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
   const parts = [];
   let size = 0;
