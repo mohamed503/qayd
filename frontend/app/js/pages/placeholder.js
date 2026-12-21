@@ -6,6 +6,6 @@ registerPage('placeholder', (container, section) => {
   mount(container, emptyState({
     icon: 'layers',
     title: section.label,
-    message: `هذا القسم يُبنى في دفعة ${section.batch || 'قادمة'}.`,
+    message: 'هذا القسم قيد التطوير وسيتوفر قريباً.',
   }));
 });

@@ -13,7 +13,7 @@ import { errorText, forgetCatalogLookups, loadUnitNames } from './item-card.js';
 import { readSheetFile, readCsv, SheetError } from '../xlsx.js';
 import { forgetLookups } from '../components/item-picker.js';
 
-const STD = [['name', 'اسم الصنف'], ['barcode', 'الباركود'], ['sku', 'SKU'], ['unit', 'الوحدة الأساسية'], ['price', 'سعر البيع'], ['cost', 'التكلفة']];
+const STD = [['name', 'اسم الصنف'], ['barcode', 'الباركود'], ['sku', 'رمز الصنف'], ['unit', 'الوحدة الأساسية'], ['price', 'سعر البيع'], ['cost', 'التكلفة']];
 const SYN = {
   name: ['اسم الصنف', 'الصنف', 'الاسم', 'اسم المنتج', 'name', 'item', 'item name', 'product', 'product name', 'description'],
   barcode: ['باركود', 'الباركود', 'barcode', 'ean', 'upc', 'gtin'],
@@ -26,14 +26,14 @@ const TYPES = [['text', 'نص'], ['number', 'رقم'], ['list', 'قائمة'], [
 const REASON = {
   EMPTY_NAME: 'اسم الصنف فارغ',
   BAD_BARCODE: 'باركود غير صالح',
-  BAD_SKU: 'SKU غير صالح',
+  BAD_SKU: 'رمز الصنف غير صالح',
   BAD_PRICE: 'سعر غير صالح أو سالب',
   BAD_COST: 'تكلفة غير صالحة أو سالبة',
   UNKNOWN_UNIT: 'الوحدة ليست في القاموس',
   BAD_PACK: 'وحدة التعبئة مكررة أو هي الوحدة الأساسية',
   BAD_FACTOR: 'عدد وحدة التعبئة يجب أن يكون أكبر من 1',
   DUPLICATE_BARCODE: 'باركود مكرر',
-  DUPLICATE_SKU: 'SKU مكرر',
+  DUPLICATE_SKU: 'رمز الصنف مكرر',
   ATTRIBUTE_TOO_LONG: 'قيمة سمة أطول من 60 حرفاً',
   DUPLICATE_ROW: 'التوليفة نفسها مكررة للصنف',
   MISSING_ATTRIBUTE: 'قيمة سمة ناقصة',
@@ -111,7 +111,7 @@ registerPage('catalog-import', (container) => {
       h('label.qd-ki-drop', {}, h('b', {}, 'ملف xlsx أو csv'), h('small.qd-muted', {}, 'الورقة الأولى، والسطر الأول عناوين. حتى 5000 صف.'), input),
       paste,
       h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => { if (paste.value.trim()) load(async () => readCsv(paste.value), 'لصق'); } } }, 'استعمل الملصوق')),
-      h('p.qd-muted', {}, 'الأعمدة المعروفة تُطابق تلقائياً: الاسم، الباركود، SKU، الوحدة، السعر، التكلفة، والسمات (اللون، المقاس...)، وعدد الوحدة في التعبئة. والأعمدة الأخرى تصير حقولاً مخصصة إن أردت.'));
+      h('p.qd-muted', {}, 'الأعمدة المعروفة تُطابق تلقائياً: الاسم، الباركود، رمز الصنف، الوحدة، السعر، التكلفة، والسمات (اللون، المقاس...)، وعدد الوحدة في التعبئة. والأعمدة الأخرى تصير حقولاً مخصصة إن أردت.'));
   }
 
   async function load(read, name) {
@@ -269,7 +269,7 @@ registerPage('catalog-import', (container) => {
         h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => { for (const r of badRows) st.skip.add(r); doPreview(); } } },
           `استبعد ${badRows.size} صفوف خاطئة وعاين`))) : null,
       exists.size ? h('section.qd-card', {}, h('h2', {}, `موجود، سيُتجاهل (${exists.size})`),
-        h('p.qd-muted', {}, 'هذه الصفوف تطابق أصنافاً موجودة بالاسم أو الباركود أو SKU، فلا تُضاف ولا تُعدَّل أسعارها.'),
+        h('p.qd-muted', {}, 'هذه الصفوف تطابق أصنافاً موجودة بالاسم أو الباركود أو رمز الصنف، فلا تُضاف ولا تُعدَّل أسعارها.'),
         h('div.qd-kc-flags', {}, ...[...exists].slice(0, 60).map((n) => h('span.qd-chip', {}, `${n}${nameCol >= 0 ? ` · ${byRow.get(n)?.cells[nameCol] || ''}` : ''}`)))) : null,
       st.skip.size ? h('p.qd-muted', {}, `استُبعد ${st.skip.size} صفاً من الملف.`) : null,
       h('div.qd-modal-actions', {},

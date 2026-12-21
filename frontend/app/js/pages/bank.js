@@ -155,7 +155,7 @@ registerPage('bank', (container) => {
               draft && !x.match ? h('button.qd-link-btn.qd-bank-danger', { type: 'button', on: { click: async () => {
                 if (await confirmDialog({ title: 'حذف سطر الكشف', message: `${day(x.date)} · ${signed(x.amount)}`, confirmLabel: 'حذف', danger: true }) && await run('bank.delete_line', { line: x.id })) reload();
               } } }, 'حذف') : null))))))
-          : h('p.qd-muted', {}, draft ? 'لا سطور بعد. استورد ملف CSV من المصرف أو أضف سطراً يدوياً.' : 'لا سطور.'));
+          : h('p.qd-muted', {}, draft ? 'لا سطور بعد. استورد ملف الكشف (CSV) من المصرف أو أضف سطراً يدوياً.' : 'لا سطور.'));
     }
     function bookTable() {
       return h('section.qd-card.qd-bank-side.qd-bank-book', {},

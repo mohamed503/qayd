@@ -516,6 +516,14 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   must(await boss.run('shipments.pack', { shipment: sD.id, scans: [bcS] }), 200);
   must(await boss.run('shipments.handover', { courier: kC.id, shipments: [sD.id] }), 200);
   await run(boss, 'shipments.report_loss', { shipment: sD.id, reason: 'ضاعت الشحنة C1' }, { action: 'shipment_loss_reported', entity: 'shipment' });
+  // R6-8B: صرف شحنة 3PL من مخزن الشركة مباشرة
+  const k3pl = must(await boss.run('courier.set_profile', { name: 'شركة 3PL C1', phone: '0925550099', kind: 'company', principal: 'courier', mode: '3pl', fee: 15, branch: ID.branch(1) }), 200).body.result;
+  const w3pl = (await app.su.query('SELECT storage_warehouse_id FROM app.courier_profiles WHERE company_id = $1 AND party_id = $2', [ID.company(1), k3pl.id])).rows[0].storage_warehouse_id;
+  must(await boss.run('stock.open', { warehouse: w3pl, lines: [{ variant: vS, qty: 2, cost: 3 }] }), 200);
+  const o3pl = must(await boss.run('orders.create', order('0925550006', { warehouse: w3pl, courier: k3pl.id })), 200).body.result;
+  must(await boss.run('reservations.confirm', { reservation: o3pl.id }), 200);
+  const s3pl = must(await boss.run('shipments.create', { reservation: o3pl.id, courier: k3pl.id }), 200).body.result;
+  await run(boss, 'shipments.dispatch_tpl', { shipment: s3pl.id, waybill: 'WB-C1' }, { action: 'shipment_dispatched_tpl', entity: 'shipment' });
   // عربون من الكاشير على طلب استلام من المحل
   const oE = must(await boss.run('orders.create', order('0915550005', { fulfillment: 'pickup', city: null, fee: 0, courier: null })), 200).body.result;
   await run(tillS, 'pos.take_deposit', { shift: shS.id, reservation: oE.id, amount: 2, method: 'cash' }, { action: 'order_deposit_received', entity: 'order_deposit' });
