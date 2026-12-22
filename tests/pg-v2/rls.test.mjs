@@ -97,6 +97,9 @@ for (const t of ['sales_returns', 'sales_return_lines', 'sales_return_refunds', 
 for (const t of ['courier_profiles', 'order_policies', 'order_deposits', 'courier_manifests', 'shipments', 'shipment_lines', 'delivery_attempts']) LEDGER[t] = ['tenant'];
 // وقراءة العامل لمصادر بنود الإقفال الثلاثة (العربون والعهدة ومخزن الطريق)
 for (const t of ['account_determination', 'party_roles', 'courier_profiles', 'shipments', 'shipment_lines']) LEDGER[t] = ['ops_read', 'tenant'];
+// R6-9: أحداث المندوب وسطور التوريد جداول شركة؛ وكشف التوريد والاستثناءات لها قراءة عامل للإقفال
+for (const t of ['courier_events', 'remittance_lines']) LEDGER[t] = ['tenant'];
+for (const t of ['courier_remittances', 'remittance_exceptions']) LEDGER[t] = ['ops_read', 'tenant'];
 CATALOG.template_rule_lines = ['catalog_read', 'ops_read'];
 CATALOG.cities = ['catalog_read'];
 const EXPECTED = {

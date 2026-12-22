@@ -21,6 +21,7 @@ const kv = (label, value) => h('div.qd-or-kv', {}, h('span', {}, label), h('b', 
 const opt = (value, label, selected) => h('option', { value, selected: value === selected }, label);
 const goOrders = (id) => { window.location.hash = `#/sales/orders?stage=out&courier=${id}`; };
 const goTransfers = () => { window.location.hash = '#/inventory/transfers'; };
+const goStatement = (id) => { window.location.hash = `#/sales/remittances?tab=statement&courier=${id}`; };
 const tplBadge = (r) => (r.mode === '3pl' ? h('span.qd-chip.qd-chip-info', {}, 'تخزين لديها') : null);
 
 registerPage('couriers', (container) => {

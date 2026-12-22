@@ -76,7 +76,7 @@ test('K3 الإقفال: طلب معلق ⇒ 409 ونتيجة محفوظة با�
   // الفحص يحفظ النتيجة المانعة، والقراءة تعرض آخر تشغيل
   const run = rid(await boss.run('periods.check', { period: p1.id }));
   const items = must(await boss.get(`${P()}/periods/${p1.id}/checklist`), 200).body.items;
-  assert.equal(items.length, 14); // R6-8: + العربون والعهدة ومخزن طريق المندوب
+  assert.equal(items.length, 16); // R6-9: + مسودات التوريد وفروق التوريد المفتوحة؛ R6-8: + العربون والعهدة ومخزن طريق المندوب
   assert.ok(items.every((x) => x.run_id === run));
   assert.deepEqual(items.filter((x) => x.status === 'blocked').map((x) => x.item), ['pending_approval']);
   assert.deepEqual(items.find((x) => x.item === 'pending_approval').detail.requests, [req.id]);
@@ -367,7 +367,7 @@ test('K1 (5) ثوابت §6 بعد 10,000 عملية عشوائية متزامن
   for (const k of ['cash_sale', 'credit_sale', 'receipt', 'disburse', 'stock', 'treasury_transfer', 'reversal']) assert.ok(kinds[k] > 100, `${k}: ${kinds[k]}`);
   // كل بنود القائمة ok للفترة الجارية
   const all = await checklist(su, cur.id);
-  assert.equal(Object.keys(all).length, 14); // R6-8: + ثلاثة بنود
+  assert.equal(Object.keys(all).length, 16); // R6-9: + مسودات التوريد وفروق التوريد المفتوحة
   assert.deepEqual(await blocked(su, cur.id), [], JSON.stringify(all));
   // كسر متعمد لكل بند ثابت ⇒ يُكشف (ثم يُعاد)
   const breakRow = async (sql, undo, item) => {

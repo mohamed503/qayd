@@ -75,7 +75,7 @@ test('P16 فصل المهام: الخانات الأربع، التحول إلى
   assert.doesNotMatch((await fails(set2('enforced'), 'QDSOD')).message, /rentals/); // قدرة غير مبنية لا تمنع
   const p = await w.user({ 2: 'active' });
   await w.grant(p, await w.role(['audit.approve', 'expenses.create', 'fx.enter', 'payments.disburse', 'payroll.approve', 'reservations.settle', 'stock_requests.respond', 'transfers.approve',
-    'reservations.take_deposit', 'shipments.dispatch'], { n: 2 }), { n: 2 }); // R6-8: + زوجا العربون والفقد
+    'reservations.take_deposit', 'shipments.dispatch', 'courier.remittance.record'], { n: 2 }), { n: 2 }); // R6-9: + زوجا شطب العجز وإيراد الزيادة
   assert.match((await fails(set2('enforced'), 'QDSOD')).message, /: treasury\.count x treasury\.transfer$/); // زوج واحد بقي بلا ثانٍ
   const q = await w.user({ 2: 'active' });
   const tr = await w.role(['treasury.count', 'treasury.transfer'], { n: 2 });

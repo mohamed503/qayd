@@ -426,7 +426,7 @@ registerPage('purchase-receipts', (container) => {
               h('thead', {}, h('tr', {}, h('th', {}, 'الحساب'), h('th', {}, 'مدين'), h('th', {}, 'دائن'))),
               h('tbody', {},
                 h('tr', {}, h('td', {}, 'المخزون'), h('td', {}, money(total)), h('td', {}, '—')),
-                h('tr', {}, h('td', {}, 'بضاعة مستلمة لم تُفوتر (GRNI)'), h('td', {}, '—'), h('td', {}, money(total))))))),
+                h('tr', {}, h('td', {}, 'بضاعة مستلمة لم تُفوتر'), h('td', {}, '—'), h('td', {}, money(total))))))),
         msg,
         h('div.qd-inv-wbfoot', {},
           h('div', {}, h('span.qd-muted', {}, 'عدد البنود '), h('b', {}, String(doc.lines.length))),

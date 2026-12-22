@@ -15,7 +15,7 @@ export const TABS = [
   {
     key: 'sales', label: 'المبيعات', icon: 'shopping-bag',
     permissions: ['orders.view', 'orders.create', 'customers.view', 'customers.manage', 'reservations.view', 'prices.view', 'prices.manage', 'sales.view', 'sales.create', 'sales.post', 'sales.return', 'returns.settings',
-      'shipments.dispatch', 'shipments.deliver', 'logistics.view', 'courier.manage'],
+      'shipments.dispatch', 'shipments.deliver', 'logistics.view', 'courier.manage', 'courier.remittance.record', 'courier.remittance.settle', 'courier.remittance.resolve'],
     sections: [
       { key: 'sales-invoices', label: 'فواتير البيع', path: '#/sales/invoices', page: 'sales-invoices', batch: 'R6-6', permissions: ['sales.view', 'sales.create', 'sales.post'] },
       { key: 'sales-returns', label: 'مرتجع المبيعات', path: '#/sales/returns', page: 'sales-returns', batch: 'R6-7', permissions: ['sales.return', 'sales.view', 'sales.create', 'sales.post', 'returns.settings'] },
@@ -24,6 +24,8 @@ export const TABS = [
         permissions: ['reservations.view', 'orders.view', 'shipments.dispatch', 'shipments.deliver'] },
       { key: 'sales-couriers', label: 'المناديب والعربون', path: '#/sales/couriers', page: 'couriers', batch: 'R6-8',
         permissions: ['logistics.view', 'courier.manage', 'shipments.dispatch', 'shipments.deliver'] },
+      { key: 'sales-remittances', label: 'التوريد والتسوية', path: '#/sales/remittances', page: 'remittances', batch: 'R6-9',
+        permissions: ['logistics.view', 'courier.manage', 'courier.remittance.record', 'courier.remittance.settle', 'courier.remittance.resolve', 'reports.finance'] },
       { key: 'sales-reports', label: 'تقارير المبيعات', path: '#/sales/reports', page: 'placeholder', batch: 'R6-10' },
       { key: 'sales-price-lists', label: 'قوائم الأسعار', path: '#/sales/price-lists', page: 'price-lists', batch: 'R6-5', permissions: ['prices.view', 'prices.manage'] },
     ],

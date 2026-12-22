@@ -524,6 +524,22 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   must(await boss.run('reservations.confirm', { reservation: o3pl.id }), 200);
   const s3pl = must(await boss.run('shipments.create', { reservation: o3pl.id, courier: k3pl.id }), 200).body.result;
   await run(boss, 'shipments.dispatch_tpl', { shipment: s3pl.id, waybill: 'WB-C1' }, { action: 'shipment_dispatched_tpl', entity: 'shipment' });
+  // R6-9: أحداث التوصيل وكشوف التوريد والاستثناءات وشطب العجز وتحصيل التعويض
+  await run(boss, 'courier.record_event', { courier: k3pl.id, event_id: 'EV-C1-1', shipment: s3pl.id, event_type: 'dispatched' }, { action: 'courier_event_recorded', entity: 'courier_event' });
+  const codA = Number((await app.su.query('SELECT cod_amount FROM app.shipments WHERE company_id = $1 AND id = $2', [ID.company(1), sA.id])).rows[0].cod_amount);
+  const rmDraft = await run(boss, 'courier.record_remittance', { courier: kC.id, treasury: tX.id, lines: [{ shipment: sA.id, reported_amount: codA }] }, { action: 'courier_remittance_recorded', entity: 'courier_remittance' });
+  await run(boss, 'courier.cancel_remittance', { remittance: rmDraft.id, reason: 'إلغاء مسودة C1' }, { action: 'courier_remittance_cancelled', entity: 'courier_remittance' });
+  const rmLive = must(await boss.run('courier.record_remittance', { courier: kC.id, treasury: tX.id, lines: [{ shipment: sA.id, reported_amount: codA - 1 }, { shipment: sA.id, reported_amount: 0 }] }), 200).body.result;
+  await run(boss, 'courier.settle_remittance', { remittance: rmLive.id }, { action: 'courier_remittance_settled', entity: 'courier_remittance' });
+  const exRows = (await app.su.query('SELECT id, kind FROM app.remittance_exceptions WHERE company_id = $1 AND remittance_id = $2', [ID.company(1), rmLive.id])).rows;
+  const exShort = exRows.find((x) => x.kind === 'short');
+  const exUnk = exRows.find((x) => x.kind === 'duplicate');
+  await run(boss, 'courier.resolve_exception', { exception: exUnk.id, action: 'close', reason: 'إغلاق بوليصة C1' }, { action: 'remittance_exception_resolved', entity: 'remittance_exception' });
+  await run(boss, 'courier.write_off_short', { exception: exShort.id, reason: 'شطب عجز C1' }, { action: 'remittance_exception_written_off', entity: 'remittance_exception' });
+  const claimsBal = Number((await app.su.query(`SELECT coalesce(sum(b.balance), 0) AS bal FROM app.party_balances b WHERE b.company_id = $1 AND b.party_id = $2 AND b.account_id IN (SELECT app_private.event_side_accounts($1, 'courier_loss_claim', 'debit'))`, [ID.company(1), kC.id])).rows[0].bal);
+  if (claimsBal > 0) {
+    await run(boss, 'courier.collect_claim', { courier: kC.id, treasury: tX.id, amount: claimsBal, note: 'تحصيل تعويض C1' }, { action: 'courier_claim_collected', entity: 'courier_profile' });
+  }
   // عربون من الكاشير على طلب استلام من المحل
   const oE = must(await boss.run('orders.create', order('0915550005', { fulfillment: 'pickup', city: null, fee: 0, courier: null })), 200).body.result;
   await run(tillS, 'pos.take_deposit', { shift: shS.id, reservation: oE.id, amount: 2, method: 'cash' }, { action: 'order_deposit_received', entity: 'order_deposit' });

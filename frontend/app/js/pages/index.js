@@ -44,3 +44,4 @@ import './pos-admin.js';
 import './sales.js';
 import './orders.js';
 import './couriers.js';
+import './remittances.js';
