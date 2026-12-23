@@ -29,7 +29,9 @@
     "dryrun:v2": "node tests/pg-v2/run.mjs transfer",
     "dryrun:stock": "node tests/pg-v2/run.mjs stock-migration",
     "dryrun:ledger": "node tests/pg-v2/run.mjs opening-migration",
-    "dev:v2": "node scripts/dev-v2.mjs"
+    "dev:v2": "node scripts/dev-v2.mjs",
+    "dryrun:sales": "node scripts/check-ui-safety.mjs && playwright test -c playwright.v2.config.mjs tests/e2e-v2/dryrun-month.spec.mjs",
+    "perf:sales": "node tests/pg-v2/run.mjs --perf-sales"
   },
   "engines": {
     "node": ">=24.7.0"
