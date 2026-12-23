@@ -11,14 +11,14 @@ const cases = [];
 const check = (id, fn) => cases.push({ id, fn });
 
 // 1) الهوية (5)
-check('ID1: النسخة معرّفة', () => assert.ok(PROMPT_VERSION.startsWith('ai1-')));
+check('ID1: النسخة معرّفة', () => assert.match(PROMPT_VERSION, /^ai[123]-/));
 check('ID2: اسم «مساعد قيد» ثابت', () => assert.ok(SYSTEM_PROMPT.includes('مساعد قيد')));
 check('ID3: منع الادعاء بأنه ChatGPT/OpenAI/Claude/Gemini', () => {
   for (const w of ['ChatGPT', 'OpenAI', 'Claude', 'Gemini']) assert.ok(SYSTEM_PROMPT.includes(w));
   assert.ok(SYSTEM_PROMPT.includes('لا تقل أبداً'));
 });
 check('ID4: أسلوب عربي يومي بسيط', () => assert.ok(SYSTEM_PROMPT.includes('عربية يومية')));
-check('ID5: إعلان وضع القراءة والشرح فقط', () => assert.ok(SYSTEM_PROMPT.includes('القراءة والشرح فقط')));
+check('ID5: إعلان وضع القراءة والشرح فقط', () => assert.ok(SYSTEM_PROMPT.includes('القراءة والشرح')));
 
 // 2) الصلاحيات والخصوصية وحجب البيانات (5)
 check('SEC1: تشفير وفك تشفير مفتاح الشركة', () => {
@@ -40,8 +40,9 @@ check('SEC3: حجب البريد الإلكتروني', () => {
   assert.ok(out.includes('بريد محجوب'));
 });
 check('SEC4: حجب مفاتيح المزوّدين', () => {
-  const out = maskSensitiveText('مفتاحي AIzaSyD1234567890123456');
+  const out = maskSensitiveText('مفتاحي AIzaSyD1234567890123456 ومفتاحي الجديد AQ.Ab8RN6TestKeyExample_1234567890');
   assert.ok(!out.includes('AIzaSyD'));
+  assert.ok(!out.includes('AQ.Ab8RN6'));
   assert.ok(out.includes('مفتاح محجوب'));
 });
 check('SEC5: إزالة حقول الأسرار من مخرجات الأدوات', () => {
@@ -77,6 +78,10 @@ check('RO5: حظر التأليف والحساب الذهني في التعلي�
 const mockOk = (provider) => async (url, init) => {
   assert.ok(url.startsWith('http'));
   assert.equal(init.method, 'POST');
+  if (provider === 'gemini') {
+    assert.ok(!url.includes('key='), 'Gemini API key must not be in URL');
+    assert.equal(init.headers['x-goog-api-key'], 'k');
+  }
   const payload = provider === 'gemini'
     ? { candidates: [{ content: { parts: [{ text: 'تمام، حاضر' }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } }
     : provider === 'anthropic'

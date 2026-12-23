@@ -1,4 +1,4 @@
-// أدوات القراءة فقط في المساعد الذكي (AI-1):
+// أدوات القراءة فقط في المساعد الذكي (AI-1 + AI-2):
 // تستدعي مسارات COMPANY_READS نفسها داخل سياق المستخدم وصلاحياته (RLS + RBAC).
 import { COMPANY_READS, readSql } from '../authz/registry.js';
 import { withCompanyContext } from '../db/context.js';
@@ -18,12 +18,28 @@ const TOOL_MAP = {
   get_remittance_exceptions: { path: '/api/v2/companies/{id}/remittance-exceptions', desc: 'استثناءات التوريد المفتوحة', args: [] },
   get_treasuries: { path: '/api/v2/companies/{id}/treasuries', desc: 'أرصدة الخزائن والصناديق (للمخولين)', args: [] },
   get_party_statement: { path: '/api/v2/companies/{id}/parties/{party}/statement', desc: 'كشف حساب زبون أو مورد', args: ['party', 'from', 'to'] },
+  // أدوات مرجعية للقراءة فقط (AI-2)
+  get_branches: { path: '/api/v2/companies/{id}/branches', desc: 'قائمة الفروع ومعرّفاتها', args: [] },
+  get_warehouses: { path: '/api/v2/companies/{id}/warehouses', desc: 'قائمة المخازن ومعرّفاتها', args: [] },
+  get_parties: { path: '/api/v2/companies/{id}/parties', desc: 'قائمة الزبائن والموردين والجهات', args: ['role'] },
+  get_accounts: { path: '/api/v2/companies/{id}/accounts', desc: 'قائمة الحسابات ومعرّفاتها (للقيود)', args: [] },
 };
 
+const DRAFT_TOOL_DESCRIPTIONS = [
+  '- prepare_sales_draft: تحضير مسودة فاتورة مبيعات للمعاينة (branch, warehouse, date YYYY-MM-DD, customer اختياري, note اختياري, lines:[{variant, qty, price اختياري, discount اختياري}])',
+  '- prepare_purchase_draft: تحضير مسودة فاتورة شراء للمعاينة (branch, warehouse, date YYYY-MM-DD, supplier اختياري, note اختياري, lines:[{variant, qty, price اختياري}])',
+  '- prepare_po_draft: تحضير مسودة أمر شراء للمعاينة (branch, warehouse, date YYYY-MM-DD, expected_date اختياري, supplier اختياري, note اختياري, lines:[{variant, qty, price اختياري, note اختياري}])',
+  '- prepare_journal_draft: تحضير مسودة قيد يومية للمعاينة (branch, date YYYY-MM-DD, description اختياري, lines:[{account, debit اختياري كنص رقمي, credit اختياري كنص رقمي, memo اختياري}])',
+  '- prepare_finance_draft: تحضير مسودة سند مالي أو مصروف للمعاينة (kind: receipt|disbursement|expense|account_receipt|account_disbursement, branch, date YYYY-MM-DD, body:{...})',
+  '- prepare_party_draft: تحضير مسودة إضافة جهة للمعاينة (kind: person|organization, name, roles:[customer|supplier|employee|courier], phone اختياري)',
+  '- prepare_product_draft: تحضير مسودة إضافة صنف جديد للمعاينة (kind: goods|material|service, name, unit, price اختياري, label اختياري)',
+  '- prepare_account_draft: تحضير معاينة إضافة حساب فرعي جديد في دليل الحسابات (name، parent من get_accounts، posting: true|false، currency اختياري، term: current|non_current اختياري)',
+];
+
 export function describeToolsForPrompt() {
-  return Object.entries(TOOL_MAP)
-    .map(([name, t]) => `- ${name}: ${t.desc} (معاملات اختيارية: ${t.args.join(', ') || 'لا يوجد'})`)
-    .join('\n');
+  const reads = Object.entries(TOOL_MAP)
+    .map(([name, t]) => `- ${name}: ${t.desc} (معاملات اختيارية: ${t.args.join(', ') || 'لا يوجد'})`);
+  return [...reads, '', 'أدوات تحضير المسودات فقط (تنشئ بطاقة معاينة ولا ترحّل):', ...DRAFT_TOOL_DESCRIPTIONS].join('\n');
 }
 
 export async function runReadOnlyTool({ pool, token, companyId, name, args = {} }) {
