@@ -132,15 +132,15 @@ BEGIN
   END IF;
 
   IF d.expires_at <= now() THEN
-    UPDATE app.ai_draft_proposals
+    UPDATE app.ai_draft_proposals x
     SET status = 'expired', decided_at = now(), error_code = 'PROPOSAL_EXPIRED'
-    WHERE company_id = c AND id = p_id;
+    WHERE x.company_id = c AND x.id = p_id;
     RAISE EXCEPTION 'draft proposal expired' USING ERRCODE = 'QDSTA', DETAIL = 'EXPIRED';
   END IF;
 
-  UPDATE app.ai_draft_proposals
+  UPDATE app.ai_draft_proposals x
   SET status = 'confirming'
-  WHERE company_id = c AND id = p_id;
+  WHERE x.company_id = c AND x.id = p_id;
 
   RETURN QUERY
   SELECT d.id, d.command_type, d.payload, d.preview, 'confirming'::text, d.expires_at;
@@ -196,9 +196,9 @@ BEGIN
     RAISE EXCEPTION 'draft proposal not pending' USING ERRCODE = 'QDSTA', DETAIL = upper(d.status);
   END IF;
 
-  UPDATE app.ai_draft_proposals
+  UPDATE app.ai_draft_proposals x
   SET status = 'cancelled', decided_at = now()
-  WHERE company_id = c AND id = p_id;
+  WHERE x.company_id = c AND x.id = p_id;
 
   RETURN QUERY
   SELECT x.id, x.status, x.decided_at

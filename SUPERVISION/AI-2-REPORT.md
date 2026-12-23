@@ -20,16 +20,18 @@
 - **الواجهة (`frontend/app/js/pages/ai-assistant.js`):**
   - بطاقة معاينة مسودة داخل المحادثة (`h()` + `on: { click }`، دون `innerHTML` أو `https://` أو اختصارات خام) تعرض الحقول والسطور وملاحظة عدم الترحيل التلقائي وزرّي **«تأكيد وحفظ كمسودة»** (يولّد `UUIDv7` عبر `newOperationId()`) و**«إلغاء»** ورابط مباشر لشاشة المستند بعد الحفظ.
 
-## 2. نتائج الفحوصات المنفّذة
+## 2. نتائج الفحوصات الفعلية الكاملة (PostgreSQL 16.6 + Node 24.24 + Playwright)
 | الفحص | النتيجة |
 | --- | --- |
 | `node scripts/check-ui-safety.mjs` | **0 مخالفات** |
 | `node tests/ai/evals-ai1.mjs` | **25/25 ناجح** |
 | `node tests/ai/evals-ai2.mjs` | **32/32 ناجح** (القائمة البيضاء السبع، المعاينة، التحقق، حظر الترحيل، UUIDv7، اللهجة الليبية) |
 | `python3 scripts/mutations/ai2.py` | **4/4 طفرات أمنية مقتولة** |
-| `node --check` لجميع الملفات المعدّلة والجديدة | **ناجح 100%** |
+| `npm run test:pg2 -- ai-read` | **8/8 ناجح** على PostgreSQL 16.6 |
+| `npm run test:pg2 -- ai-drafts` | **4/4 ناجح** على PostgreSQL 16.6 (عزل الشركات والمستخدمين، UUIDv7، منع التكرار `409`، فرض `403`، حفظ المسودات بحالة `draft`، وحظر الترحيل) |
+| `playwright test` (`ai-assistant.spec.mjs` + `ai-drafts.spec.mjs`) | **4/4 ناجح (`desktop` + `mobile`, 13.5s)** — عرض نظيف، صفر تجاوز أفقي، صفر اختصارات خام |
 
-> **فحوصات بيئة PostgreSQL 16 + Playwright (تُشغَّل على جهازك بعد تطبيق الـ patch):**
-> - `npm run test:pg2 -- ai-drafts`
-> - `npm run test:pg2 -- ai-read`
-> - `npx playwright test -c playwright.v2.config.mjs tests/e2e-v2/ai-drafts.spec.mjs`
+## 3. تصحيحات رصدتها اختبارات PostgreSQL 16 الفعلية وأُصلحت فوراً
+1. تأهيل اسم الجدول (`UPDATE app.ai_draft_proposals x ... WHERE x.company_id = c AND x.id = p_id`) داخل `app.ai_claim_draft_proposal` و`app.ai_cancel_draft_proposal` لمنع تعارض اسم العمود `id` مع معامل الخرج في `RETURNS TABLE`.
+2. إرجاع حالة `403` صريحة في `confirmDraftProposal` عند رفض الصلاحية (`FORBIDDEN` / `42501`) بالاعتماد على `ERRORS[errCode].status` بدلاً من السقوط إلى `422`.
+3. استخدام العمود الصحيح `is_posting` في استعلام `app.accounts` داخل `tests/pg-v2/ai-drafts.test.mjs`.

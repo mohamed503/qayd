@@ -160,7 +160,7 @@ test('AI2-3 عزل الشركات والمستخدمين + فرض صلاحية �
   await enableAi(f1);
 
   const cashier = await f1.staff('cashier');
-  const acc = await f1.one('SELECT id FROM app.accounts WHERE company_id = $1 AND posting = true LIMIT 1');
+  const acc = await f1.one('SELECT id FROM app.accounts WHERE company_id = $1 AND is_posting = true LIMIT 1');
 
   // الكاشير يحضّر مقترح قيد يومية لكن تأكيده يجب أن يُرفض بـ 403 لأن الكاشير لا يملك journal.post
   const askCashier = await askAssistant({

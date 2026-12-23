@@ -432,7 +432,7 @@ export async function confirmDraftProposal({ pool, log = () => {}, token, compan
   }
   const opId = operationId || newUuidV7();
 
-  const [{ runCommand }, { classify }] = await Promise.all([import('../commands/run.js'), import('../errors.js')]);
+  const [{ runCommand }, { classify, ERRORS }] = await Promise.all([import('../commands/run.js'), import('../errors.js')]);
   // 1) قفل المقترح ذرياً والتحقق من ملكية الشركة والمستخدم وصلاحية المهلة
   let claimed;
   try {
@@ -512,21 +512,22 @@ export async function confirmDraftProposal({ pool, log = () => {}, token, compan
   } catch (e) {
     const info = classify(e, { command: true });
     const errCode = info.code || 'DRAFT_SAVE_FAILED';
+    const httpStatus = (errCode === 'FORBIDDEN' || e?.code === '42501') ? 403 : (ERRORS[errCode]?.status || 422);
     await withCompanyContext(pool, { token, companyId, readOnly: false }, (c) =>
       c.query('SELECT app.ai_finish_draft_proposal($1,$2,$3,$4,$5,$6,$7)', [
         proposalId, 'failed', opId, null, null, null, errCode,
       ])).catch(() => {});
     await recordDraftAudit(pool, token, companyId, {
-      status: info.status === 403 ? 'denied' : 'error',
+      status: httpStatus === 403 ? 'denied' : 'error',
       tool: commandType,
       errorCode: errCode,
     });
     return {
-      status: info.status || 422,
+      status: httpStatus,
       body: {
         ok: false,
         error: errCode,
-        message: info.status === 403
+        message: httpStatus === 403
           ? 'صلاحية حسابك لا تسمح بحفظ هذا النوع من المسودات.'
           : 'تعذّر حفظ المسودة — راجع البيانات المطلوبة أو جرّب التحضير من جديد.',
       },
