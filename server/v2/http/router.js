@@ -11,6 +11,18 @@ import { classify, ERRORS } from '../errors.js';
 import { bad, UUID } from './fields.js';
 import { checkCsrf, clientIp, deviceCookie, HttpError, operatorCookie, posCookie, readCookies, readJson, sessionCookie } from './security.js';
 import { handleStatic } from './static.js';
+import { askAssistant } from '../ai/runner.js';
+import { decryptApiKey, encryptApiKey } from '../ai/crypto.js';
+import { testProviderConnection } from '../ai/providers.js';
+function newOpId() {
+  const b = crypto.randomBytes(16);
+  const t = BigInt(Date.now());
+  for (let i = 5; i >= 0; i--) b[i] = Number((t >> BigInt((5 - i) * 8)) & 0xffn);
+  b[6] = (b[6] & 0x0f) | 0x70;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = b.toString('hex');
+  return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+}
 
 
 const F = {
@@ -152,6 +164,77 @@ export const ROUTES = [
   ['POST', '/api/v2/auth/invitations/accept', 'session', { token: F.token }, async (s, x) => ({ body: { companyId: await s.acceptInvitation(x.session, x.body.token) } })],
   ['POST', '/api/v2/auth/invitations/register', 'none', { token: F.token, displayName: F.name, password: F.anyPassword },
     async (s, x) => signedIn(await s.registerInvited({ token: x.body.token, name: x.body.displayName, password: x.body.password, label: x.label }))],
+  // المساعد الذكي (AI-1): قارئ وشارح فقط + حفظ مفتاح الشركة مشفّراً + اختبار الاتصال
+  ['POST', '/api/v2/companies/{id}/ai/ask', 'session', { question: F.key }, async (s, x) => ({
+    body: await askAssistant({ pool: s.pool, config: x.config, token: x.session, companyId: x.params.id, question: x.body.question }),
+  })],
+  ['POST', '/api/v2/companies/{id}/ai/settings', 'session', {
+    provider: F.short,
+    plan_tier: (v) => (v === 'paid' ? 'paid' : 'free'),
+    model: F.short,
+    base_url: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim().slice(0, 300)),
+    api_key: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim().slice(0, 500)),
+    clear_key: (v) => v === true,
+    daily_token_limit: (v) => (Number.isInteger(Number(v)) ? Number(v) : 50000),
+    enabled: (v) => v === true,
+    operationId: (v) => (typeof v === 'string' && UUID.test(v) ? v : undefined),
+  }, async (s, x) => {
+    const b = x.body;
+    const api_key_enc = b.api_key ? encryptApiKey(x.config.mfaKeys, b.api_key) : undefined;
+    const payload = {
+      provider: b.provider,
+      plan_tier: b.plan_tier,
+      model: b.model,
+      ...(b.base_url ? { base_url: b.base_url } : {}),
+      ...(api_key_enc ? { api_key_enc } : {}),
+      ...(b.clear_key ? { clear_key: true } : {}),
+      daily_token_limit: b.daily_token_limit,
+      enabled: b.enabled,
+    };
+    const op = b.operationId || newOpId();
+    const result = await runCommand({ pool: s.pool, log: x.log }, { type: 'ai.save_settings', command: COMMANDS['ai.save_settings'], token: x.session, companyId: x.params.id, body: { operationId: op, version: 1, payload }, requestId: x.requestId });
+    return { body: result };
+  }],
+  ['POST', '/api/v2/companies/{id}/ai/test-connection', 'session', {
+    provider: F.short,
+    model: F.short,
+    base_url: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim().slice(0, 300)),
+    api_key: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim().slice(0, 500)),
+  }, async (s, x) => {
+    const b = x.body;
+    // فحص صلاحية المالك (ai.settings.manage) قبل أي فك تشفير أو اتصال خارجي
+    // تفرض الدالة app_private.require('ai.settings.manage', NULL) وترفض غير المالك بـ 403
+    await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true }, (c) =>
+      c.query('SELECT 1 FROM app.list_ai_audit_log(NULL) LIMIT 1'));
+
+    let apiKey = b.api_key || '';
+    if (!apiKey) {
+      const { rows } = await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true }, (c) => c.query('SELECT * FROM app.ai_runtime_config()'));
+      const saved = rows[0];
+      // لا يُعاد استخدام المفتاح المحفوظ أبداً ضد مزوّد أو رابط مختلف
+      if (saved?.api_key_enc) {
+        if (b.provider !== saved.provider || String(b.base_url || '') !== String(saved.base_url || '')) {
+          return { status: 422, body: { ok: false, error: 'KEY_TARGET_MISMATCH', message: 'لأمان مفتاحك، أدخل المفتاح يدوياً عند تغيير المزوّد أو رابط الخادم.' } };
+        }
+        apiKey = decryptApiKey(x.config.mfaKeys, saved.api_key_enc);
+      }
+    }
+    try {
+      const r = await testProviderConnection({ provider: b.provider, model: b.model, baseUrl: b.base_url, apiKey });
+      return { body: r };
+    } catch (e) {
+      const code = e?.code || 'AI_PROVIDER_ERROR';
+      const msgs = {
+        AI_AUTH_FAILED: 'تعذّر التحقق من المفتاح — تأكد أنه صحيح ومفعّل عند المزوّد.',
+        AI_RATE_LIMIT: 'تم بلوغ حد الطلبات المؤقت عند المزوّد. حاول بعد قليل.',
+        AI_TIMEOUT: 'انتهت مهلة الاتصال بالمزوّد. حاول مجدداً.',
+        AI_BASE_URL_BLOCKED: 'رابط الخادم غير مسموح به لأسباب أمنية.',
+        AI_BASE_URL_INVALID: 'رابط الخادم غير صحيح.',
+        AI_BASE_URL_REQUIRED: 'أدخل رابط الخادم المتوافق أولاً.',
+      };
+      return { status: 422, body: { ok: false, error: code, message: msgs[code] || 'تعذّر الاتصال بالمزوّد.' } };
+    }
+  }],
   ...Object.entries(COMPANY_READS).map(([path, r]) => ['GET', path, 'session', null, companyRead(r)]),
   // مسار لكل أمر معلن: نوع بلا صف لا مسار له
   // جهاز البيع: auth = device (رمز الجهاز وحده؛ لا جلسة مستخدم).
@@ -207,6 +290,7 @@ export function createHandler({ pool, config, log = () => {} }) {
     started.route = route.path;
     started.command = route.command;
     x.log = log;
+    x.config = config;
     x.requestId = started.id;
     if (route.schema && !route.maxBody) x.body = parse(route.schema, await readJson(req));
     if (route.auth === 'device') {

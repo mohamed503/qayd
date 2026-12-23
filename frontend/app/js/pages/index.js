@@ -45,3 +45,4 @@ import './sales.js';
 import './orders.js';
 import './couriers.js';
 import './remittances.js';
+import './ai-assistant.js';

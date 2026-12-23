@@ -103,6 +103,8 @@ export const TABS = [
       { key: 'admin-pos-policies', label: 'سياسات الإجراءات', path: '#/admin/pos-policies', page: 'pos-policies', batch: 'R6-5', permissions: ['pos.policies.manage'] },
       { key: 'admin-pos-settings', label: 'إعدادات نقطة البيع', path: '#/admin/pos-settings', page: 'pos-settings', batch: 'R6-5', permissions: ['pos.settings.manage'] },
       { key: 'admin-policies', label: 'السياسات', path: '#/admin/policies', page: 'placeholder', batch: 'R6-1' },
+      { key: 'admin-ai-assistant', label: 'المساعد', path: '#/admin/ai', page: 'ai-assistant', permissions: ['ai.ask'] },
+      { key: 'admin-ai-settings', label: 'إعدادات المساعد', path: '#/admin/ai-settings', page: 'ai-settings', permissions: ['ai.settings.manage'] },
       { key: 'admin-print-test', label: 'تجربة الطباعة', path: '#/admin/print-test', page: 'print-test' },
     ],
   },

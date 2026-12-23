@@ -528,6 +528,7 @@ export const COMMANDS = {
   'courier.cancel_remittance': company({ remittance: uuid, reason: optional(text(1, 500)) }),
   'courier.resolve_exception': company({ exception: uuid, action: oneOf('match', 'close', 'refund', 'income'), shipment: optional(uuid), treasury: optional(uuid), reason: required }),
   'courier.write_off_short': company({ exception: uuid, reason: required }),
+  'ai.save_settings': company({ provider: oneOf('gemini', 'openai', 'anthropic', 'openai_compat'), plan_tier: oneOf('free', 'paid'), model: text(1, 120), base_url: optional(text(8, 300)), api_key_enc: optional(text(20, 4000)), clear_key: optional(flag), daily_token_limit: int(1000, 10000000), enabled: flag }),
   'courier.collect_claim': company({ courier: uuid, treasury: uuid, amount: positive, date: optional(dateText), note: optional(text(1, 300)) }),
   'credit.set_terms': company({ party: uuid, days: (v, f) => (v === null ? null : v === undefined ? undefined : int(0, 365)(v, f)) }),
   'prices.create_list': company({ name: text(1, 80) }),
