@@ -30,7 +30,7 @@ const BAD_ACRONYMS = /\b(3PL|SKU|COA|FX|GRNI|COD|SoD|MFA|API|LLM|RAG|RBAC|RLS|AI
 
 // 1) الهوية والقائمة البيضاء السبع (7)
 check('W1: نسخة البرومبت ai2-v1 وتمنع الترحيل المباشر', () => {
-  assert.ok(PROMPT_VERSION.startsWith('ai2-'));
+  assert.ok(/^ai[23]-/.test(PROMPT_VERSION));
   assert.ok(SYSTEM_PROMPT.includes('لا تستطيع ترحيل'));
   assert.ok(SYSTEM_PROMPT.includes('لا تخترع أي معرّف'));
 });

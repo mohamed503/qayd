@@ -26,8 +26,8 @@ test('AI-1-E2E شاشة المساعد وإعدادات المساعد: عرض �
 
   // حفظ مفتاح وهمي للتأكد من تشفيره وعدم عودته
   const dummyKey = 'AIzaSyPlaywrightTestDummyKey99999';
-  await page.locator('input[type="password"]').fill(dummyKey);
-  await page.locator('input[type="checkbox"]').check();
+  await page.locator('input[type="password"]').first().fill(dummyKey);
+  await page.getByLabel('تفعيل المساعد لهذه الشركة').check();
   await page.getByRole('button', { name: 'حفظ الإعدادات' }).click();
   await expect(page.getByText('تم حفظ إعدادات المساعد بنجاح ✓')).toBeVisible();
 
@@ -36,7 +36,7 @@ test('AI-1-E2E شاشة المساعد وإعدادات المساعد: عرض �
   await settle(page);
   const bodyAfter = await page.evaluate(() => document.body.innerText || '');
   expect(bodyAfter.includes(dummyKey)).toBe(false);
-  expect(await page.locator('input[type="password"]').inputValue()).toBe('');
+  expect(await page.locator('input[type="password"]').first().inputValue()).toBe('');
   await expect(page.getByText('الحالة: مربوط ومشفّر ✓')).toBeVisible();
 
   // التحقق من حالة المساعد في شاشة المحادثة

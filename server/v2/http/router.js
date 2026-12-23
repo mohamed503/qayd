@@ -165,9 +165,23 @@ export const ROUTES = [
   ['POST', '/api/v2/auth/invitations/accept', 'session', { token: F.token }, async (s, x) => ({ body: { companyId: await s.acceptInvitation(x.session, x.body.token) } })],
   ['POST', '/api/v2/auth/invitations/register', 'none', { token: F.token, displayName: F.name, password: F.anyPassword },
     async (s, x) => signedIn(await s.registerInvited({ token: x.body.token, name: x.body.displayName, password: x.body.password, label: x.label }))],
-  // المساعد الذكي (AI-1): قارئ وشارح فقط + حفظ مفتاح الشركة مشفّراً + اختبار الاتصال
-  ['POST', '/api/v2/companies/{id}/ai/ask', 'session', { question: F.key }, async (s, x) => ({
-    body: await askAssistant({ pool: s.pool, config: x.config, token: x.session, companyId: x.params.id, question: x.body.question }),
+  // المساعد الذكي (AI-1 + AI-3): قراءة وشرح وتحضير مسودات + صوت + قراءة صور الفواتير
+  ['POST', '/api/v2/companies/{id}/ai/ask', 'session', {
+    question: (v) => (v === undefined || v === null ? '' : String(v).trim().slice(0, 1200)),
+    input_mode: (v) => (v === 'voice' || v === 'image' ? v : 'text'),
+    image: (v) => (v && typeof v === 'object' && !Array.isArray(v)
+      ? { mimeType: String(v.mimeType || '').trim().slice(0, 40), data: String(v.data || '') }
+      : undefined),
+  }, async (s, x) => ({
+    body: await askAssistant({
+      pool: s.pool,
+      config: x.config,
+      token: x.session,
+      companyId: x.params.id,
+      question: x.body.question,
+      inputMode: x.body.input_mode,
+      image: x.body.image || null,
+    }),
   })],
   // المساعد الذكي (AI-2): تأكيد أو إلغاء مقترح مسودة بعد المعاينة البشرية فقط (يمر عبر app.run_command)
   ['POST', '/api/v2/companies/{id}/ai/drafts/{proposal}/confirm', 'session', {
@@ -206,10 +220,19 @@ export const ROUTES = [
     clear_key: (v) => v === true,
     daily_token_limit: (v) => (Number.isInteger(Number(v)) ? Number(v) : 50000),
     enabled: (v) => v === true,
+    routing_mode: (v) => (v === 'fallback' || v === 'smart' ? v : 'single'),
+    voice_enabled: (v) => (v === undefined ? true : v === true),
+    fallback_provider: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim().slice(0, 40)),
+    fallback_plan_tier: (v) => (v === 'free' ? 'free' : 'paid'),
+    fallback_model: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim().slice(0, 120)),
+    fallback_base_url: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim().slice(0, 300)),
+    fallback_api_key: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim().slice(0, 500)),
+    clear_fallback_key: (v) => v === true,
     operationId: (v) => (typeof v === 'string' && UUID.test(v) ? v : undefined),
   }, async (s, x) => {
     const b = x.body;
     const api_key_enc = b.api_key ? encryptApiKey(x.config.mfaKeys, b.api_key) : undefined;
+    const fallback_api_key_enc = b.fallback_api_key ? encryptApiKey(x.config.mfaKeys, b.fallback_api_key) : undefined;
     const payload = {
       provider: b.provider,
       plan_tier: b.plan_tier,
@@ -219,6 +242,14 @@ export const ROUTES = [
       ...(b.clear_key ? { clear_key: true } : {}),
       daily_token_limit: b.daily_token_limit,
       enabled: b.enabled,
+      routing_mode: b.routing_mode,
+      voice_enabled: b.voice_enabled,
+      ...(b.fallback_provider ? { fallback_provider: b.fallback_provider } : {}),
+      fallback_plan_tier: b.fallback_plan_tier,
+      ...(b.fallback_model ? { fallback_model: b.fallback_model } : {}),
+      ...(b.fallback_base_url ? { fallback_base_url: b.fallback_base_url } : {}),
+      ...(fallback_api_key_enc ? { fallback_api_key_enc } : {}),
+      ...(b.clear_fallback_key ? { clear_fallback_key: true } : {}),
     };
     const op = b.operationId || newOpId();
     const result = await runCommand({ pool: s.pool, log: x.log }, { type: 'ai.save_settings', command: COMMANDS['ai.save_settings'], token: x.session, companyId: x.params.id, body: { operationId: op, version: 1, payload }, requestId: x.requestId });
@@ -229,6 +260,7 @@ export const ROUTES = [
     model: F.short,
     base_url: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim().slice(0, 300)),
     api_key: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim().slice(0, 500)),
+    target: (v) => (v === 'fallback' ? 'fallback' : 'primary'),
   }, async (s, x) => {
     const b = x.body;
     // فحص صلاحية المالك (ai.settings.manage) قبل أي فك تشفير أو اتصال خارجي
@@ -240,12 +272,15 @@ export const ROUTES = [
     if (!apiKey) {
       const { rows } = await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true }, (c) => c.query('SELECT * FROM app.ai_runtime_config()'));
       const saved = rows[0];
+      const savedEnc = b.target === 'fallback' ? saved?.fallback_api_key_enc : saved?.api_key_enc;
+      const savedProvider = b.target === 'fallback' ? saved?.fallback_provider : saved?.provider;
+      const savedBaseUrl = b.target === 'fallback' ? saved?.fallback_base_url : saved?.base_url;
       // لا يُعاد استخدام المفتاح المحفوظ أبداً ضد مزوّد أو رابط مختلف
-      if (saved?.api_key_enc) {
-        if (b.provider !== saved.provider || String(b.base_url || '') !== String(saved.base_url || '')) {
+      if (savedEnc) {
+        if (b.provider !== savedProvider || String(b.base_url || '') !== String(savedBaseUrl || '')) {
           return { status: 422, body: { ok: false, error: 'KEY_TARGET_MISMATCH', message: 'لأمان مفتاحك، أدخل المفتاح يدوياً عند تغيير المزوّد أو رابط الخادم.' } };
         }
-        apiKey = decryptApiKey(x.config.mfaKeys, saved.api_key_enc);
+        apiKey = decryptApiKey(x.config.mfaKeys, savedEnc);
       }
     }
     try {
@@ -297,7 +332,7 @@ export const ROUTES = [
   // R6-5: قراءات الجهاز تُصنَّف كالأوامر (سبب الرفض المسمّى مثل CODE_UNKNOWN يصل للشاشة).
   method, path, auth, schema, run, command: path.includes('/commands/') || path.startsWith('/api/v2/pos/'),
   // جسم أكبر من الحد العام لأمر بعينه (الاستيراد)، ولا يُقرأ إلا بعد التحقق من الجلسة.
-  maxBody: path.includes('/commands/') ? COMMANDS[path.slice(path.lastIndexOf('/') + 1)]?.maxBody : undefined,
+  maxBody: path.endsWith('/ai/ask') ? 6 * 1024 * 1024 : (path.includes('/commands/') ? COMMANDS[path.slice(path.lastIndexOf('/') + 1)]?.maxBody : undefined),
   pattern: new RegExp(`^${path.replaceAll('.', '\\.').replace(/\{(\w+)\}/g, '(?<$1>[0-9A-Za-z-]{1,64})')}$`),
 }));
 

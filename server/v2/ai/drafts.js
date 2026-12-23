@@ -29,6 +29,7 @@ const TOOL_TO_COMMAND = {
   prepare_finance_draft: 'finance.save_draft',
   prepare_party_draft: 'parties.create',
   prepare_product_draft: 'catalog.create_product',
+  prepare_account_draft: 'accounts.create',
 };
 
 const DRAFT_META = {
@@ -73,6 +74,12 @@ const DRAFT_META = {
     notice: 'سيُضاف هذا الصنف إلى دليل الأصناف بعد تأكيدك دون أي حركة مخزون أو تكلفة.',
     targetHash: '#/catalog/products',
     targetLabel: 'فتح دليل الأصناف',
+  },
+  'accounts.create': {
+    title: 'معاينة إضافة حساب فرعي جديد',
+    notice: 'سيُضاف الحساب الفرعي تحت الحساب الأب المحدد بالترقيم الآلي للنظام بعد تأكيدك، دون إنشاء أي قيود أو أرصدة تلقائية.',
+    targetHash: '#/accounting/accounts',
+    targetLabel: 'فتح دليل الحسابات',
   },
 };
 
@@ -294,6 +301,19 @@ export function normalizeAndValidateDraft(toolName, rawArgs = {}) {
       options: Array.isArray(a.options) ? a.options.map((id, i) => reqUuid(id, `options.${i}`)) : [],
       variants: rawVariants,
     });
+  } else if (commandType === 'accounts.create') {
+    const currency = a.currency ? String(a.currency).trim().toUpperCase() : undefined;
+    if (currency !== undefined && !/^[A-Z]{3}$/.test(currency)) invalid('currency');
+    const term = a.term !== undefined && a.term !== null && a.term !== ''
+      ? reqOneOf(a.term, 'term', ['current', 'non_current'])
+      : undefined;
+    validated = cleanUndef({
+      name: reqText(a.name, 'name', 1, 120),
+      parent: reqUuid(a.parent, 'parent'),
+      posting: a.posting === undefined ? true : Boolean(a.posting),
+      currency,
+      term,
+    });
   }
 
   const preview = buildDraftPreview(commandType, validated, a._labels || {});
@@ -353,6 +373,12 @@ export function buildDraftPreview(commandType, payload, labels = {}) {
     fields.push({ label: 'النوع', value: PRODUCT_KIND_LABELS[payload.kind] || payload.kind });
     fields.push({ label: 'وحدة القياس', value: payload.unit });
     if (payload.price !== undefined) fields.push({ label: 'السعر المبدئي', value: String(payload.price) });
+  } else if (commandType === 'accounts.create') {
+    fields.push({ label: 'اسم الحساب الجديد', value: payload.name });
+    fields.push({ label: 'الحساب الأب', value: String(labels.parent || 'حساب أب محدد') });
+    fields.push({ label: 'نوع الحساب', value: payload.posting ? 'حساب تفصيلي للقيود' : 'حساب رئيسي تجميعي' });
+    if (payload.currency) fields.push({ label: 'العملة', value: payload.currency });
+    if (payload.term) fields.push({ label: 'التصنيف', value: payload.term === 'current' ? 'متداول' : 'غير متداول' });
   }
 
   return {

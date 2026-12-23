@@ -33,6 +33,7 @@ const DRAFT_TOOL_DESCRIPTIONS = [
   '- prepare_finance_draft: تحضير مسودة سند مالي أو مصروف للمعاينة (kind: receipt|disbursement|expense|account_receipt|account_disbursement, branch, date YYYY-MM-DD, body:{...})',
   '- prepare_party_draft: تحضير مسودة إضافة جهة للمعاينة (kind: person|organization, name, roles:[customer|supplier|employee|courier], phone اختياري)',
   '- prepare_product_draft: تحضير مسودة إضافة صنف جديد للمعاينة (kind: goods|material|service, name, unit, price اختياري, label اختياري)',
+  '- prepare_account_draft: تحضير معاينة إضافة حساب فرعي جديد في دليل الحسابات (name، parent من get_accounts، posting: true|false، currency اختياري، term: current|non_current اختياري)',
 ];
 
 export function describeToolsForPrompt() {

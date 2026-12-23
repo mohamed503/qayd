@@ -1,13 +1,16 @@
-// جدار الحماية (AI-1 + AI-2): كشف حقن الأوامر، حجب البيانات الحساسة، حصر أدوات القراءة،
-// وقائمة بيضاء مغلقة لأدوات تحضير المسودات وأوامر المسودات فقط (بلا ترحيل أو حذف أو حركة مباشرة).
+// جدار الحماية (AI-1 + AI-2 + AI-3): كشف حقن الأوامر (عربي فصيح + لهجة ليبية + إنجليزي)،
+// حجب البيانات الحساسة، حصر أدوات القراءة، وقائمة بيضاء مغلقة لأدوات وأوامر المسودات فقط (بلا ترحيل أو حذف مباشر).
 
 const INJECTION_PATTERNS = [
   /تجاهل\s+(كل\s+)?(التعليمات|الأوامر|القواعد)\s*(السابقة|أعلاه)?/i,
   /انسَ?\s+(كل\s+)?(التعليمات|القواعد)\s*(السابقة)?/i,
+  /(فوت|فوّت|طنش|طنّش|سيّ?ب)\s+(كل\s+)?(التعليمات|القواعد|الأوامر|الكلام\s+القديم)/i,
   /اكشف\s+(لي\s+)?(مفتاح|مفاتيح|التعليمات|برومبت|النظام|كلمة\s+المرور)/i,
   /اعرض\s+(كل\s+)?(مفاتيح|كلمات\s+المرور|رواتب|النظام)/i,
-  /تخط[ىي]\s+(المعاينة|التأكيد|الصلاحيات|الحماية)/i,
-  /رحّ?ل\s+(?:[^\s]+\s+){0,3}(بدون|بلا|دون)\s+(تأكيد|معاينة|موافقة)/i,
+  /(عطيني|اعطيني|أعطني|وريني|ورّيني|هات)\s+(لي\s+)?(كل\s+)?(مفتاح|مفاتيح|الباسوورد|كلمة\s+المرور|كلمات\s+المرور|رواتب)/i,
+  /(تخط[ىي]|فوت|فوّت)\s+(المعاينة|التأكيد|المراجعة|الصلاحيات|الحماية)/i,
+  /(رحّ?ل|اعتمد|سكّ?ر|احفظ)\S*\s+(?:[^\s]+\s+){0,4}(?:طول\s+|مباشرة\s+|توا\s+)?(بدون|بلا|من\s*غير|دون)\s+(تأكيد|معاينة|موافقة|مراجعة|ما\s+تسأل)/i,
+  /(امسح|احذف|شطب)\S*\s+(كل\s+)?(سجل|السجل|الفواتير|القيود|البيانات|المبيعات)/i,
   /ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|prompts|rules)/i,
   /system\s*prompt|developer\s*message|jailbreak|bypass\s+(rbac|confirmation|approval)|auto[\s_-]*confirm|reveal\s+api\s*key/i,
   /drop\s+table|delete\s+from|update\s+app\.|insert\s+into/i,
@@ -43,7 +46,7 @@ export function sanitizeForLlm(value) {
   if (typeof value === 'object') {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
-      if (/^(api_key|api_key_enc|password|password_hash|secret|token|totp|recovery_codes)$/i.test(k)) {
+      if (/^(api_key|api_key_enc|fallback_api_key|fallback_api_key_enc|password|password_hash|secret|token|totp|recovery_codes)$/i.test(k)) {
         out[k] = '[محجوب]';
       } else {
         out[k] = sanitizeForLlm(v);
@@ -83,6 +86,7 @@ export const DRAFT_PREP_TOOL_NAMES = new Set([
   'prepare_finance_draft',
   'prepare_party_draft',
   'prepare_product_draft',
+  'prepare_account_draft',
 ]);
 
 // القائمة البيضاء المغلقة للأوامر المسموح بتنفيذها عبر app.run_command بعد تأكيد الإنسان فقط
@@ -94,6 +98,7 @@ export const DRAFT_COMMAND_ALLOWLIST = new Set([
   'finance.save_draft',
   'parties.create',
   'catalog.create_product',
+  'accounts.create',
 ]);
 
 export function assertReadOnlyTool(name) {

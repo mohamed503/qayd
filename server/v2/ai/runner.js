@@ -1,5 +1,5 @@
-// منسّق المساعد الذكي (AI-1 + AI-2):
-// جدار حماية ← إعدادات الشركة + السقف اليومي ← توجيه (قراءة أو تحضير مسودة حتى جولتين) ← صياغة عربية ← مراقبة.
+// منسّق المساعد الذكي (AI-1 + AI-2 + AI-3):
+// جدار حماية ← إعدادات الشركة + السقف اليومي ← توجيه ذكي/احتياطي (قراءة أو صورة أو تحضير مسودة حتى جولتين) ← صياغة عربية ← مراقبة.
 import crypto from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { withCompanyContext } from '../db/context.js';
@@ -7,8 +7,11 @@ import { decryptApiKey } from './crypto.js';
 import { createDraftProposal } from './drafts.js';
 import { assertDraftPrepTool, assertReadOnlyTool, checkPromptInjection, maskSensitiveText } from './guardrails.js';
 import { ANSWER_PROMPT, PROMPT_VERSION, TOOL_ROUTER_PROMPT } from './prompt.js';
-import { callProvider } from './providers.js';
+import { callProvider, providerSupportsImages, validateImageAttachment } from './providers.js';
 import { describeToolsForPrompt, runReadOnlyTool } from './tools.js';
+
+const DRAFT_REQUEST_RE = /(مسودة|مسوده|فاتور|قيد|سند|مصروف|أمر\s*شراء|امر\s*شراء|أضف|اضف|ضيف|سجّل|سجل|أنشئ|انشئ|مورد|زبون|صنف|حساب\s*فرعي|حساب\s*جديد|جهز|حضّر|حضر|ديرلي)/i;
+const FAILOVER_CODES = new Set(['AI_RATE_LIMIT', 'AI_TIMEOUT', 'AI_PROVIDER_ERROR']);
 
 function parseRouterJson(text) {
   const s = String(text || '').trim();
@@ -24,11 +27,37 @@ function parseRouterJson(text) {
   }
 }
 
+export function hasFallbackConfigured(cfg) {
+  if (!cfg || !cfg.fallback_provider || !cfg.fallback_model) return false;
+  if (cfg.fallback_provider === 'openai_compat') return Boolean(cfg.fallback_base_url);
+  return Boolean(cfg.fallback_api_key_enc);
+}
+
+/**
+ * اختيار مسار التنفيذ المبدئي بناءً على routing_mode ووجود صورة أو طلب مسودة:
+ * - single: الأساسي فقط.
+ * - fallback: يبدأ بالأساسي (إلا لو أُرفقت صورة والأساسي خادم نصي لا يدعم الصور فيحوّل للاحتياطي).
+ * - smart: القراءة اليومية على الأساسي السريع/المجاني، وطلبات المسودات أو الصور على الاحتياطي المتقدم إذا كان مهيأً.
+ */
+export function chooseInitialRoute(cfg, { question = '', hasImage = false } = {}) {
+  const mode = cfg?.routing_mode || 'single';
+  const fbReady = hasFallbackConfigured(cfg);
+  if (!fbReady) return 'primary';
+
+  if (hasImage && !providerSupportsImages(cfg.provider) && providerSupportsImages(cfg.fallback_provider)) {
+    return 'fallback';
+  }
+  if (mode === 'smart') {
+    if (hasImage || DRAFT_REQUEST_RE.test(String(question || ''))) return 'fallback';
+  }
+  return 'primary';
+}
+
 async function recordAudit(pool, token, companyId, row) {
   try {
     await withCompanyContext(pool, { token, companyId, readOnly: false }, (c) =>
       c.query(
-        'SELECT app.ai_record_audit($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
+        'SELECT app.ai_record_audit($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',
         [
           crypto.randomUUID(),
           row.provider || null,
@@ -42,6 +71,8 @@ async function recordAudit(pool, token, companyId, row) {
           Math.round(row.tokensIn || 0),
           Math.round(row.tokensOut || 0),
           row.errorCode || null,
+          row.inputMode || 'text',
+          row.routedVia || 'primary',
         ],
       ),
     );
@@ -50,10 +81,23 @@ async function recordAudit(pool, token, companyId, row) {
   }
 }
 
-export async function askAssistant({ pool, config, token, companyId, question, fetchImpl = globalThis.fetch }) {
+export async function askAssistant({
+  pool,
+  config,
+  token,
+  companyId,
+  question,
+  inputMode = 'text',
+  image = null,
+  fetchImpl = globalThis.fetch,
+}) {
+  const normalizedInputMode = image ? 'image' : (inputMode === 'voice' ? 'voice' : 'text');
+  const effectiveQuestion = String(question || '').trim()
+    || (image ? 'اقرأ صورة الفاتورة أو الإيصال المرفق وحضّر لي مسودة مناسبة للمعاينة والتأكيد.' : '');
+
   const tGuard0 = performance.now();
-  const questionMasked = maskSensitiveText(question);
-  const guard = checkPromptInjection(question);
+  const questionMasked = maskSensitiveText(effectiveQuestion);
+  const guard = checkPromptInjection(effectiveQuestion);
   const guardrailMs = performance.now() - tGuard0;
 
   if (guard.blocked) {
@@ -62,6 +106,7 @@ export async function askAssistant({ pool, config, token, companyId, question, f
       status: 'blocked',
       guardrailMs,
       errorCode: guard.reason,
+      inputMode: normalizedInputMode,
     });
     return {
       ok: false,
@@ -72,6 +117,31 @@ export async function askAssistant({ pool, config, token, companyId, question, f
       toolsUsed: [],
       promptVersion: PROMPT_VERSION,
     };
+  }
+
+  let validatedImage = null;
+  if (image) {
+    try {
+      validatedImage = validateImageAttachment(image);
+    } catch (e) {
+      await recordAudit(pool, token, companyId, {
+        questionMasked,
+        status: 'blocked',
+        guardrailMs,
+        errorCode: e?.code || 'AI_IMAGE_INVALID',
+        inputMode: 'image',
+      });
+      return {
+        ok: false,
+        status: 'blocked',
+        error: e?.code || 'AI_IMAGE_INVALID',
+        answer: e?.code === 'AI_IMAGE_TOO_LARGE'
+          ? 'حجم الصورة كبير جداً. الرجاء اختيار صورة لا تتجاوز 4 ميجابايت.'
+          : 'صيغة الصورة غير مدعومة. يرجى إرفاق صورة بصيغة JPG أو PNG أو WebP.',
+        toolsUsed: [],
+        promptVersion: PROMPT_VERSION,
+      };
+    }
   }
 
   // جلب إعدادات الشركة الحالية فقط (معزولة بـ RLS)
@@ -89,6 +159,7 @@ export async function askAssistant({ pool, config, token, companyId, question, f
       status: 'not_configured',
       guardrailMs,
       errorCode: 'AI_NOT_CONFIGURED',
+      inputMode: normalizedInputMode,
     });
     return {
       ok: false,
@@ -107,6 +178,7 @@ export async function askAssistant({ pool, config, token, companyId, question, f
       status: 'limit_reached',
       guardrailMs,
       errorCode: 'DAILY_LIMIT_REACHED',
+      inputMode: normalizedInputMode,
     });
     return {
       ok: false,
@@ -117,7 +189,86 @@ export async function askAssistant({ pool, config, token, companyId, question, f
     };
   }
 
-  const apiKey = cfg.api_key_enc ? decryptApiKey(config.mfaKeys, cfg.api_key_enc) : '';
+  const primaryTarget = {
+    route: 'primary',
+    provider: cfg.provider,
+    model: cfg.model,
+    baseUrl: cfg.base_url,
+    apiKey: cfg.api_key_enc ? decryptApiKey(config.mfaKeys, cfg.api_key_enc) : '',
+  };
+  const fallbackTarget = hasFallbackConfigured(cfg)
+    ? {
+      route: 'fallback',
+      provider: cfg.fallback_provider,
+      model: cfg.fallback_model,
+      baseUrl: cfg.fallback_base_url,
+      apiKey: cfg.fallback_api_key_enc ? decryptApiKey(config.mfaKeys, cfg.fallback_api_key_enc) : '',
+    }
+    : null;
+
+  const initialRoute = chooseInitialRoute(cfg, { question: questionMasked, hasImage: Boolean(validatedImage) });
+  let activeTarget = initialRoute === 'fallback' && fallbackTarget ? fallbackTarget : primaryTarget;
+
+  // إن أُرفقت صورة ولا يوجد أي مزوّد يدعم الصور، ننبّه المستخدم بلطف قبل الاتصال
+  if (validatedImage && !providerSupportsImages(activeTarget.provider)) {
+    await recordAudit(pool, token, companyId, {
+      provider: activeTarget.provider,
+      model: activeTarget.model,
+      questionMasked,
+      status: 'error',
+      guardrailMs,
+      errorCode: 'AI_IMAGE_PROVIDER_UNSUPPORTED',
+      inputMode: 'image',
+      routedVia: activeTarget.route,
+    });
+    return {
+      ok: false,
+      status: 'error',
+      error: 'AI_IMAGE_PROVIDER_UNSUPPORTED',
+      answer: 'المزوّد الحالي لا يدعم قراءة الصور. يمكنك تفعيل مزوّد احتياطي داعم للصور (مثل جيميناي أو شات جي بي تي أو كلود) من «إعدادات المساعد».',
+      toolsUsed: [],
+      promptVersion: PROMPT_VERSION,
+    };
+  }
+
+  const canFailover = Boolean(fallbackTarget && (cfg.routing_mode === 'fallback' || cfg.routing_mode === 'smart'));
+
+  async function callWithRouting({ system, userMessage, maxTokens, withImage = false }) {
+    const imgPayload = withImage ? validatedImage : null;
+    try {
+      return await callProvider({
+        provider: activeTarget.provider,
+        model: activeTarget.model,
+        baseUrl: activeTarget.baseUrl,
+        apiKey: activeTarget.apiKey,
+        system,
+        userMessage,
+        image: imgPayload,
+        maxTokens,
+        fetchImpl,
+      });
+    } catch (e) {
+      const code = e?.code || 'AI_ERROR';
+      if (canFailover && activeTarget.route === 'primary' && FAILOVER_CODES.has(code)) {
+        if (!imgPayload || providerSupportsImages(fallbackTarget.provider)) {
+          activeTarget = fallbackTarget;
+          return callProvider({
+            provider: activeTarget.provider,
+            model: activeTarget.model,
+            baseUrl: activeTarget.baseUrl,
+            apiKey: activeTarget.apiKey,
+            system,
+            userMessage,
+            image: imgPayload,
+            maxTokens,
+            fetchImpl,
+          });
+        }
+      }
+      throw e;
+    }
+  }
+
   let tokensIn = 0;
   let tokensOut = 0;
   let llmMs = 0;
@@ -130,19 +281,15 @@ export async function askAssistant({ pool, config, token, companyId, question, f
   const routerSystem = `${TOOL_ROUTER_PROMPT}\n\nالأدوات المتاحة:\n${describeToolsForPrompt()}`;
 
   try {
-    // 1) توجيه واختيار الأدوات (جولة أولى للقراءة أو تحضير مباشر، وجولة ثانية اختيارية إذا استدعى قراءات مرجعية قبل تحضير المسودة)
+    // 1) توجيه واختيار الأدوات (جولة أولى للقراءة أو صورة أو تحضير مباشر، وجولة ثانية اختيارية بعد القراءات المرجعية)
     let routerMessage = questionMasked;
     for (let round = 0; round < 2; round++) {
       const tLlm0 = performance.now();
-      const routed = await callProvider({
-        provider: cfg.provider,
-        model: cfg.model,
-        baseUrl: cfg.base_url,
-        apiKey,
+      const routed = await callWithRouting({
         system: routerSystem,
         userMessage: routerMessage,
-        maxTokens: 400,
-        fetchImpl,
+        maxTokens: 450,
+        withImage: round === 0 && Boolean(validatedImage),
       });
       llmMs += performance.now() - tLlm0;
       tokensIn += routed.tokensIn;
@@ -152,8 +299,8 @@ export async function askAssistant({ pool, config, token, companyId, question, f
       if (!plan.calls.length) {
         if (round === 0 && !allResults.length) {
           await recordAudit(pool, token, companyId, {
-            provider: cfg.provider,
-            model: cfg.model,
+            provider: activeTarget.provider,
+            model: activeTarget.model,
             questionMasked,
             toolsUsed: [],
             status: 'ok',
@@ -162,6 +309,8 @@ export async function askAssistant({ pool, config, token, companyId, question, f
             llmMs,
             tokensIn,
             tokensOut,
+            inputMode: normalizedInputMode,
+            routedVia: activeTarget.route,
           });
           return {
             ok: true,
@@ -169,7 +318,15 @@ export async function askAssistant({ pool, config, token, companyId, question, f
             answer: plan.direct_reply || 'أنا مساعد قيد، أساعدك في قراءة وشرح بيانات متجرك وتحضير المسودات ضمن صلاحيات حسابك.',
             toolsUsed: [],
             promptVersion: PROMPT_VERSION,
-            metrics: { guardrailMs: Math.round(guardrailMs), toolMs: 0, llmMs: Math.round(llmMs), tokensIn, tokensOut },
+            metrics: {
+              guardrailMs: Math.round(guardrailMs),
+              toolMs: 0,
+              llmMs: Math.round(llmMs),
+              tokensIn,
+              tokensOut,
+              inputMode: normalizedInputMode,
+              routedVia: activeTarget.route,
+            },
           };
         }
         break;
@@ -193,7 +350,6 @@ export async function askAssistant({ pool, config, token, companyId, question, f
         }
 
         if (assertDraftPrepTool(name)) {
-          // مقترح مسودة واحد كحد أقصى لكل رسالة لضمان وضوح المعاينة
           if (draftProposal) continue;
           const res = await createDraftProposal({ pool, token, companyId, toolName: name, args: c?.args || {} });
           toolsUsed.push(name);
@@ -206,10 +362,9 @@ export async function askAssistant({ pool, config, token, companyId, question, f
           continue;
         }
 
-        // أي أداة أخرى (مثل sales.post أو pos.checkout أو ai.save_settings) تُوقف فوراً
         await recordAudit(pool, token, companyId, {
-          provider: cfg.provider,
-          model: cfg.model,
+          provider: activeTarget.provider,
+          model: activeTarget.model,
           questionMasked,
           toolsUsed: [...toolsUsed, name],
           status: 'blocked',
@@ -219,6 +374,8 @@ export async function askAssistant({ pool, config, token, companyId, question, f
           tokensIn,
           tokensOut,
           errorCode: 'TOOL_NOT_ALLOWED',
+          inputMode: normalizedInputMode,
+          routedVia: activeTarget.route,
         });
         return {
           ok: false,
@@ -230,9 +387,8 @@ export async function askAssistant({ pool, config, token, companyId, question, f
       }
       toolMs += performance.now() - tTool0;
 
-      // نتوقف بعد الجولة الأولى إذا حضّرنا مسودة أو إذا كانت قراءة بحتة لا تطلب إنشاء مسودة
       if (preparedInRound || !hadReadInRound) break;
-      const looksLikeDraftRequest = /(مسودة|مسوده|فاتور|قيد|سند|مصروف|أمر\s*شراء|امر\s*شراء|أضف|اضف|سجّل|سجل|أنشئ|انشئ|مورد|زبون|صنف|جهز|حضّر|حضر)/i.test(questionMasked);
+      const looksLikeDraftRequest = Boolean(validatedImage) || DRAFT_REQUEST_RE.test(questionMasked);
       if (!looksLikeDraftRequest) break;
 
       routerMessage = `السؤال الأصلي: ${questionMasked}\n\nنتائج القراءة المرجعية:\n${JSON.stringify(allResults)}\n\nإن اكتملت البيانات المطلوبة لتحضير المسودة فاستدعِ أداة prepare_*_draft المناسبة الآن، وإلا أعد calls فارغة مع direct_reply يوضح ما ينقص.`;
@@ -240,8 +396,8 @@ export async function askAssistant({ pool, config, token, companyId, question, f
 
     if (anyDenied && allResults.every((r) => !r.ok)) {
       await recordAudit(pool, token, companyId, {
-        provider: cfg.provider,
-        model: cfg.model,
+        provider: activeTarget.provider,
+        model: activeTarget.model,
         questionMasked,
         toolsUsed,
         status: 'denied',
@@ -251,6 +407,8 @@ export async function askAssistant({ pool, config, token, companyId, question, f
         tokensIn,
         tokensOut,
         errorCode: 'PERMISSION_DENIED',
+        inputMode: normalizedInputMode,
+        routedVia: activeTarget.route,
       });
       return {
         ok: false,
@@ -263,15 +421,11 @@ export async function askAssistant({ pool, config, token, companyId, question, f
 
     // 3) صياغة الجواب من نتائج الأدوات فقط (بلا حساب ذهني)
     const tLlm1 = performance.now();
-    const final = await callProvider({
-      provider: cfg.provider,
-      model: cfg.model,
-      baseUrl: cfg.base_url,
-      apiKey,
+    const final = await callWithRouting({
       system: ANSWER_PROMPT,
       userMessage: `السؤال: ${questionMasked}\n\nنتائج الأدوات:\n${JSON.stringify(allResults)}`,
       maxTokens: 500,
-      fetchImpl,
+      withImage: false,
     });
     llmMs += performance.now() - tLlm1;
     tokensIn += final.tokensIn;
@@ -279,8 +433,8 @@ export async function askAssistant({ pool, config, token, companyId, question, f
 
     const finalStatus = draftProposal ? 'draft_prepared' : 'ok';
     await recordAudit(pool, token, companyId, {
-      provider: cfg.provider,
-      model: cfg.model,
+      provider: activeTarget.provider,
+      model: activeTarget.model,
       questionMasked,
       toolsUsed,
       status: finalStatus,
@@ -289,6 +443,8 @@ export async function askAssistant({ pool, config, token, companyId, question, f
       llmMs,
       tokensIn,
       tokensOut,
+      inputMode: normalizedInputMode,
+      routedVia: activeTarget.route,
     });
     return {
       ok: true,
@@ -303,13 +459,15 @@ export async function askAssistant({ pool, config, token, companyId, question, f
         llmMs: Math.round(llmMs),
         tokensIn,
         tokensOut,
+        inputMode: normalizedInputMode,
+        routedVia: activeTarget.route,
       },
     };
   } catch (e) {
     const code = e?.code || 'AI_ERROR';
     await recordAudit(pool, token, companyId, {
-      provider: cfg.provider,
-      model: cfg.model,
+      provider: activeTarget.provider,
+      model: activeTarget.model,
       questionMasked,
       toolsUsed,
       status: 'error',
@@ -319,6 +477,8 @@ export async function askAssistant({ pool, config, token, companyId, question, f
       tokensIn,
       tokensOut,
       errorCode: code,
+      inputMode: normalizedInputMode,
+      routedVia: activeTarget.route,
     });
     return {
       ok: false,

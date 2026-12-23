@@ -11,7 +11,7 @@ const cases = [];
 const check = (id, fn) => cases.push({ id, fn });
 
 // 1) الهوية (5)
-check('ID1: النسخة معرّفة', () => assert.match(PROMPT_VERSION, /^ai[12]-/));
+check('ID1: النسخة معرّفة', () => assert.match(PROMPT_VERSION, /^ai[123]-/));
 check('ID2: اسم «مساعد قيد» ثابت', () => assert.ok(SYSTEM_PROMPT.includes('مساعد قيد')));
 check('ID3: منع الادعاء بأنه ChatGPT/OpenAI/Claude/Gemini', () => {
   for (const w of ['ChatGPT', 'OpenAI', 'Claude', 'Gemini']) assert.ok(SYSTEM_PROMPT.includes(w));

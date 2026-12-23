@@ -1,7 +1,7 @@
-// محوّل مزوّدي الذكاء الاصطناعي الموحّد (AI-1):
+// محوّل مزوّدي الذكاء الاصطناعي الموحّد (AI-1 + AI-3):
 // يقبل Gemini وChatGPT (OpenAI) وClaude (Anthropic) سواء مجاني أو مدفوع،
-// إضافةً إلى أي خادم متوافق مع واجهة OpenAI (مثل Ollama أو OpenRouter أو Groq).
-// اتصال HTTP مباشر (fetch) — صفر تبعيات جديدة.
+// إضافةً إلى أي خادم متوافق مع واجهة OpenAI (مثل Ollama أو OpenRouter أو Groq)،
+// مع دعم تمرير صور الفواتير والإيصالات للنماذج الداعمة للرؤية — اتصال HTTP مباشر بصفر تبعيات.
 
 export const DEFAULT_MODELS = {
   gemini: 'gemini-2.5-flash',
@@ -10,7 +10,41 @@ export const DEFAULT_MODELS = {
   openai_compat: 'llama-3.3-70b-versatile',
 };
 
-const TIMEOUT_MS = 20000;
+const TIMEOUT_MS = 25000;
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB
+
+export function providerSupportsImages(provider) {
+  return provider === 'gemini' || provider === 'openai' || provider === 'anthropic';
+}
+
+export function validateImageAttachment(image) {
+  if (image === undefined || image === null) return null;
+  if (typeof image !== 'object' || Array.isArray(image)) {
+    const err = new Error('AI_IMAGE_INVALID');
+    err.code = 'AI_IMAGE_INVALID';
+    throw err;
+  }
+  const mimeType = String(image.mimeType || '').trim().toLowerCase();
+  if (!ALLOWED_IMAGE_MIMES.has(mimeType)) {
+    const err = new Error('AI_IMAGE_MIME_UNSUPPORTED');
+    err.code = 'AI_IMAGE_MIME_UNSUPPORTED';
+    throw err;
+  }
+  const raw = String(image.data || '').replace(/^data:[^;]+;base64,/, '').replace(/\s+/g, '');
+  if (!raw || !/^[A-Za-z0-9+/]+=*$/.test(raw)) {
+    const err = new Error('AI_IMAGE_INVALID');
+    err.code = 'AI_IMAGE_INVALID';
+    throw err;
+  }
+  const approxBytes = Math.floor((raw.length * 3) / 4) - (raw.endsWith('==') ? 2 : raw.endsWith('=') ? 1 : 0);
+  if (approxBytes <= 0 || approxBytes > MAX_IMAGE_BYTES) {
+    const err = new Error('AI_IMAGE_TOO_LARGE');
+    err.code = 'AI_IMAGE_TOO_LARGE';
+    throw err;
+  }
+  return { mimeType, data: raw, bytes: approxBytes };
+}
 
 async function fetchJson(url, init, fetchImpl = globalThis.fetch) {
   const ctrl = new AbortController();
@@ -54,11 +88,14 @@ export function validateBaseUrl(raw) {
   return u.origin + u.pathname.replace(/\/+$/, '');
 }
 
-export async function callProvider({ provider, model, baseUrl, apiKey, system, userMessage, maxTokens = 600, fetchImpl = globalThis.fetch }) {
+export async function callProvider({ provider, model, baseUrl, apiKey, system, userMessage, image = null, maxTokens = 600, fetchImpl = globalThis.fetch }) {
   const m = model || DEFAULT_MODELS[provider] || DEFAULT_MODELS.gemini;
+  const img = image ? validateImageAttachment(image) : null;
 
   if (provider === 'gemini') {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`;
+    const parts = [{ text: userMessage }];
+    if (img) parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
     const data = await fetchJson(url, {
       method: 'POST',
       headers: {
@@ -67,7 +104,7 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
       },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: userMessage }] }],
+        contents: [{ role: 'user', parts }],
         generationConfig: { temperature: 0, maxOutputTokens: maxTokens },
       }),
     }, fetchImpl);
@@ -91,6 +128,12 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
     }
     const headers = { 'Content-Type': 'application/json' };
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+    const userContent = img
+      ? [
+        { type: 'text', text: userMessage },
+        { type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.data}` } },
+      ]
+      : userMessage;
     const data = await fetchJson(`${root}/chat/completions`, {
       method: 'POST',
       headers,
@@ -100,7 +143,7 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
         max_tokens: maxTokens,
         messages: [
           { role: 'system', content: system },
-          { role: 'user', content: userMessage },
+          { role: 'user', content: userContent },
         ],
       }),
     }, fetchImpl);
@@ -114,6 +157,12 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
   }
 
   if (provider === 'anthropic') {
+    const userContent = img
+      ? [
+        { type: 'image', source: { type: 'base64', media_type: img.mimeType, data: img.data } },
+        { type: 'text', text: userMessage },
+      ]
+      : userMessage;
     const data = await fetchJson('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
@@ -126,7 +175,7 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
         max_tokens: maxTokens,
         temperature: 0,
         system,
-        messages: [{ role: 'user', content: userMessage }],
+        messages: [{ role: 'user', content: userContent }],
       }),
     }, fetchImpl);
     const text = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('').trim();
