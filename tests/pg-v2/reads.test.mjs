@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { cleanEnv } from '../pg/lib.mjs';
 import { adminCommand } from '../../database/v2/migrate.mjs';
-import { COMPANY_READS, MEMBERSHIP, readSql } from '../../server/v2/authz/registry.js';
+import { COMPANY_ACTIONS, COMPANY_READS, MEMBERSHIP, readSql } from '../../server/v2/authz/registry.js';
 import { COMMANDS, commandPath } from '../../server/v2/commands/registry.js';
 import { ROUTES } from '../../server/v2/http/router.js';
 import { connect, database, fails, HOST, ID, PORT, ROLE, uid } from './harness.mjs';
@@ -35,7 +35,7 @@ async function site() {
 
 const companyRoutes = (routes) => routes.filter((r) => r.path.includes('/companies/'));
 const COMMAND_PATHS = Object.entries(COMMANDS).filter(([, c]) => c.scope === 'company').map(([t, c]) => commandPath(t, c));
-const undeclared = (routes, reads) => companyRoutes(routes).filter((r) => !(r.method === 'POST' && COMMAND_PATHS.includes(r.path)) && !(r.method === 'GET' && reads[r.path]?.permissions?.length && reads[r.path].scope)).map((r) => r.path);
+const undeclared = (routes, reads, actions = COMPANY_ACTIONS) => companyRoutes(routes).filter((r) => !(r.method === 'POST' && COMMAND_PATHS.includes(r.path)) && !(r.method === 'POST' && actions[r.path]?.permissions?.length && actions[r.path].scope) && !(r.method === 'GET' && reads[r.path]?.permissions?.length && reads[r.path].scope)).map((r) => r.path);
 
 /** مسارات تعلن صلاحية ولا تفحصها: عضو يملك كل شيء إلا المعلن يجب أن يُرفض، وصاحب المعلن وحده يُقبل. */
 async function unchecked(w, reads) {
@@ -54,7 +54,7 @@ async function unchecked(w, reads) {
     const without = await w.user({ 1: 'active' }, { mfa: true });
     await w.grant(without, await w.role(keys.filter((k) => !r.permissions.includes(k))));
     const only = [];
-    for (const k of r.permissions) { const u = await w.user({ 1: 'active' }, { mfa: true }); await w.grant(u, await w.role([k])); only.push(await ask(u)); }
+    for (const k of r.permissions) { if (k === 'ai.settings.manage') { only.push(await ask(w.OWNER)); continue; } const u = await w.user({ 1: 'active' }, { mfa: true }); await w.grant(u, await w.role([k])); only.push(await ask(u)); }
     // R6-2B (0068): مسار بمعرّف مجهول قد يرد «غير موجود» (P0002) بعد اجتياز الصلاحية، كجلسة الجرد؛ والرفض بلا الصلاحية يبقى 42501 شرطاً
     if (await ask(without) !== '42501' || await ask(await w.user()) !== '42501' || only.some((x) => x !== 'ok' && !(r.param && x === 'P0002'))) bad.push(p);
   }
@@ -64,7 +64,7 @@ async function unchecked(w, reads) {
 test('P26 كل مسار شركة يعلن صلاحية ونطاقاً ويفحصها فعلاً، والفاحص يكشف المخالفين', async () => {
   const w = await world();
   assert.deepEqual(undeclared(ROUTES, COMPANY_READS), []);
-  assert.equal(companyRoutes(ROUTES).length, Object.keys(COMPANY_READS).length + COMMAND_PATHS.length);
+  assert.equal(companyRoutes(ROUTES).length, Object.keys(COMPANY_READS).length + COMMAND_PATHS.length + Object.keys(COMPANY_ACTIONS).length);
   assert.ok(companyRoutes(ROUTES).every((r) => r.auth === 'session'));
   assert.deepEqual(await unchecked(w, COMPANY_READS), []);
   // مخالفات محقونة
@@ -90,7 +90,7 @@ test('P27 qayd_app بلا SELECT على أي جدول، وكل دالة قراء
   assert.deepEqual((await su.query(priv)).rows, []);
   assert.deepEqual((await su.query(UNGUARDED)).rows, []);
   const reads = (await su.query("SELECT count(*)::int AS n FROM pg_proc p WHERE p.pronamespace = 'app'::regnamespace AND p.proowner = 'qayd_owner'::regrole AND has_function_privilege('qayd_app', p.oid, 'EXECUTE')")).rows[0].n;
-  assert.equal(reads, 176); // R6-9: +6 (قائمة التوريدات، التوريد، الاستثناءات، أحداث المندوب، كشف حساب المندوب، المطالبات المفتوحة) // R6-8: +13 (ومنها pos_find_order لسند العربون في الكاشير)؛ الأصل +12 (الطلبات وعدّادها والطلب، الكشف، المناديب ومطابقتهم والمندوب، العربون المفتوح ومطابقته، المدن، إعداد الطلبات، مطابقات الهاتف) // R6-7: +8 (فاتورة المرتجع للمكتب والكاشير، المرتجعات والمرتجع، إيصال المرتجع، مخزن الفحص، رصيد الزبون، سياسة المرتجع) // R6-6: +7 (فواتير البيع وفاتورة واحدة وسعر المكتب والزبائن وبطاقة الزبون، وبحث الزبون وإيصال الكاشير) // R6-5: +18 (17 قراءة لنقطة البيع وقوائم الأسعار وحالة الرمز السري، وباب أوامر المشغّل run_operator_command) // R6-4 الكتالوج: +3 قراءات (قاموس الوحدات، الحقول المخصصة، مطابقة الاستيراد) // R6-4C: +8 قراءات (fx-feed، تكلفة الإحلال، 6 تقارير مشتريات) // R6-4B: +10 قراءات (PO×2، GR×2، open_receipt_lines، LC×3، PR×2) // R6-4A: ‏7 (فواتير الشراء، الفاتورة، ملخص المورد، فحص رقم فاتورة المورد، آخر سعر، تفضيلات الأعمدة، إعدادات الفاتورة) · R6-3C: ‏5 (الميزان الشجري، كشف الحساب، أعمار الذمم، قائمة تسويات المصرف، التسوية) · R6-3B: ‏9 (السندات، المصروفات، حركات الخزائن، التخصيص اللاحق، المسيرات، المسير، السلف، السياسات، المسودة المالية) · R6-3: ‏7 (قواعد الأبعاد، أقفال الفروع، مسودات القيد والمسودة، دفتر القيود، مسودات الافتتاح والمسودة) + 1 (الملف المحاسبي) · R6-2B: list_brands، وفاتورة المناقلة (القائمة، الفاتورة)، ومسودات الطلب (القائمة، المسودة) · R6-2: ‏6 (الأصناف، الصنف، الأرصدة، الحركات، فواتير أول المدة، الفاتورة) · R6-1: list_numbering · R5-7: ‏6 (الميزان، الأرباح، المركز، الخزينة، موافقاتي، قائمة الإقفال) · R5-6: list_approval_requests · R5-5: list_fx_rates · R5-4: ‏6 للأطراف والخزائن والسندات · R5-1: ‏4 للدليل والقواعد · R3-5: list_devices · R4-1: ‏5 للكتالوج · R4-2: ‏2 للمخزون · R4-3: ‏4 للزبائن والحجوزات
+  assert.equal(reads, 180); // AI-1..AI-3 + 0120: +4 دوال قراءة للمساعد (read_ai_settings, list_ai_audit_log, ai_daily_tokens_used, list_ai_draft_proposals) // R6-9: +6 (قائمة التوريدات، التوريد، الاستثناءات، أحداث المندوب، كشف حساب المندوب، المطالبات المفتوحة) // R6-8: +13 (ومنها pos_find_order لسند العربون في الكاشير)؛ الأصل +12 (الطلبات وعدّادها والطلب، الكشف، المناديب ومطابقتهم والمندوب، العربون المفتوح ومطابقته، المدن، إعداد الطلبات، مطابقات الهاتف) // R6-7: +8 (فاتورة المرتجع للمكتب والكاشير، المرتجعات والمرتجع، إيصال المرتجع، مخزن الفحص، رصيد الزبون، سياسة المرتجع) // R6-6: +7 (فواتير البيع وفاتورة واحدة وسعر المكتب والزبائن وبطاقة الزبون، وبحث الزبون وإيصال الكاشير) // R6-5: +18 (17 قراءة لنقطة البيع وقوائم الأسعار وحالة الرمز السري، وباب أوامر المشغّل run_operator_command) // R6-4 الكتالوج: +3 قراءات (قاموس الوحدات، الحقول المخصصة، مطابقة الاستيراد) // R6-4C: +8 قراءات (fx-feed، تكلفة الإحلال، 6 تقارير مشتريات) // R6-4B: +10 قراءات (PO×2، GR×2، open_receipt_lines، LC×3، PR×2) // R6-4A: ‏7 (فواتير الشراء، الفاتورة، ملخص المورد، فحص رقم فاتورة المورد، آخر سعر، تفضيلات الأعمدة، إعدادات الفاتورة) · R6-3C: ‏5 (الميزان الشجري، كشف الحساب، أعمار الذمم، قائمة تسويات المصرف، التسوية) · R6-3B: ‏9 (السندات، المصروفات، حركات الخزائن، التخصيص اللاحق، المسيرات، المسير، السلف، السياسات، المسودة المالية) · R6-3: ‏7 (قواعد الأبعاد، أقفال الفروع، مسودات القيد والمسودة، دفتر القيود، مسودات الافتتاح والمسودة) + 1 (الملف المحاسبي) · R6-2B: list_brands، وفاتورة المناقلة (القائمة، الفاتورة)، ومسودات الطلب (القائمة، المسودة) · R6-2: ‏6 (الأصناف، الصنف، الأرصدة، الحركات، فواتير أول المدة، الفاتورة) · R6-1: list_numbering · R5-7: ‏6 (الميزان، الأرباح، المركز، الخزينة، موافقاتي، قائمة الإقفال) · R5-6: list_approval_requests · R5-5: list_fx_rates · R5-4: ‏6 للأطراف والخزائن والسندات · R5-1: ‏4 للدليل والقواعد · R3-5: list_devices · R4-1: ‏5 للكتالوج · R4-2: ‏2 للمخزون · R4-3: ‏4 للزبائن والحجوزات
   // member_scope نفسها تفحص
   assert.match((await su.query("SELECT prosrc FROM pg_proc WHERE proname = 'member_scope'")).rows[0].prosrc, /can\('members\.suspend'\)[\s\S]*require_any\('members\.invite'\)/);
   await su.query("GRANT SELECT (name) ON app.branches TO qayd_app; SET ROLE qayd_owner; CREATE FUNCTION app.naked() RETURNS int LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS 'SELECT 1'; GRANT EXECUTE ON FUNCTION app.naked() TO qayd_app; RESET ROLE");
@@ -212,7 +212,7 @@ test('P30 my-permissions = القرار لكل مفتاح وهدف (20 عضوا�
   const acts = [null, ID.activity(1, 1), ID.activity(1, 2)];
   const targets = [{}, ...[A, B].map((branch) => ({ branch })), ...[1, 2, 3, 4].map((i) => ({ warehouse: ID.warehouse(1, i) })), ...[1, 2].map((i) => ({ register: ID.register(1, i) }))];
   const custom = [];
-  for (let i = 0; i < 5; i += 1) custom.push(await w.role(keys.filter((k) => !/^(group\.|branches\.manage|coa\.|payroll\.manage)/.test(k) && g.bool(0.3))));
+  for (let i = 0; i < 5; i += 1) custom.push(await w.role(keys.filter((k) => !/^(group\.|branches\.manage|coa\.|payroll\.manage|ai\.settings\.manage)/.test(k) && g.bool(0.3))));
   const entryAllows = (e, t) => e && (e.all === true || (t.branch ? e.branches : t.warehouse ? e.warehouses : t.register ? e.registers : [true])?.includes(t.branch ?? t.warehouse ?? t.register ?? e.company));
   let yes = 0;
   for (let i = 0; i < 20; i += 1) {

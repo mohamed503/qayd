@@ -207,7 +207,7 @@ test('B4 صرف العملة بين خزينتين: حساب الخزينة تل
   const rate = (r, at) => su.query(`INSERT INTO app.fx_rates (company_id, id, currency, rate_type, rate, effective_at, entered_by, status, approved_by, approved_at)
     VALUES ($1, gen_random_uuid(), 'USD', 'market', $2, $3, $4, 'approved', $4, now())`, [company, r, at, owner.id]);
   await rate(4, (await su.query("SELECT (($1::date + time '10:00') AT TIME ZONE 'Africa/Tripoli') AS t", [yesterday])).rows[0].t);
-  await rate(5, new Date(Date.now() - 3600e3));
+  await rate(5, (await su.query("SELECT (($1::date + time '00:00:01') AT TIME ZONE 'Africa/Tripoli') AS t", [today])).rows[0].t);
 
   const safe2 = rid(await run('treasuries.create', { kind: 'safe', name: 'خزينة ثانية', branch }));
   assert.equal(why(await run('treasury.exchange', { from: safe, to: safe2, amount_from: 10, amount_to: 10 }), 422, 'VALIDATION').reason, 'SAME_CURRENCY');

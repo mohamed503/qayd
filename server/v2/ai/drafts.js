@@ -408,15 +408,29 @@ export async function createDraftProposal({ pool, token, companyId, toolName, ar
 
   const proposalId = newUuidV7();
   try {
-    const { rows } = await withCompanyContext(
-      pool,
-      { token, companyId, readOnly: false },
-      (c) => c.query(
-        'SELECT * FROM app.ai_create_draft_proposal($1, $2, $3::jsonb, $4::jsonb, $5)',
-        [proposalId, prepared.commandType, JSON.stringify(prepared.payload), JSON.stringify(prepared.preview), 30],
-      ),
+    const [{ runCommand }, { COMMANDS }] = await Promise.all([import('../commands/run.js'), import('../commands/registry.js')]);
+    const cmdRes = await runCommand(
+      { pool, log: () => {} },
+      {
+        type: 'ai.create_draft_proposal',
+        command: COMMANDS['ai.create_draft_proposal'],
+        token,
+        companyId,
+        body: {
+          operationId: newUuidV7(),
+          version: 1,
+          payload: {
+            id: proposalId,
+            command_type: prepared.commandType,
+            payload: prepared.payload,
+            preview: prepared.preview,
+            expires_minutes: 30,
+          },
+        },
+        requestId: crypto.randomUUID(),
+      },
     );
-    const row = rows[0];
+    const row = cmdRes.result;
     return {
       tool: toolName,
       ok: true,
@@ -438,11 +452,34 @@ export async function createDraftProposal({ pool, token, companyId, toolName, ar
 
 async function recordDraftAudit(pool, token, companyId, { status, tool, errorCode = null }) {
   try {
-    await withCompanyContext(pool, { token, companyId, readOnly: false }, (c) =>
-      c.query(
-        'SELECT app.ai_record_audit($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
-        [crypto.randomUUID(), null, null, `[مسودة] ${tool}`, [tool], status, 0, 0, 0, 0, 0, errorCode],
-      ),
+    const [{ runCommand }, { COMMANDS }] = await Promise.all([import('../commands/run.js'), import('../commands/registry.js')]);
+    await runCommand(
+      { pool, log: () => {} },
+      {
+        type: 'ai.record_audit',
+        command: COMMANDS['ai.record_audit'],
+        token,
+        companyId,
+        body: {
+          operationId: newUuidV7(),
+          version: 1,
+          payload: {
+            id: crypto.randomUUID(),
+            provider: null,
+            model: null,
+            question_masked: `[مسودة] ${tool}`,
+            tools_used: [tool],
+            status,
+            guardrail_ms: 0,
+            tool_ms: 0,
+            llm_ms: 0,
+            tokens_in: 0,
+            tokens_out: 0,
+            error_code: errorCode,
+          },
+        },
+        requestId: crypto.randomUUID(),
+      },
     );
   } catch {
     // لا نُسقط العملية إن تعذّر سجل التدقيق الإضافي
@@ -458,16 +495,26 @@ export async function confirmDraftProposal({ pool, log = () => {}, token, compan
   }
   const opId = operationId || newUuidV7();
 
-  const [{ runCommand }, { classify, ERRORS }] = await Promise.all([import('../commands/run.js'), import('../errors.js')]);
+  const [{ runCommand }, { COMMANDS }, { classify, ERRORS }] = await Promise.all([
+    import('../commands/run.js'),
+    import('../commands/registry.js'),
+    import('../errors.js'),
+  ]);
   // 1) قفل المقترح ذرياً والتحقق من ملكية الشركة والمستخدم وصلاحية المهلة
   let claimed;
   try {
-    const { rows } = await withCompanyContext(
-      pool,
-      { token, companyId, readOnly: false },
-      (c) => c.query('SELECT * FROM app.ai_claim_draft_proposal($1)', [proposalId]),
+    const claimRes = await runCommand(
+      { pool, log },
+      {
+        type: 'ai.claim_draft_proposal',
+        command: COMMANDS['ai.claim_draft_proposal'],
+        token,
+        companyId,
+        body: { operationId: newUuidV7(), version: 1, payload: { proposal: proposalId } },
+        requestId,
+      },
     );
-    claimed = rows[0];
+    claimed = claimRes.result;
   } catch (e) {
     const errInfo = classify(e, { command: false });
     if (e?.code === 'P0002') {
@@ -492,10 +539,22 @@ export async function confirmDraftProposal({ pool, log = () => {}, token, compan
 
   // 2) تحقق مزدوج من القائمة البيضاء للأوامر المسموحة (لا ترحيل أبداً)
   const commandType = claimed.command_type;
-  const { COMMANDS } = await import('../commands/registry.js');
   if (!assertAllowedDraftCommand(commandType) || !COMMANDS[commandType]) {
-    await withCompanyContext(pool, { token, companyId, readOnly: false }, (c) =>
-      c.query('SELECT app.ai_finish_draft_proposal($1,$2,$3,$4,$5,$6,$7)', [proposalId, 'failed', opId, null, null, null, 'COMMAND_NOT_ALLOWED']));
+    await runCommand(
+      { pool, log },
+      {
+        type: 'ai.finish_draft_proposal',
+        command: COMMANDS['ai.finish_draft_proposal'],
+        token,
+        companyId,
+        body: {
+          operationId: newUuidV7(),
+          version: 1,
+          payload: { proposal: proposalId, status: 'failed', operation_id: opId, entity_type: null, entity_id: null, entity_version: null, error_code: 'COMMAND_NOT_ALLOWED' },
+        },
+        requestId,
+      },
+    );
     return { status: 403, body: { ok: false, error: 'COMMAND_NOT_ALLOWED', message: 'هذا الأمر غير مسموح بتنفيذه عبر المساعد.' } };
   }
 
@@ -516,10 +575,29 @@ export async function confirmDraftProposal({ pool, log = () => {}, token, compan
     const entityId = cmdRes.result?.id || null;
     const entityVersion = Number.isInteger(cmdRes.result?.version) ? cmdRes.result.version : 1;
 
-    await withCompanyContext(pool, { token, companyId, readOnly: false }, (c) =>
-      c.query('SELECT app.ai_finish_draft_proposal($1,$2,$3,$4,$5,$6,$7)', [
-        proposalId, 'confirmed', opId, entityType, entityId, entityVersion, null,
-      ]));
+    await runCommand(
+      { pool, log },
+      {
+        type: 'ai.finish_draft_proposal',
+        command: COMMANDS['ai.finish_draft_proposal'],
+        token,
+        companyId,
+        body: {
+          operationId: newUuidV7(),
+          version: 1,
+          payload: {
+            proposal: proposalId,
+            status: 'confirmed',
+            operation_id: opId,
+            entity_type: entityType,
+            entity_id: entityId,
+            entity_version: entityVersion,
+            error_code: null,
+          },
+        },
+        requestId,
+      },
+    );
     await recordDraftAudit(pool, token, companyId, { status: 'draft_confirmed', tool: commandType });
 
     return {
@@ -539,10 +617,29 @@ export async function confirmDraftProposal({ pool, log = () => {}, token, compan
     const info = classify(e, { command: true });
     const errCode = info.code || 'DRAFT_SAVE_FAILED';
     const httpStatus = (errCode === 'FORBIDDEN' || e?.code === '42501') ? 403 : (ERRORS[errCode]?.status || 422);
-    await withCompanyContext(pool, { token, companyId, readOnly: false }, (c) =>
-      c.query('SELECT app.ai_finish_draft_proposal($1,$2,$3,$4,$5,$6,$7)', [
-        proposalId, 'failed', opId, null, null, null, errCode,
-      ])).catch(() => {});
+    await runCommand(
+      { pool, log },
+      {
+        type: 'ai.finish_draft_proposal',
+        command: COMMANDS['ai.finish_draft_proposal'],
+        token,
+        companyId,
+        body: {
+          operationId: newUuidV7(),
+          version: 1,
+          payload: {
+            proposal: proposalId,
+            status: 'failed',
+            operation_id: opId,
+            entity_type: null,
+            entity_id: null,
+            entity_version: null,
+            error_code: errCode,
+          },
+        },
+        requestId,
+      },
+    ).catch(() => {});
     await recordDraftAudit(pool, token, companyId, {
       status: httpStatus === 403 ? 'denied' : 'error',
       tool: commandType,
@@ -563,15 +660,22 @@ export async function confirmDraftProposal({ pool, log = () => {}, token, compan
 
 export async function cancelDraftProposal({ pool, token, companyId, proposalId }) {
   try {
-    const { rows } = await withCompanyContext(
-      pool,
-      { token, companyId, readOnly: false },
-      (c) => c.query('SELECT * FROM app.ai_cancel_draft_proposal($1)', [proposalId]),
+    const [{ runCommand }, { COMMANDS }] = await Promise.all([import('../commands/run.js'), import('../commands/registry.js')]);
+    const cancelRes = await runCommand(
+      { pool, log: () => {} },
+      {
+        type: 'ai.cancel_draft_proposal',
+        command: COMMANDS['ai.cancel_draft_proposal'],
+        token,
+        companyId,
+        body: { operationId: newUuidV7(), version: 1, payload: { proposal: proposalId } },
+        requestId: crypto.randomUUID(),
+      },
     );
     await recordDraftAudit(pool, token, companyId, { status: 'draft_cancelled', tool: 'draft.cancel' });
     return {
       status: 200,
-      body: { ok: true, status: 'cancelled', proposalId: rows[0].id, message: 'تم إلغاء المقترح ولم يُحفظ شيء.' },
+      body: { ok: true, status: 'cancelled', proposalId: cancelRes.result.id, message: 'تم إلغاء المقترح ولم يُحفظ شيء.' },
     };
   } catch (e) {
     if (e?.code === 'P0002') {

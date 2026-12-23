@@ -58,7 +58,7 @@ async function setup3pl(page, info, what) {
 test('TPL-UI1 إنشاء شركة 3PL من شاشة المناديب وعرض مخزني التخزين والفحص في التفاصيل', async ({ page }, info) => {
   await open(page, '#/sales/couriers');
   await expect(page.getByRole('heading', { level: 1, name: 'المناديب والعربون' })).toBeVisible();
-  const cName = tag(info, 'شركة 3PL شاشة');
+  const cName = tag(info, 'شركة توصيل شاشة');
   await (info.project.name === 'mobile' ? page.locator('.qd-coa-fab', { hasText: '+ مندوب' }) : page.locator('.qd-pi-headadd', { hasText: '+ مندوب' })).click();
   const dlg = page.getByRole('dialog');
   await dlg.getByLabel('الاسم').fill(cName);
@@ -88,7 +88,7 @@ test('TPL-UI1 إنشاء شركة 3PL من شاشة المناديب وعرض م
 test('TPL-UI2 دورة شحنة 3PL من بطاقة الطلب: إنشاء شحنة 3PL ← صرف من 3PL بالبوليصة ← تسليم كامل', async ({ page }, info) => {
   const x = await setup3pl(page, info, 'دورة كاملة');
   const orderId = await cmd(page, 'orders.create', {
-    branch: x.b, warehouse: x.storage, phone: phone(), name: 'زبون 3PL', source: 'whatsapp',
+    branch: x.b, warehouse: x.storage, phone: phone(), name: 'زبون توصيل', source: 'whatsapp',
     lines: [{ variant: x.v, qty: 1 }], fulfillment: 'courier', city: 1, area: 'حي الأندلس', street: 'شارع النصر',
     fee: 20, fee_payer: 'customer', courier: x.courier,
   });
@@ -117,7 +117,7 @@ test('TPL-UI2 دورة شحنة 3PL من بطاقة الطلب: إنشاء شح�
 test('TPL-UI3 تسليم جزئي 3PL واستلام الراجع بالكمية إلى فحص 3PL ثم فحصه سليم يعيده لتخزين 3PL', async ({ page }, info) => {
   const x = await setup3pl(page, info, 'راجع جزئي');
   const orderId = await cmd(page, 'orders.create', {
-    branch: x.b, warehouse: x.storage, phone: phone(), name: 'زبون راجع 3PL', source: 'whatsapp',
+    branch: x.b, warehouse: x.storage, phone: phone(), name: 'زبون راجع توصيل', source: 'whatsapp',
     lines: [{ variant: x.v, qty: 2 }], fulfillment: 'courier', city: 1, area: 'بن عاشور', street: 'الشارع الرئيسي',
     fee: 20, fee_payer: 'customer', courier: x.courier,
   });
