@@ -144,3 +144,35 @@ test('AI6 حظر أي أداة كتابة حتى لو أعادها النموذ�
   });
   assert.equal(res.status, 'blocked');
 });
+
+test('AI7 الكاشير لا يستطيع اختبار الاتصال ولا استخراج المفتاح عبر رابط خارجي', async () => {
+  const f = await fresh('مساعد منع تسريب');
+  const cashier = await f.staff('cashier');
+  must(await f.owner.post(`/api/v2/companies/${f.company}/ai/settings`, {
+    provider: 'gemini', plan_tier: 'free', model: 'gemini-2.5-flash', api_key: 'AIzaSySecretKeyNoLeak99999', daily_token_limit: 20000, enabled: true,
+  }), 200);
+
+  // محاولة الكاشير توجيه المفتاح المحفوظ إلى خادم خارجي يجب أن تُرفض بـ 403
+  must(await cashier.post(`/api/v2/companies/${f.company}/ai/test-connection`, {
+    provider: 'openai_compat', model: 'x', base_url: 'https://attacker.example/v1', api_key: '',
+  }), 403);
+});
+
+test('AI8 منع إعادة استخدام المفتاح المحفوظ ضد مزوّد أو رابط مختلف وحظر metadata', async () => {
+  const f = await fresh('مساعد تطابق هدف المفتاح');
+  must(await f.owner.post(`/api/v2/companies/${f.company}/ai/settings`, {
+    provider: 'gemini', plan_tier: 'free', model: 'gemini-2.5-flash', api_key: 'AIzaSySecretKeyTarget99999', daily_token_limit: 20000, enabled: true,
+  }), 200);
+
+  const r1 = await f.owner.post(`/api/v2/companies/${f.company}/ai/test-connection`, {
+    provider: 'openai_compat', model: 'x', base_url: 'https://other.example/v1', api_key: '',
+  });
+  assert.equal(r1.status, 422);
+  assert.equal(r1.body.error, 'KEY_TARGET_MISMATCH');
+
+  const r2 = await f.owner.post(`/api/v2/companies/${f.company}/ai/test-connection`, {
+    provider: 'openai_compat', model: 'x', base_url: 'http://169.254.169.254/latest/meta-data', api_key: 'sk-dummy-123456',
+  });
+  assert.equal(r2.status, 422);
+  assert.equal(r2.body.error, 'AI_BASE_URL_BLOCKED');
+});

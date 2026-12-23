@@ -202,13 +202,38 @@ export const ROUTES = [
     api_key: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim().slice(0, 500)),
   }, async (s, x) => {
     const b = x.body;
+    // فحص صلاحية المالك (ai.settings.manage) قبل أي فك تشفير أو اتصال خارجي
+    // تفرض الدالة app_private.require('ai.settings.manage', NULL) وترفض غير المالك بـ 403
+    await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true }, (c) =>
+      c.query('SELECT 1 FROM app.list_ai_audit_log(NULL) LIMIT 1'));
+
     let apiKey = b.api_key || '';
     if (!apiKey) {
       const { rows } = await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true }, (c) => c.query('SELECT * FROM app.ai_runtime_config()'));
-      if (rows[0]?.api_key_enc) apiKey = decryptApiKey(x.config.mfaKeys, rows[0].api_key_enc);
+      const saved = rows[0];
+      // لا يُعاد استخدام المفتاح المحفوظ أبداً ضد مزوّد أو رابط مختلف
+      if (saved?.api_key_enc) {
+        if (b.provider !== saved.provider || String(b.base_url || '') !== String(saved.base_url || '')) {
+          return { status: 422, body: { ok: false, error: 'KEY_TARGET_MISMATCH', message: 'لأمان مفتاحك، أدخل المفتاح يدوياً عند تغيير المزوّد أو رابط الخادم.' } };
+        }
+        apiKey = decryptApiKey(x.config.mfaKeys, saved.api_key_enc);
+      }
     }
-    const r = await testProviderConnection({ provider: b.provider, model: b.model, baseUrl: b.base_url, apiKey });
-    return { body: r };
+    try {
+      const r = await testProviderConnection({ provider: b.provider, model: b.model, baseUrl: b.base_url, apiKey });
+      return { body: r };
+    } catch (e) {
+      const code = e?.code || 'AI_PROVIDER_ERROR';
+      const msgs = {
+        AI_AUTH_FAILED: 'تعذّر التحقق من المفتاح — تأكد أنه صحيح ومفعّل عند المزوّد.',
+        AI_RATE_LIMIT: 'تم بلوغ حد الطلبات المؤقت عند المزوّد. حاول بعد قليل.',
+        AI_TIMEOUT: 'انتهت مهلة الاتصال بالمزوّد. حاول مجدداً.',
+        AI_BASE_URL_BLOCKED: 'رابط الخادم غير مسموح به لأسباب أمنية.',
+        AI_BASE_URL_INVALID: 'رابط الخادم غير صحيح.',
+        AI_BASE_URL_REQUIRED: 'أدخل رابط الخادم المتوافق أولاً.',
+      };
+      return { status: 422, body: { ok: false, error: code, message: msgs[code] || 'تعذّر الاتصال بالمزوّد.' } };
+    }
   }],
   ...Object.entries(COMPANY_READS).map(([path, r]) => ['GET', path, 'session', null, companyRead(r)]),
   // مسار لكل أمر معلن: نوع بلا صف لا مسار له

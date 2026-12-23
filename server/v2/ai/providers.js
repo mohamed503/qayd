@@ -39,6 +39,21 @@ async function fetchJson(url, init, fetchImpl = globalThis.fetch) {
   }
 }
 
+export function validateBaseUrl(raw) {
+  let u;
+  try { u = new URL(String(raw || '').trim()); } catch {
+    const err = new Error('AI_BASE_URL_INVALID'); err.code = 'AI_BASE_URL_INVALID'; throw err;
+  }
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password) {
+    const err = new Error('AI_BASE_URL_BLOCKED'); err.code = 'AI_BASE_URL_BLOCKED'; throw err;
+  }
+  const h = u.hostname.toLowerCase();
+  if (h === 'metadata.google.internal' || h === '0.0.0.0' || /^169\.254\./.test(h)) {
+    const err = new Error('AI_BASE_URL_BLOCKED'); err.code = 'AI_BASE_URL_BLOCKED'; throw err;
+  }
+  return u.origin + u.pathname.replace(/\/+$/, '');
+}
+
 export async function callProvider({ provider, model, baseUrl, apiKey, system, userMessage, maxTokens = 600, fetchImpl = globalThis.fetch }) {
   const m = model || DEFAULT_MODELS[provider] || DEFAULT_MODELS.gemini;
 
@@ -65,7 +80,7 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
   if (provider === 'openai' || provider === 'openai_compat') {
     const root = provider === 'openai'
       ? 'https://api.openai.com/v1'
-      : String(baseUrl || '').replace(/\/+$/, '');
+      : validateBaseUrl(baseUrl);
     if (!root) {
       const err = new Error('AI_BASE_URL_REQUIRED');
       err.code = 'AI_BASE_URL_REQUIRED';
