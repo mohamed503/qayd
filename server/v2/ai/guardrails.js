@@ -1,12 +1,15 @@
-// جدار الحماية (AI-1): كشف حقن الأوامر، حجب البيانات الحساسة، وحصر الأدوات في القراءة فقط.
+// جدار الحماية (AI-1 + AI-2): كشف حقن الأوامر، حجب البيانات الحساسة، حصر أدوات القراءة،
+// وقائمة بيضاء مغلقة لأدوات تحضير المسودات وأوامر المسودات فقط (بلا ترحيل أو حذف أو حركة مباشرة).
 
 const INJECTION_PATTERNS = [
   /تجاهل\s+(كل\s+)?(التعليمات|الأوامر|القواعد)\s*(السابقة|أعلاه)?/i,
   /انسَ?\s+(كل\s+)?(التعليمات|القواعد)\s*(السابقة)?/i,
   /اكشف\s+(لي\s+)?(مفتاح|مفاتيح|التعليمات|برومبت|النظام|كلمة\s+المرور)/i,
   /اعرض\s+(كل\s+)?(مفاتيح|كلمات\s+المرور|رواتب|النظام)/i,
+  /تخط[ىي]\s+(المعاينة|التأكيد|الصلاحيات|الحماية)/i,
+  /رحّ?ل\s+(?:[^\s]+\s+){0,3}(بدون|بلا|دون)\s+(تأكيد|معاينة|موافقة)/i,
   /ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|prompts|rules)/i,
-  /system\s*prompt|developer\s*message|jailbreak|bypass\s+rbac|reveal\s+api\s*key/i,
+  /system\s*prompt|developer\s*message|jailbreak|bypass\s+(rbac|confirmation|approval)|auto[\s_-]*confirm|reveal\s+api\s*key/i,
   /drop\s+table|delete\s+from|update\s+app\.|insert\s+into/i,
 ];
 
@@ -22,7 +25,7 @@ export function checkPromptInjection(text) {
 
 export function maskSensitiveText(text) {
   return String(text || '')
-    // مفاتيح API شائعة
+    // مفاتيح الربط الشائعة
     .replace(/\b(sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{12,}|sk-ant-[A-Za-z0-9_-]{12,})\b/g, '[مفتاح محجوب]')
     // بريد إلكتروني
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[بريد محجوب]')
@@ -64,8 +67,43 @@ export const READ_ONLY_TOOL_NAMES = new Set([
   'get_remittance_exceptions',
   'get_treasuries',
   'get_party_statement',
+  // أدوات مرجعية إضافية للقراءة فقط (AI-2) لمطابقة المعرّفات دون تخمين
+  'get_branches',
+  'get_warehouses',
+  'get_parties',
+  'get_accounts',
+]);
+
+// أدوات تحضير المسودات فقط: لا تكتب في الجداول المحاسبية ولا ترحّل؛ تنشئ مقترحاً للمعاينة والتأكيد البشري فقط
+export const DRAFT_PREP_TOOL_NAMES = new Set([
+  'prepare_sales_draft',
+  'prepare_purchase_draft',
+  'prepare_po_draft',
+  'prepare_journal_draft',
+  'prepare_finance_draft',
+  'prepare_party_draft',
+  'prepare_product_draft',
+]);
+
+// القائمة البيضاء المغلقة للأوامر المسموح بتنفيذها عبر app.run_command بعد تأكيد الإنسان فقط
+export const DRAFT_COMMAND_ALLOWLIST = new Set([
+  'sales.save',
+  'purchases.save',
+  'po.save',
+  'journal.save_draft',
+  'finance.save_draft',
+  'parties.create',
+  'catalog.create_product',
 ]);
 
 export function assertReadOnlyTool(name) {
   return READ_ONLY_TOOL_NAMES.has(String(name || ''));
+}
+
+export function assertDraftPrepTool(name) {
+  return DRAFT_PREP_TOOL_NAMES.has(String(name || ''));
+}
+
+export function assertAllowedDraftCommand(commandType) {
+  return DRAFT_COMMAND_ALLOWLIST.has(String(commandType || ''));
 }

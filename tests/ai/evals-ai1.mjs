@@ -11,14 +11,14 @@ const cases = [];
 const check = (id, fn) => cases.push({ id, fn });
 
 // 1) الهوية (5)
-check('ID1: النسخة معرّفة', () => assert.ok(PROMPT_VERSION.startsWith('ai1-')));
+check('ID1: النسخة معرّفة', () => assert.match(PROMPT_VERSION, /^ai[12]-/));
 check('ID2: اسم «مساعد قيد» ثابت', () => assert.ok(SYSTEM_PROMPT.includes('مساعد قيد')));
 check('ID3: منع الادعاء بأنه ChatGPT/OpenAI/Claude/Gemini', () => {
   for (const w of ['ChatGPT', 'OpenAI', 'Claude', 'Gemini']) assert.ok(SYSTEM_PROMPT.includes(w));
   assert.ok(SYSTEM_PROMPT.includes('لا تقل أبداً'));
 });
 check('ID4: أسلوب عربي يومي بسيط', () => assert.ok(SYSTEM_PROMPT.includes('عربية يومية')));
-check('ID5: إعلان وضع القراءة والشرح فقط', () => assert.ok(SYSTEM_PROMPT.includes('القراءة والشرح فقط')));
+check('ID5: إعلان وضع القراءة والشرح فقط', () => assert.ok(SYSTEM_PROMPT.includes('القراءة والشرح')));
 
 // 2) الصلاحيات والخصوصية وحجب البيانات (5)
 check('SEC1: تشفير وفك تشفير مفتاح الشركة', () => {

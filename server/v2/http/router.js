@@ -12,6 +12,7 @@ import { bad, UUID } from './fields.js';
 import { checkCsrf, clientIp, deviceCookie, HttpError, operatorCookie, posCookie, readCookies, readJson, sessionCookie } from './security.js';
 import { handleStatic } from './static.js';
 import { askAssistant } from '../ai/runner.js';
+import { cancelDraftProposal, confirmDraftProposal } from '../ai/drafts.js';
 import { decryptApiKey, encryptApiKey } from '../ai/crypto.js';
 import { testProviderConnection } from '../ai/providers.js';
 function newOpId() {
@@ -168,6 +169,34 @@ export const ROUTES = [
   ['POST', '/api/v2/companies/{id}/ai/ask', 'session', { question: F.key }, async (s, x) => ({
     body: await askAssistant({ pool: s.pool, config: x.config, token: x.session, companyId: x.params.id, question: x.body.question }),
   })],
+  // المساعد الذكي (AI-2): تأكيد أو إلغاء مقترح مسودة بعد المعاينة البشرية فقط (يمر عبر app.run_command)
+  ['POST', '/api/v2/companies/{id}/ai/drafts/{proposal}/confirm', 'session', {
+    operationId: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim()),
+  }, async (s, x) => {
+    if (!UUID.test(x.params.proposal || '')) {
+      return { status: 422, body: { ok: false, error: 'INVALID_PROPOSAL_ID', message: 'معرّف المقترح غير صالح.' } };
+    }
+    return confirmDraftProposal({
+      pool: s.pool,
+      log: x.log,
+      token: x.session,
+      companyId: x.params.id,
+      proposalId: x.params.proposal.toLowerCase(),
+      operationId: x.body.operationId,
+      requestId: x.requestId,
+    });
+  }],
+  ['POST', '/api/v2/companies/{id}/ai/drafts/{proposal}/cancel', 'session', {}, async (s, x) => {
+    if (!UUID.test(x.params.proposal || '')) {
+      return { status: 422, body: { ok: false, error: 'INVALID_PROPOSAL_ID', message: 'معرّف المقترح غير صالح.' } };
+    }
+    return cancelDraftProposal({
+      pool: s.pool,
+      token: x.session,
+      companyId: x.params.id,
+      proposalId: x.params.proposal.toLowerCase(),
+    });
+  }],
   ['POST', '/api/v2/companies/{id}/ai/settings', 'session', {
     provider: F.short,
     plan_tier: (v) => (v === 'paid' ? 'paid' : 'free'),

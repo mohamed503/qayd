@@ -1,10 +1,11 @@
-// منسّق المساعد الذكي (AI-1):
-// جدار حماية ← إعدادات الشركة + السقف اليومي ← اختيار أداة ← تنفيذ قراءة بصلاحيات المستخدم ← صياغة عربية ← مراقبة.
+// منسّق المساعد الذكي (AI-1 + AI-2):
+// جدار حماية ← إعدادات الشركة + السقف اليومي ← توجيه (قراءة أو تحضير مسودة حتى جولتين) ← صياغة عربية ← مراقبة.
 import crypto from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { withCompanyContext } from '../db/context.js';
 import { decryptApiKey } from './crypto.js';
-import { checkPromptInjection, maskSensitiveText } from './guardrails.js';
+import { createDraftProposal } from './drafts.js';
+import { assertDraftPrepTool, assertReadOnlyTool, checkPromptInjection, maskSensitiveText } from './guardrails.js';
 import { ANSWER_PROMPT, PROMPT_VERSION, TOOL_ROUTER_PROMPT } from './prompt.js';
 import { callProvider } from './providers.js';
 import { describeToolsForPrompt, runReadOnlyTool } from './tools.js';
@@ -15,7 +16,7 @@ function parseRouterJson(text) {
   if (!match) return { calls: [], direct_reply: s || 'لا أملك هذه المعلومة حالياً.' };
   try {
     const obj = JSON.parse(match[0]);
-    const calls = Array.isArray(obj.calls) ? obj.calls.slice(0, 3) : [];
+    const calls = Array.isArray(obj.calls) ? obj.calls.slice(0, 4) : [];
     const direct_reply = typeof obj.direct_reply === 'string' ? obj.direct_reply.trim() : null;
     return { calls, direct_reply };
   } catch {
@@ -66,7 +67,7 @@ export async function askAssistant({ pool, config, token, companyId, question, f
       ok: false,
       status: 'blocked',
       answer: guard.reason === 'PROMPT_INJECTION_DETECTED'
-        ? 'تم إيقاف هذا الطلب لأنه يحتوي على تعليمات غير مسموح بها. اسألني سؤالاً مباشراً عن بيانات المتجر.'
+        ? 'تم إيقاف هذا الطلب لأنه يحتوي على تعليمات غير مسموح بها. اسألني سؤالاً مباشراً عن بيانات المتجر أو اطلب تحضير مسودة.'
         : 'الرجاء كتابة سؤال واضح ومختصر (حتى 1000 حرف).',
       toolsUsed: [],
       promptVersion: PROMPT_VERSION,
@@ -122,89 +123,122 @@ export async function askAssistant({ pool, config, token, companyId, question, f
   let llmMs = 0;
   let toolMs = 0;
   const toolsUsed = [];
+  const allResults = [];
+  let draftProposal = null;
+  let anyDenied = false;
+
+  const routerSystem = `${TOOL_ROUTER_PROMPT}\n\nالأدوات المتاحة:\n${describeToolsForPrompt()}`;
 
   try {
-    // 1) توجيه واختيار أدوات القراءة فقط
-    const tLlm0 = performance.now();
-    const routed = await callProvider({
-      provider: cfg.provider,
-      model: cfg.model,
-      baseUrl: cfg.base_url,
-      apiKey,
-      system: `${TOOL_ROUTER_PROMPT}\n\nالأدوات المتاحة:\n${describeToolsForPrompt()}`,
-      userMessage: questionMasked,
-      maxTokens: 250,
-      fetchImpl,
-    });
-    llmMs += performance.now() - tLlm0;
-    tokensIn += routed.tokensIn;
-    tokensOut += routed.tokensOut;
-
-    const plan = parseRouterJson(routed.text);
-    if (!plan.calls.length) {
-      await recordAudit(pool, token, companyId, {
+    // 1) توجيه واختيار الأدوات (جولة أولى للقراءة أو تحضير مباشر، وجولة ثانية اختيارية إذا استدعى قراءات مرجعية قبل تحضير المسودة)
+    let routerMessage = questionMasked;
+    for (let round = 0; round < 2; round++) {
+      const tLlm0 = performance.now();
+      const routed = await callProvider({
         provider: cfg.provider,
         model: cfg.model,
-        questionMasked,
-        toolsUsed: [],
-        status: 'ok',
-        guardrailMs,
-        toolMs: 0,
-        llmMs,
-        tokensIn,
-        tokensOut,
+        baseUrl: cfg.base_url,
+        apiKey,
+        system: routerSystem,
+        userMessage: routerMessage,
+        maxTokens: 400,
+        fetchImpl,
       });
-      return {
-        ok: true,
-        status: 'ok',
-        answer: plan.direct_reply || 'أنا مساعد قيد، أساعدك في قراءة وشرح بيانات متجرك ضمن صلاحيات حسابك.',
-        toolsUsed: [],
-        promptVersion: PROMPT_VERSION,
-        metrics: { guardrailMs: Math.round(guardrailMs), toolMs: 0, llmMs: Math.round(llmMs), tokensIn, tokensOut },
-      };
-    }
+      llmMs += performance.now() - tLlm0;
+      tokensIn += routed.tokensIn;
+      tokensOut += routed.tokensOut;
 
-    // 2) تنفيذ الأدوات القرائية بجلسة المستخدم وصلاحياته
-    const tTool0 = performance.now();
-    const results = [];
-    let anyDenied = false;
-    for (const c of plan.calls) {
-      const name = String(c?.tool || '');
-      if (!name) continue;
-      try {
-        const res = await runReadOnlyTool({ pool, token, companyId, name, args: c?.args || {} });
-        toolsUsed.push(name);
-        if (res.denied) anyDenied = true;
-        results.push(res);
-      } catch (e) {
-        if (e?.code === 'TOOL_NOT_ALLOWED') {
+      const plan = parseRouterJson(routed.text);
+      if (!plan.calls.length) {
+        if (round === 0 && !allResults.length) {
           await recordAudit(pool, token, companyId, {
             provider: cfg.provider,
             model: cfg.model,
             questionMasked,
-            toolsUsed: [name],
-            status: 'blocked',
+            toolsUsed: [],
+            status: 'ok',
             guardrailMs,
-            toolMs: performance.now() - tTool0,
+            toolMs: 0,
             llmMs,
             tokensIn,
             tokensOut,
-            errorCode: 'TOOL_NOT_ALLOWED',
           });
           return {
-            ok: false,
-            status: 'blocked',
-            answer: 'المساعد في وضع القراءة فقط ولا يستطيع تنفيذ عمليات تعديل أو ترحيل.',
-            toolsUsed: [name],
+            ok: true,
+            status: 'ok',
+            answer: plan.direct_reply || 'أنا مساعد قيد، أساعدك في قراءة وشرح بيانات متجرك وتحضير المسودات ضمن صلاحيات حسابك.',
+            toolsUsed: [],
             promptVersion: PROMPT_VERSION,
+            metrics: { guardrailMs: Math.round(guardrailMs), toolMs: 0, llmMs: Math.round(llmMs), tokensIn, tokensOut },
           };
         }
-        throw e;
+        break;
       }
-    }
-    toolMs = performance.now() - tTool0;
 
-    if (anyDenied && results.every((r) => !r.ok)) {
+      // 2) تنفيذ الأدوات المسموحة فقط (قراءة أو تحضير مسودة — بلا أي ترحيل أو كتابة مباشرة)
+      const tTool0 = performance.now();
+      let preparedInRound = false;
+      let hadReadInRound = false;
+      for (const c of plan.calls) {
+        const name = String(c?.tool || '');
+        if (!name) continue;
+
+        if (assertReadOnlyTool(name)) {
+          hadReadInRound = true;
+          const res = await runReadOnlyTool({ pool, token, companyId, name, args: c?.args || {} });
+          toolsUsed.push(name);
+          if (res.denied) anyDenied = true;
+          allResults.push(res);
+          continue;
+        }
+
+        if (assertDraftPrepTool(name)) {
+          // مقترح مسودة واحد كحد أقصى لكل رسالة لضمان وضوح المعاينة
+          if (draftProposal) continue;
+          const res = await createDraftProposal({ pool, token, companyId, toolName: name, args: c?.args || {} });
+          toolsUsed.push(name);
+          if (res.denied) anyDenied = true;
+          if (res.draftProposal) {
+            draftProposal = res.draftProposal;
+            preparedInRound = true;
+          }
+          allResults.push(res);
+          continue;
+        }
+
+        // أي أداة أخرى (مثل sales.post أو pos.checkout أو ai.save_settings) تُوقف فوراً
+        await recordAudit(pool, token, companyId, {
+          provider: cfg.provider,
+          model: cfg.model,
+          questionMasked,
+          toolsUsed: [...toolsUsed, name],
+          status: 'blocked',
+          guardrailMs,
+          toolMs: toolMs + (performance.now() - tTool0),
+          llmMs,
+          tokensIn,
+          tokensOut,
+          errorCode: 'TOOL_NOT_ALLOWED',
+        });
+        return {
+          ok: false,
+          status: 'blocked',
+          answer: 'المساعد يحضّر المسودات للمعاينة فقط ولا يستطيع ترحيل أو تعديل أو حذف العمليات مباشرة.',
+          toolsUsed: [...toolsUsed, name],
+          promptVersion: PROMPT_VERSION,
+        };
+      }
+      toolMs += performance.now() - tTool0;
+
+      // نتوقف بعد الجولة الأولى إذا حضّرنا مسودة أو إذا كانت قراءة بحتة لا تطلب إنشاء مسودة
+      if (preparedInRound || !hadReadInRound) break;
+      const looksLikeDraftRequest = /(مسودة|مسوده|فاتور|قيد|سند|مصروف|أمر\s*شراء|امر\s*شراء|أضف|اضف|سجّل|سجل|أنشئ|انشئ|مورد|زبون|صنف|جهز|حضّر|حضر)/i.test(questionMasked);
+      if (!looksLikeDraftRequest) break;
+
+      routerMessage = `السؤال الأصلي: ${questionMasked}\n\nنتائج القراءة المرجعية:\n${JSON.stringify(allResults)}\n\nإن اكتملت البيانات المطلوبة لتحضير المسودة فاستدعِ أداة prepare_*_draft المناسبة الآن، وإلا أعد calls فارغة مع direct_reply يوضح ما ينقص.`;
+    }
+
+    if (anyDenied && allResults.every((r) => !r.ok)) {
       await recordAudit(pool, token, companyId, {
         provider: cfg.provider,
         model: cfg.model,
@@ -221,7 +255,7 @@ export async function askAssistant({ pool, config, token, companyId, question, f
       return {
         ok: false,
         status: 'denied',
-        answer: 'صلاحية حسابك لا تسمح بعرض هذه المعلومة.',
+        answer: 'صلاحية حسابك لا تسمح بهذه العملية.',
         toolsUsed,
         promptVersion: PROMPT_VERSION,
       };
@@ -235,7 +269,7 @@ export async function askAssistant({ pool, config, token, companyId, question, f
       baseUrl: cfg.base_url,
       apiKey,
       system: ANSWER_PROMPT,
-      userMessage: `السؤال: ${questionMasked}\n\nنتائج الأدوات:\n${JSON.stringify(results)}`,
+      userMessage: `السؤال: ${questionMasked}\n\nنتائج الأدوات:\n${JSON.stringify(allResults)}`,
       maxTokens: 500,
       fetchImpl,
     });
@@ -243,12 +277,13 @@ export async function askAssistant({ pool, config, token, companyId, question, f
     tokensIn += final.tokensIn;
     tokensOut += final.tokensOut;
 
+    const finalStatus = draftProposal ? 'draft_prepared' : 'ok';
     await recordAudit(pool, token, companyId, {
       provider: cfg.provider,
       model: cfg.model,
       questionMasked,
       toolsUsed,
-      status: 'ok',
+      status: finalStatus,
       guardrailMs,
       toolMs,
       llmMs,
@@ -257,8 +292,9 @@ export async function askAssistant({ pool, config, token, companyId, question, f
     });
     return {
       ok: true,
-      status: 'ok',
-      answer: final.text || 'لا أملك هذه المعلومة حالياً.',
+      status: finalStatus,
+      answer: final.text || (draftProposal ? 'جهّزت لك المسودة أدناه — راجع التفاصيل واضغط «تأكيد وحفظ».' : 'لا أملك هذه المعلومة حالياً.'),
+      ...(draftProposal ? { draftProposal } : {}),
       toolsUsed,
       promptVersion: PROMPT_VERSION,
       metrics: {

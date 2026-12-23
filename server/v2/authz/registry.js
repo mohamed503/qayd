@@ -186,6 +186,7 @@ export const COMPANY_READS = {
   // المساعد الذكي (AI-1): قراءة الإعدادات بلا المفتاح + سجل التدقيق والمراقبة
   '/api/v2/companies/{id}/ai-settings': { permissions: ['ai.ask'], scope: 'any', fn: 'app.read_ai_settings', page: 1 },
   '/api/v2/companies/{id}/ai-audit-log': { permissions: ['ai.settings.manage'], scope: 'company', fn: 'app.list_ai_audit_log', page: 100 },
+  '/api/v2/companies/{id}/ai-drafts': { permissions: ['ai.draft'], scope: 'any', fn: 'app.list_ai_draft_proposals', page: 50 },
   '/api/v2/companies/{id}/fx-feed': { permissions: ['fx.feed_settings', 'fx.approve', 'fx.enter', 'reports.finance'], scope: 'any', fn: 'app.read_fx_feed', page: 1 },
   '/api/v2/companies/{id}/replacement-costs': { permissions: ['procurement.view', 'procurement.invoice', 'reports.finance'], scope: 'any', fn: 'app.read_replacement_costs', page: 100, query: 'q', filters: [{ name: 'alerts', type: 'text', match: /^only$/ }, { name: 'variant', type: 'uuid' }] },
   '/api/v2/companies/{id}/purchase-reports/by-supplier': { permissions: ['procurement.view', 'reports.finance'], scope: 'any', page: 100, fn: 'app.report_purchases_by_supplier', filters: [{ name: 'from', type: 'date' }, { name: 'to', type: 'date' }, { name: 'branch', type: 'uuid' }] },
