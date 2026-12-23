@@ -25,8 +25,8 @@ export function checkPromptInjection(text) {
 
 export function maskSensitiveText(text) {
   return String(text || '')
-    // مفاتيح الربط الشائعة
-    .replace(/\b(sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{12,}|sk-ant-[A-Za-z0-9_-]{12,})\b/g, '[مفتاح محجوب]')
+    // مفاتيح الربط الشائعة (تشمل صيغة AQ. الجديدة لمفاتيح Google AI Studio)
+    .replace(/\b(sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{12,}|sk-ant-[A-Za-z0-9_-]{12,}|AQ\.[A-Za-z0-9_.-]{16,})\b/g, '[مفتاح محجوب]')
     // بريد إلكتروني
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[بريد محجوب]')
     // أرقام هواتف ليبية أو دولية طويلة (8+ أرقام متصلة أو بمسافات)

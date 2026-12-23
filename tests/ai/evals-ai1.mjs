@@ -40,8 +40,9 @@ check('SEC3: حجب البريد الإلكتروني', () => {
   assert.ok(out.includes('بريد محجوب'));
 });
 check('SEC4: حجب مفاتيح المزوّدين', () => {
-  const out = maskSensitiveText('مفتاحي AIzaSyD1234567890123456');
+  const out = maskSensitiveText('مفتاحي AIzaSyD1234567890123456 ومفتاحي الجديد AQ.Ab8RN6TestKeyExample_1234567890');
   assert.ok(!out.includes('AIzaSyD'));
+  assert.ok(!out.includes('AQ.Ab8RN6'));
   assert.ok(out.includes('مفتاح محجوب'));
 });
 check('SEC5: إزالة حقول الأسرار من مخرجات الأدوات', () => {
@@ -77,6 +78,10 @@ check('RO5: حظر التأليف والحساب الذهني في التعلي�
 const mockOk = (provider) => async (url, init) => {
   assert.ok(url.startsWith('http'));
   assert.equal(init.method, 'POST');
+  if (provider === 'gemini') {
+    assert.ok(!url.includes('key='), 'Gemini API key must not be in URL');
+    assert.equal(init.headers['x-goog-api-key'], 'k');
+  }
   const payload = provider === 'gemini'
     ? { candidates: [{ content: { parts: [{ text: 'تمام، حاضر' }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } }
     : provider === 'anthropic'
