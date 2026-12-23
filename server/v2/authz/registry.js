@@ -234,8 +234,17 @@ export const readSql = (r) => {
   return r.page === 1 ? `SELECT * FROM ${r.fn}(${ph}) AS item` : `SELECT * FROM ${r.fn}(${ph})`;
 };
 
+// مسارات POST الخاصة بالشركة خارج جدول الأوامر المباشر (المساعد الذكي): تعلن صلاحيتها ونطاقها صراحةً لـ P26.
+export const COMPANY_ACTIONS = {
+  '/api/v2/companies/{id}/ai/ask': { permissions: ['ai.ask'], scope: 'any' },
+  '/api/v2/companies/{id}/ai/drafts/{proposal}/confirm': { permissions: ['ai.draft'], scope: 'any' },
+  '/api/v2/companies/{id}/ai/drafts/{proposal}/cancel': { permissions: ['ai.draft'], scope: 'any' },
+  '/api/v2/companies/{id}/ai/settings': { permissions: ['ai.settings.manage'], scope: 'company' },
+  '/api/v2/companies/{id}/ai/test-connection': { permissions: ['ai.settings.manage'], scope: 'company' },
+};
+
 /** يُستدعى قبل الاستماع: أي مفتاح غير مزروع، أو دالة لا يملك الخادم تنفيذها، خطأ إقلاع. */
-export async function assertRegistry(pool, registry = COMPANY_READS) {
+export async function assertRegistry(pool, registry = COMPANY_READS, actions = COMPANY_ACTIONS) {
   const { rows } = await pool.query('SELECT app.permission_keys() AS key');
   const seeded = new Set(rows.map((r) => r.key));
   for (const [path, r] of Object.entries(registry)) {
@@ -244,5 +253,9 @@ export async function assertRegistry(pool, registry = COMPANY_READS) {
     const args = readArgs(r).join(', ');
     const f = await pool.query("SELECT coalesce(has_function_privilege(to_regprocedure($1), 'EXECUTE'), false) AS ok", [`${r.fn}(${args})`]);
     if (!f.rows[0].ok) throw new Error(`REGISTRY_FUNCTION: ${path}: ${r.fn}`);
+  }
+  for (const [path, r] of Object.entries(actions)) {
+    if (!Array.isArray(r.permissions) || r.permissions.length === 0 || !r.scope) throw new Error(`REGISTRY_UNDECLARED: ${path}`);
+    for (const k of r.permissions) if (k !== MEMBERSHIP && !seeded.has(k)) throw new Error(`REGISTRY_UNKNOWN_PERMISSION: ${path}: ${k}`);
   }
 }

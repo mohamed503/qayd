@@ -22,7 +22,7 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const boss = await person(app, 'owner', { mfa: true });
   const done = new Set();
   /** ينفذ ثم يعيد بالمعرّف نفسه. */
-  const run = async (who, type, payload, { action, entity, expected, company, replayable = true } = {}) => {
+  const run = async (who, type, payload, { action, entity, expected, company, replayable = true, audited = true } = {}) => {
     const op = v7();
     const r = must(await who.run(type, payload, { op, expected, company }), 200).body;
     assert.deepEqual([r.operationId, r.status, r.replayed, r.warnings], [op, 'committed', false, []], type);
@@ -31,7 +31,7 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
       const e = await last(app, action);
       assert.deepEqual([e.action, e.operation_id, e.actor_id, e.entity_type], [action, op, who.id, entity], type);
       assert.ok(e.session_id);
-    } else {
+    } else if (audited) {
       assert.equal((await app.su.query('SELECT kind FROM app.security_events WHERE user_id = $1 ORDER BY id DESC LIMIT 1', [who.id])).rows[0].kind, type.replace('.', '_'));
     }
     if (replayable) {
@@ -588,6 +588,14 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   // R6-3B: خزينة الدولار تطلب إعادة تقييم بنهاية السنة؛ يكفي سجلها هنا (أمر التقييم مختبر في fx)
   await app.su.query('INSERT INTO app.fx_revaluations (company_id, id, as_of, actor_id, operation_id) SELECT $1, $2, end_date, $3, $4 FROM app.fiscal_years WHERE company_id = $1 AND id = $5', [ID.company(1), v7(), boss.id, v7(), yrX.id]);
   await run(boss, 'periods.close_year', { year: yrX.id }, { action: 'fiscal_year_closed', entity: 'fiscal_year' });
+  // المساعد الذكي (AI-1..AI-3 + 0120): حفظ الإعدادات وتسجيل التدقيق ودورة حياة مقترحات المسودات عبر run_command
+  await run(boss, 'ai.save_settings', { provider: 'gemini', plan_tier: 'free', model: 'gemini-2.5-flash', api_key_enc: 'enc:0123456789abcdef0123456789abcdef', daily_token_limit: 50000, enabled: true, routing_mode: 'smart' }, { audited: false });
+  await run(boss, 'ai.record_audit', { question_masked: 'اختبار C1', tools_used: [], status: 'ok', input_mode: 'text', routed_via: 'primary' }, { audited: false });
+  const prop1 = await run(boss, 'ai.create_draft_proposal', { command_type: 'parties.create', payload: { kind: 'person', name: 'مورد C1', roles: ['supplier'] }, preview: { title: 'معاينة' }, expires_minutes: 30 }, { audited: false, replayable: false });
+  await run(boss, 'ai.claim_draft_proposal', { proposal: prop1.id }, { audited: false, replayable: false });
+  await run(boss, 'ai.finish_draft_proposal', { proposal: prop1.id, status: 'confirmed', operation_id: v7(), entity_type: 'party', entity_id: v7(), entity_version: 1 }, { audited: false, replayable: false });
+  const prop2 = await run(boss, 'ai.create_draft_proposal', { command_type: 'parties.create', payload: { kind: 'person', name: 'مورد C1 ملغى', roles: ['supplier'] }, preview: { title: 'معاينة' }, expires_minutes: 30 }, { audited: false, replayable: false });
+  await run(boss, 'ai.cancel_draft_proposal', { proposal: prop2.id }, { audited: false, replayable: false });
   // مالك يخرج نفسه: الأمر تم، وإعادته بلا صلاحية رفض بلا أثر
   const og = (await app.su.query('SELECT id, version FROM app.role_grants WHERE membership_id = $1 AND role_id = $2 AND revoked_at IS NULL', [boss.membership, ROLE.owner])).rows[0];
   await run(boss, 'roles.revoke', { grant: og.id }, { action: 'role_revoked', entity: 'role_grant', expected: og.version, replayable: false });
@@ -614,7 +622,11 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
     employee: id, month: '2026-01-01', run: id,
     period: id, year: id, tax_regime: 'none', // R5-7
     due_date: '2026-02-15', direction: 'debit', advance: false, treasury_id: id, // R5-8
-    enabled: false, currencies: ['XAU'] }; // R6-4C: المعدن ليس عملة ⇒ لا يُحفظ شيء ولو مرّ المخطط
+    enabled: false, currencies: ['XAU'], // R6-4C: المعدن ليس عملة ⇒ لا يُحفظ شيء ولو مرّ المخطط
+    provider: 'gemini', plan_tier: 'free', model: 'gemini-2.5-flash', base_url: 'https://api.example.test/v1', api_key_enc: 'enc:0123456789abcdef0123456789abcdef', daily_token_limit: 50000,
+    fallback_provider: 'openai', fallback_plan_tier: 'paid', fallback_model: 'gpt-4o-mini', fallback_base_url: 'https://api.example.test/v1', fallback_api_key_enc: 'enc:0123456789abcdef0123456789abcdef', clear_key: false, clear_fallback_key: false, voice_enabled: false, routing_mode: 'smart',
+    id, question_masked: 'سؤال', tools_used: [], guardrail_ms: 0, tool_ms: 0, llm_ms: 0, tokens_in: 0, tokens_out: 0, error_code: null, input_mode: 'text', routed_via: 'primary',
+    command_type: 'parties.create', payload: {}, preview: {}, expires_minutes: 30, proposal: id, operation_id: id, entity_type: 'party', entity_id: id, entity_version: 1 };
   const place = { activity: { name: 'x', sector: 'shop' }, branch: { name: 'x' }, warehouse: { name: 'x' } }; // R6-1
   const good = (type) => ({ ...Object.fromEntries(COMMANDS[type].payload.keys.map((k) => [k, sample[k]])), ...(type === 'org.create_company' ? place : {}), ...(type === 'org.group_set_permission' ? { permission: 'group.members.manage' } : {}), ...(type === 'journal.post' ? { lines: [{ account: id, debit: '10.000', branch: id }, { account: id, credit: '10.000', branch: id }] } : {}), ...(type === 'accounts.require_dimension' ? { dimension: 'truck' } : {}), ...(type === 'parties.create' ? { kind: 'person' } : {}), ...(type === 'treasuries.create' ? { kind: 'safe' } : {}) });
   const evil = ["'; DROP TABLE app.roles; --", '\u0000', '\ud800', 'A'.repeat(700), 0, -1, 1e308, true, [], {}, [[1]], { $ne: null }, '<script>'];
@@ -635,6 +647,7 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
         if (type === 'returns.set_policy' && v === 0) continue; // R6-7: مهلة صفرية (لا مرتجع ولا استبدال بعد يوم البيع) قيمة سليمة
         if (type === 'pos.set_settings' && (v === 0 || v === true)) continue; // R6-5: حد صفري (لا خصم ولا فرق) وعلَم مفعَّل قيمتان سليمتان
         if (type === 'pos.set_settings' && k === 'receipt_footer' && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // R6-6: تذييل الإيصال نص حر يُطبع كما كتبه المدير
+        if (type.startsWith('ai.') && ((typeof v === 'string' && !/[\p{Cc}\p{Cs}]/u.test(v) && ((v.length < 100 && ['model', 'fallback_model', 'base_url', 'fallback_base_url', 'provider', 'error_code', 'entity_type'].includes(k)) || ['api_key_enc', 'fallback_api_key_enc', 'question_masked'].includes(k))) || (v === true && ['enabled', 'clear_key', 'clear_fallback_key', 'voice_enabled'].includes(k)) || (v === 0 && ['guardrail_ms', 'tool_ms', 'llm_ms', 'tokens_in', 'tokens_out'].includes(k)) || (Array.isArray(v) && v.length === 0 && k === 'tools_used') || (v && typeof v === 'object' && !Array.isArray(v) && ['payload', 'preview'].includes(k)))) continue;
         const r = await send({ ...good(type), [k]: v });
         assert.ok([403, 404, 409, 422].includes(r.status), `${type} ${k} ${JSON.stringify(v)}: ${r.status} ${r.text}`);
         assert.doesNotMatch(r.text, /syntax|relation|PL\/pgSQL|node_modules|invalid input|constraint/i);

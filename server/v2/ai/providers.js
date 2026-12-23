@@ -73,6 +73,32 @@ async function fetchJson(url, init, fetchImpl = globalThis.fetch) {
   }
 }
 
+function isBlockedHost(host, port) {
+  const h = host.replace(/^\[|\]$/g, '').toLowerCase();
+  if (!h) return true;
+  if (
+    h === 'metadata.google.internal'
+    || h === 'metadata.goog'
+    || h === '0.0.0.0'
+    || h === '::'
+    || h === '100.100.100.200'
+    || h.endsWith('.internal')
+    || h.endsWith('.local')
+  ) return true;
+  // السماح فقط لمنفذ Ollama المحلي 11434 على loopback، وحظر بقية المنافذ المحلية (PostgreSQL/Redis/API)
+  if (h === 'localhost' || h === '::1' || /^127\./.test(h)) {
+    return port !== '11434';
+  }
+  // حظر IPv4 الخاصة وLink-Local وCGNAT وIPv4-mapped IPv6
+  const v4 = h.startsWith('::ffff:') ? h.slice(7) : h;
+  if (/^(10\.|169\.254\.|192\.168\.|0\.)/.test(v4)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(v4)) return true;
+  if (/^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(v4)) return true;
+  // حظر IPv6 الخاصة وLink-Local وEC2 metadata
+  if (/^(fc|fd|fe[89ab])[0-9a-f]{0,2}:/.test(h)) return true;
+  return false;
+}
+
 export function validateBaseUrl(raw) {
   let u;
   try { u = new URL(String(raw || '').trim()); } catch {
@@ -81,8 +107,7 @@ export function validateBaseUrl(raw) {
   if (!/^https?:$/.test(u.protocol) || u.username || u.password) {
     const err = new Error('AI_BASE_URL_BLOCKED'); err.code = 'AI_BASE_URL_BLOCKED'; throw err;
   }
-  const h = u.hostname.toLowerCase();
-  if (h === 'metadata.google.internal' || h === '0.0.0.0' || /^169\.254\./.test(h)) {
+  if (isBlockedHost(u.hostname, u.port)) {
     const err = new Error('AI_BASE_URL_BLOCKED'); err.code = 'AI_BASE_URL_BLOCKED'; throw err;
   }
   return u.origin + u.pathname.replace(/\/+$/, '');

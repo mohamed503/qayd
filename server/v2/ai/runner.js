@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { withCompanyContext } from '../db/context.js';
 import { decryptApiKey } from './crypto.js';
-import { createDraftProposal } from './drafts.js';
+import { createDraftProposal, newUuidV7 } from './drafts.js';
 import { assertDraftPrepTool, assertReadOnlyTool, checkPromptInjection, maskSensitiveText } from './guardrails.js';
 import { ANSWER_PROMPT, PROMPT_VERSION, TOOL_ROUTER_PROMPT } from './prompt.js';
 import { callProvider, providerSupportsImages, validateImageAttachment } from './providers.js';
@@ -55,26 +55,37 @@ export function chooseInitialRoute(cfg, { question = '', hasImage = false } = {}
 
 async function recordAudit(pool, token, companyId, row) {
   try {
-    await withCompanyContext(pool, { token, companyId, readOnly: false }, (c) =>
-      c.query(
-        'SELECT app.ai_record_audit($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)',
-        [
-          crypto.randomUUID(),
-          row.provider || null,
-          row.model || null,
-          row.questionMasked || '',
-          row.toolsUsed || [],
-          row.status,
-          Math.round(row.guardrailMs || 0),
-          Math.round(row.toolMs || 0),
-          Math.round(row.llmMs || 0),
-          Math.round(row.tokensIn || 0),
-          Math.round(row.tokensOut || 0),
-          row.errorCode || null,
-          row.inputMode || 'text',
-          row.routedVia || 'primary',
-        ],
-      ),
+    const [{ runCommand }, { COMMANDS }] = await Promise.all([import('../commands/run.js'), import('../commands/registry.js')]);
+    const opId = newUuidV7();
+    await runCommand(
+      { pool, log: () => {} },
+      {
+        type: 'ai.record_audit',
+        command: COMMANDS['ai.record_audit'],
+        token,
+        companyId,
+        body: {
+          operationId: opId,
+          version: 1,
+          payload: {
+            id: opId,
+            ...(row.provider ? { provider: row.provider } : {}),
+            ...(row.model ? { model: row.model } : {}),
+            question_masked: row.questionMasked || '',
+            tools_used: row.toolsUsed || [],
+            status: row.status,
+            guardrail_ms: Math.round(row.guardrailMs || 0),
+            tool_ms: Math.round(row.toolMs || 0),
+            llm_ms: Math.round(row.llmMs || 0),
+            tokens_in: Math.round(row.tokensIn || 0),
+            tokens_out: Math.round(row.tokensOut || 0),
+            ...(row.errorCode ? { error_code: row.errorCode } : {}),
+            input_mode: row.inputMode || 'text',
+            routed_via: row.routedVia || 'primary',
+          },
+        },
+        requestId: crypto.randomUUID(),
+      },
     );
   } catch {
     // لا نسقط الإجابة إن تعذّر تسجيل المراقبة

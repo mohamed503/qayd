@@ -26,7 +26,7 @@ test('R3 الأصناف: 100 ثم «تحميل المزيد» ⇒ الباقي،
   await expect(rows).toHaveCount(100);
   await page.getByRole('button', { name: 'تحميل المزيد' }).click();
   // العدد لا يُثبَّت: اختبارات أخرى (inventory I1) تضيف أصنافاً إلى قاعدة البذور المشتركة.
-  await expect(page.getByRole('button', { name: 'تحميل المزيد' })).toHaveCount(0);
+  await expect(page.locator('.qd-load-more')).toHaveCount(0);
   expect(await rows.count()).toBeGreaterThan(100);
   // آخر صف ظاهر فعلاً بعد الحركة (لا يبقى مخفياً)
   await expect(rows.last()).toBeVisible();

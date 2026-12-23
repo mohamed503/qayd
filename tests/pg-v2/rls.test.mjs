@@ -100,6 +100,8 @@ for (const t of ['account_determination', 'party_roles', 'courier_profiles', 'sh
 // R6-9: أحداث المندوب وسطور التوريد جداول شركة؛ وكشف التوريد والاستثناءات لها قراءة عامل للإقفال
 for (const t of ['courier_events', 'remittance_lines']) LEDGER[t] = ['tenant'];
 for (const t of ['courier_remittances', 'remittance_exceptions']) LEDGER[t] = ['ops_read', 'tenant'];
+// AI-1 + AI-2: جداول المساعد الذكي معزولة بالشركة
+for (const t of ['ai_settings', 'ai_audit_log', 'ai_draft_proposals']) LEDGER[t] = ['tenant'];
 CATALOG.template_rule_lines = ['catalog_read', 'ops_read'];
 CATALOG.cities = ['catalog_read'];
 const EXPECTED = {
