@@ -261,3 +261,61 @@ test('AI3-4 تحضير وتأكيد مسودة إضافة حساب فرعي جد
   assert.equal(created[0].is_posting, true);
   assert.ok(created[0].code && created[0].code.length >= 2);
 });
+
+test('AI3-5 رفض الصور المزيفة والمرفقات المشوّهة على مسار /ai/ask برمز HTTP 422', async () => {
+  const f = await fresh('رفض الصور المزيفة');
+
+  // 1) صورة مزيفة (بصمة ثنائية غير صالحة لـ PNG) حتى بدون تفعيل مزوّد -> 422 + تسجيل تدقيق
+  const fakePng = await f.owner.post(`/api/v2/companies/${f.company}/ai/ask`, {
+    question: 'اقرأ هذه الفاتورة',
+    input_mode: 'image',
+    image: { mimeType: 'image/png', data: Buffer.from('NOT_A_REAL_PNG_FILE').toString('base64') },
+  });
+  assert.equal(fakePng.status, 422);
+  assert.equal(fakePng.body?.ok, false);
+  assert.equal(fakePng.body?.status, 'blocked');
+  assert.equal(fakePng.body?.error, 'AI_IMAGE_INVALID');
+  assert.ok(fakePng.body?.message && fakePng.body?.answer);
+  assert.equal('httpStatus' in (fakePng.body || {}), false);
+
+  // 2) صيغة MIME غير مدعومة (image/gif) -> 422
+  const badMime = await f.owner.post(`/api/v2/companies/${f.company}/ai/ask`, {
+    question: 'اقرأ الصورة',
+    input_mode: 'image',
+    image: { mimeType: 'image/gif', data: Buffer.from('GIF89a').toString('base64') },
+  });
+  assert.equal(badMime.status, 422);
+  assert.equal(badMime.body?.error, 'AI_IMAGE_MIME_UNSUPPORTED');
+
+  // 3) حقل image بمفتاح خاطئ (dataBase64 بدل data) -> 422 لا 200
+  const missingData = await f.owner.post(`/api/v2/companies/${f.company}/ai/ask`, {
+    question: 'اقرأ الصورة',
+    input_mode: 'image',
+    image: { mimeType: 'image/png', dataBase64: TINY_PNG_B64 },
+  });
+  assert.equal(missingData.status, 422);
+  assert.equal(missingData.body?.error, 'AI_IMAGE_INVALID');
+
+  // 4) حقل image بنوع غير كائن (نص أو مصفوفة) -> 422 VALIDATION
+  const badShapeStr = await f.owner.post(`/api/v2/companies/${f.company}/ai/ask`, {
+    question: 'اقرأ الصورة',
+    input_mode: 'image',
+    image: 'not-an-object',
+  });
+  assert.equal(badShapeStr.status, 422);
+  assert.equal(badShapeStr.body?.field, 'image');
+
+  const badShapeArr = await f.owner.post(`/api/v2/companies/${f.company}/ai/ask`, {
+    question: 'اقرأ الصورة',
+    input_mode: 'image',
+    image: ['a'],
+  });
+  assert.equal(badShapeArr.status, 422);
+  assert.equal(badShapeArr.body?.field, 'image');
+
+  // التحقق من تسجيل محاولات الرفض في سجل تدقيق المساعد
+  const audit = must(await f.owner.get(`/api/v2/companies/${f.company}/ai-audit-log`), 200);
+  const codes = (audit.body?.items || []).map((r) => r.error_code);
+  assert.ok(codes.includes('AI_IMAGE_INVALID'));
+  assert.ok(codes.includes('AI_IMAGE_MIME_UNSUPPORTED'));
+});

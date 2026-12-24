@@ -171,24 +171,32 @@ export const ROUTES = [
   ['POST', '/api/v2/companies/{id}/ai/ask', 'session', {
     question: (v) => (v === undefined || v === null ? '' : String(v).trim().slice(0, 1200)),
     input_mode: (v) => (v === 'voice' || v === 'image' ? v : 'text'),
-    image: (v) => (v && typeof v === 'object' && !Array.isArray(v)
-      ? { mimeType: String(v.mimeType || '').trim().slice(0, 40), data: String(v.data || '') }
-      : undefined),
+    image: (v, f) => {
+      if (v === undefined || v === null) return undefined;
+      if (typeof v !== 'object' || Array.isArray(v)) return bad(f);
+      return {
+        mimeType: String(v.mimeType || '').trim().slice(0, 40),
+        data: typeof v.data === 'string' ? v.data : '',
+      };
+    },
   }, async (s, x) => {
     const rl = checkAiRateLimit(`ask:${x.params.id}`, 20, 60_000);
     if (!rl.ok) return { status: 429, retryAfter: rl.retryAfter, body: { ok: false, error: 'AI_RATE_LIMITED', message: 'تم تجاوز الحد المؤقت لطلبات المساعد. حاول بعد قليل.' } };
-    return {
-      body: await askAssistant({
-        pool: s.pool,
-        config: x.config,
-        token: x.session,
-        companyId: x.params.id,
-        question: x.body.question,
-        inputMode: x.body.input_mode,
-        image: x.body.image || null,
-        signal: x.signal,
-      }),
-    };
+    const result = await askAssistant({
+      pool: s.pool,
+      config: x.config,
+      token: x.session,
+      companyId: x.params.id,
+      question: x.body.question,
+      inputMode: x.body.input_mode,
+      image: x.body.image || null,
+      signal: x.signal,
+    });
+    if (result?.httpStatus) {
+      const { httpStatus, ...body } = result;
+      return { status: httpStatus, body };
+    }
+    return { body: result };
   }],
   // المساعد الذكي (AI-2): تأكيد أو إلغاء مقترح مسودة بعد المعاينة البشرية فقط (يمر عبر app.run_command)
   ['POST', '/api/v2/companies/{id}/ai/drafts/{proposal}/confirm', 'session', {

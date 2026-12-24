@@ -22,8 +22,8 @@ test('S2 اسم صنف = حمولة XSS يظهر نصاً حرفياً ولا ي
   await open(page, '#/inventory/products');
   // الصنف من آخر الأصناف: البحث بالاسم يصفّي الصفوف المحمّلة فقط (لا بحث نصي في الخادم بعد)، فتُحمَّل الصفحة الثانية أولاً.
   await page.getByRole('button', { name: 'تحميل المزيد' }).click();
-  await expect(page.getByRole('button', { name: 'تحميل المزيد' })).toHaveCount(0);
-  expect(await page.locator('tbody tr').count()).toBeGreaterThan(100);
+  await expect.poll(() => page.locator('tbody tr').count()).toBeGreaterThan(100);
+  await expect(page.getByRole('button', { name: /تحميل المزيد|جارٍ التحميل/ })).toHaveCount(0);
   await page.getByPlaceholder('ابحث بالاسم أو امسح الباركود...').fill('onerror');
   const row = page.locator('tbody tr:visible', { hasText: S().xssName });
   await expect(row).toHaveCount(1);

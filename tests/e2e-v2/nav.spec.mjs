@@ -74,3 +74,25 @@ test.describe('المحاسب', () => {
     await expect(page.getByRole('treeitem').first()).toContainText('الأصول');
   });
 });
+
+test.describe('الشاشات التجميعية الأربعة', () => {
+  test.use({ role: 'owner' });
+  test('N7 فتح الشاشات الأربع (الشركة، المستخدمون والأدوار، السياسات، تقارير المبيعات) بلا placeholder وبلا فيضان أفقي', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    const routes = [
+      ['#/admin/company', 'الشركة'],
+      ['#/admin/users', 'المستخدمون والأدوار'],
+      ['#/admin/policies', 'السياسات'],
+      ['#/sales/reports', 'تقارير المبيعات'],
+    ];
+    for (const [hash, title] of routes) {
+      await open(page, hash);
+      await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+      await expect(page.locator('main')).not.toContainText('قيد التطوير');
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+      expect(overflow, `horizontal overflow on ${hash}`).toBe(false);
+    }
+    expect(errors).toEqual([]);
+  });
+});
