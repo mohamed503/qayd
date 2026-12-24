@@ -107,6 +107,6 @@ test('Frontend & Migration 0121: تحقق بنيوي من dom.js وai-assistant.
   const sql = fs.readFileSync('database/v2/migrations/0121_ai_security_hardening.sql', 'utf8');
   assert.match(sql, /CREATE OR REPLACE FUNCTION app\.ai_test_config\(\)/);
   assert.match(sql, /PERFORM app_private\.require\('ai\.settings\.manage', NULL\)/);
-  assert.match(sql, /CREATE OR REPLACE FUNCTION app\.reap_stuck_ai_drafts\(\)/);
+  assert.match(sql, /CREATE OR REPLACE FUNCTION app\.worker_reap_stuck_ai_drafts\(\)/);
   assert.match(sql, /SET search_path = pg_catalog, app, pg_temp/);
 });

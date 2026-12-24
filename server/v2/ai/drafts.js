@@ -450,9 +450,13 @@ export async function resolveAuthoritativeLabels({ pool, token, companyId, comma
 
   return withCompanyContext(pool, { token, companyId, readOnly: true }, async (client) => {
     const safeLookup = async (path, ids, prefix, fmt) => {
+      await client.query('SAVEPOINT ai_label_lookup');
       try {
-        return await lookupEntityNames(client, path, ids, prefix, fmt);
+        const res = await lookupEntityNames(client, path, ids, prefix, fmt);
+        await client.query('RELEASE SAVEPOINT ai_label_lookup');
+        return res;
       } catch (e) {
+        await client.query('ROLLBACK TO SAVEPOINT ai_label_lookup');
         if (e?.code === '42501') return { found: new Map(), complete: false };
         throw e;
       }
@@ -511,10 +515,10 @@ export async function resolveAuthoritativeLabels({ pool, token, companyId, comma
         [null, null],
         (row) => (row.label && row.label !== row.name ? `${row.name} (${row.label})` : (row.name || row.label || row.code)),
       );
+      // الأصناف الجديدة بلا رصيد مخزني لا تظهر في stock-balances بعد؛ نُبقي التسمية المحايدة ولا نثق في _labels من النموذج.
       for (const l of (payload.lines || [])) {
         const name = res.found.get(l.variant.toLowerCase());
         if (name) labels.variants[l.variant] = name;
-        else if (res.complete) failMissing('variant');
       }
     }
     return labels;

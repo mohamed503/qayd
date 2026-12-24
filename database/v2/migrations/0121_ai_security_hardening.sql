@@ -2,6 +2,8 @@
 -- 1) دالة app.ai_test_config() مقيدة حصراً بـ ai.settings.manage داخل معاملة واحدة (إغلاق TOCTOU في /ai/test-connection).
 -- 2) تعافي تلقائي لمقترحات المسودات العالقة في حالة confirming عند تعطل الخادم منتصف التأكيد.
 
+SET LOCAL ROLE qayd_owner;
+
 CREATE OR REPLACE FUNCTION app.ai_test_config()
 RETURNS TABLE (
   provider text,
@@ -91,7 +93,7 @@ BEGIN
 END $$;
 
 -- دالة تنظيف دورية للعامل الخلفي (qayd_worker) لتصفية المقترحات العالقة في confirming > 5 دقائق.
-CREATE OR REPLACE FUNCTION app.reap_stuck_ai_drafts() RETURNS integer
+CREATE OR REPLACE FUNCTION app.worker_reap_stuck_ai_drafts() RETURNS integer
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp AS $$
 DECLARE
   v_count integer;
@@ -106,5 +108,5 @@ BEGIN
   RETURN v_count;
 END $$;
 
-REVOKE ALL ON FUNCTION app.reap_stuck_ai_drafts() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION app.reap_stuck_ai_drafts() TO qayd_worker;
+REVOKE ALL ON FUNCTION app.worker_reap_stuck_ai_drafts() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.worker_reap_stuck_ai_drafts() TO qayd_worker;

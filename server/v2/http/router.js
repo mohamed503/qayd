@@ -364,6 +364,7 @@ export function createHandler({ pool, config, log = () => {} }) {
     x.log = log;
     x.config = config;
     x.requestId = started.id;
+    x.signal = started.signal;
     if (route.schema && !route.maxBody) x.body = parse(route.schema, await readJson(req));
     if (route.auth === 'device') {
       x.posToken = x.pos;
@@ -433,7 +434,7 @@ export function createHandler({ pool, config, log = () => {} }) {
       if (err.retryAfter) headers['Retry-After'] = String(err.retryAfter);
       else if (ERRORS[code].retry === 'auto' && status !== 500) headers['Retry-After'] = '2';
       if (status === 413) headers.Connection = 'close';
-      body = { error: code, message: ERRORS[code].ar, requestId: started.id, signal: started.signal, ...(c.field ? { field: c.field } : {}), ...(c.details ? { details: c.details } : {}) };
+      body = { error: code, message: ERRORS[code].ar, requestId: started.id, ...(c.field ? { field: c.field } : {}), ...(c.details ? { details: c.details } : {}) };
       // رمز الخطأ واسمه فقط: الرسالة والمكدس قد يحملان قيماً
       if (status === 500) log({ level: 'error', event: 'internal', request_id: started.id, code: String(err.code || err.name) });
     }

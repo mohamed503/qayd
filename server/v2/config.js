@@ -27,13 +27,15 @@ export function loadConfig(env) {
   if (typeof crypto.argon2 !== 'function') throw new Error('CONFIG_RUNTIME: Node with crypto.argon2 is required');
   const origin = new URL(env.QAYD_ORIGIN || 'about:blank').origin;
   if (!/^https?:\/\//.test(origin) || origin !== env.QAYD_ORIGIN) throw new Error('CONFIG_VALUE: QAYD_ORIGIN');
+  const hmacKey = secret('QAYD_HMAC_KEY', env.QAYD_HMAC_KEY);
+  const peppers = keyring(env, 'QAYD_PEPPER');
   const mfaKeys = keyring(env, 'QAYD_MFA_KEY', true);
   const hasAiKeys = Object.keys(env).some((k) => /^QAYD_AI_KEY_([1-9][0-9]{0,3})$/.test(k));
   const aiKeys = hasAiKeys ? keyring(env, 'QAYD_AI_KEY', true) : mfaKeys;
   return {
     origin,
-    hmacKey: secret('QAYD_HMAC_KEY', env.QAYD_HMAC_KEY),
-    peppers: keyring(env, 'QAYD_PEPPER'),
+    hmacKey,
+    peppers,
     mfaKeys,
     aiKeys,
     trustedProxies: integer('TRUSTED_PROXY_COUNT', env.TRUSTED_PROXY_COUNT, 0, 0, 5),

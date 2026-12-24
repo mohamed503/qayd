@@ -108,15 +108,28 @@ test('Drafts: جلب الأسماء المرجعية من قاعدة البيا�
   }, labels);
   assert.equal(preview.lines[0].item, 'زيت زيتون (1 لتر)');
 
+  const zeroStockLabels = await resolveAuthoritativeLabels({
+    pool: fakePool,
+    token: Buffer.alloc(32, 1),
+    companyId: '00000000-0000-4000-8000-000000000001',
+    commandType: 'sales.save',
+    payload: { branch: bId, warehouse: wId, lines: [{ variant: missingVId, qty: 1, price: 10 }] },
+  });
+  assert.equal(zeroStockLabels.variants[missingVId], undefined);
+  const zeroPreview = buildDraftPreview('sales.save', {
+    branch: bId, warehouse: wId, date: '2026-12-24', lines: [{ variant: missingVId, qty: 1, price: 10 }],
+  }, zeroStockLabels);
+  assert.equal(zeroPreview.lines[0].item, 'صنف رقم 1');
+
   await assert.rejects(
     () => resolveAuthoritativeLabels({
       pool: fakePool,
       token: Buffer.alloc(32, 1),
       companyId: '00000000-0000-4000-8000-000000000001',
       commandType: 'sales.save',
-      payload: { branch: bId, warehouse: wId, lines: [{ variant: missingVId, qty: 1, price: 10 }] },
+      payload: { branch: bId, warehouse: wId, customer: missingVId, lines: [{ variant: vId, qty: 1, price: 10 }] },
     }),
-    { code: 'ENTITY_NOT_FOUND', field: 'variant' },
+    { code: 'ENTITY_NOT_FOUND', field: 'customer' },
   );
 });
 
