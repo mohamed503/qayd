@@ -55,16 +55,13 @@ function readFileAsBase64(file) {
 registerPage('ai-assistant', async (container) => {
   const { companyId } = getState();
   const statusEl = h('p.qd-muted', {}, 'جارٍ تحميل حالة المساعد...');
-  const messagesEl = h('div.qd-ai-messages', {
-    style: 'display:flex;flex-direction:column;gap:10px;min-height:180px;max-height:520px;overflow:auto;padding:12px;border:1px solid var(--ds-border, #e2e8f0);border-radius:12px;background:var(--ds-surface, #fff);',
-  });
-  const inputEl = h('input.qd-input', {
+  const messagesEl = h('div.qd-ai-messages', {});
+  const inputEl = h('input.qd-input.qd-ai-input', {
     type: 'text',
     placeholder: 'اسأل مثلاً: كم بعنا اليوم؟ أو حضّر مسودة فاتورة أو أرفق صورة فاتورة...',
-    style: 'flex:1;min-width:180px;',
   });
   const sendBtn = h('button.qd-btn.qd-btn-primary', { type: 'submit' }, 'إرسال');
-  const helperNoteEl = h('p.qd-muted', { style: 'margin:6px 0 0;font-size:12px;min-height:18px;' }, '');
+  const helperNoteEl = h('p.qd-muted.qd-ai-helper-note', {}, '');
 
   let pendingInputMode = 'text';
   let pendingImage = null; // { name, mimeType, data }
@@ -72,10 +69,9 @@ registerPage('ai-assistant', async (container) => {
   let recognition = null;
   let isRecording = false;
 
-  const imagePillText = h('span', { style: 'font-size:13px;' }, '');
-  const clearImageBtn = h('button.qd-btn', {
+  const imagePillText = h('span.qd-ai-img-text', {}, '');
+  const clearImageBtn = h('button.qd-btn.qd-ai-btn-xs', {
     type: 'button',
-    style: 'padding:2px 8px;font-size:12px;',
     on: { click: () => {
       pendingImage = null;
       fileInput.value = '';
@@ -83,14 +79,12 @@ registerPage('ai-assistant', async (container) => {
       helperNoteEl.textContent = '';
     } },
   }, 'إزالة');
-  const imagePillWrap = h('div.qd-ai-image-pill', {
-    style: 'display:none;align-items:center;gap:8px;margin-top:8px;padding:6px 10px;border:1px solid var(--ds-border, #cbd5e1);border-radius:10px;background:var(--ds-bg-subtle, #f8fafc);flex-wrap:wrap;',
-  }, imagePillText, clearImageBtn);
+  const imagePillWrap = h('div.qd-ai-image-pill', {}, imagePillText, clearImageBtn);
 
   const fileInput = h('input', {
     type: 'file',
+    class: 'qd-ai-hidden',
     accept: ALLOWED_IMAGE_TYPES.join(','),
-    style: 'display:none;',
     on: { change: async () => {
       const f = fileInput.files && fileInput.files[0];
       if (!f) return;
@@ -174,16 +168,7 @@ registerPage('ai-assistant', async (container) => {
 
   function addBubble(role, text, meta) {
     const isUser = role === 'user';
-    const bubble = h('div', {
-      style: [
-        'max-width:85%',
-        'padding:10px 14px',
-        'border-radius:12px',
-        'line-height:1.6',
-        'white-space:pre-wrap',
-        isUser ? 'align-self:flex-start;background:var(--ds-primary, #0f766e);color:#fff;' : 'align-self:flex-end;background:var(--ds-bg-subtle, #f1f5f9);color:var(--ds-text, #0f172a);',
-      ].join(';'),
-    }, text, meta ? h('div', { style: 'font-size:12px;opacity:.75;margin-top:4px;' }, meta) : '');
+    const bubble = h(isUser ? 'div.qd-ai-bubble.qd-ai-bubble--user' : 'div.qd-ai-bubble.qd-ai-bubble--bot', {}, text, meta ? h('div.qd-ai-bubble-meta', {}, meta) : '');
     messagesEl.appendChild(bubble);
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
@@ -192,8 +177,8 @@ registerPage('ai-assistant', async (container) => {
     const p = proposal?.preview || {};
     const fields = Array.isArray(p.fields) ? p.fields : [];
     const lines = Array.isArray(p.lines) ? p.lines : [];
-    const feedback = h('p', { style: 'margin:8px 0 0;font-size:13px;font-weight:600;' }, '');
-    const actionsWrap = h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;' });
+    const feedback = h('p.qd-ai-draft-feedback', {}, '');
+    const actionsWrap = h('div.qd-ai-actions-row', {});
 
     const confirmBtn = h('button.qd-btn.qd-btn-primary', {
       type: 'button',
@@ -240,8 +225,8 @@ registerPage('ai-assistant', async (container) => {
     actionsWrap.appendChild(cancelBtn);
 
     const fieldList = fields.length
-      ? h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px 12px;margin:8px 0;' },
-        ...fields.map((f) => h('div', { style: 'font-size:13px;' },
+      ? h('div.qd-ai-field-grid', {},
+        ...fields.map((f) => h('div.qd-ai-field-item', {},
           h('span.qd-muted', {}, `${f.label}: `),
           h('strong', {}, String(f.value ?? '—')),
         )))
@@ -250,7 +235,7 @@ registerPage('ai-assistant', async (container) => {
     let linesTable = '';
     if (lines.length) {
       const isJournal = lines[0] && ('debit' in lines[0] || 'credit' in lines[0]);
-      linesTable = h('div', { style: 'overflow-x:auto;margin-top:8px;' },
+      linesTable = h('div.qd-table-wrap.qd-ai-lines-wrap', {},
         h('table.qd-table', {},
           h('thead', {}, h('tr', {}, ...(isJournal
             ? [h('th', {}, 'الحساب'), h('th', {}, 'مدين'), h('th', {}, 'دائن'), h('th', {}, 'بيان')]
@@ -262,13 +247,11 @@ registerPage('ai-assistant', async (container) => {
       );
     }
 
-    const card = h('div.qd-ai-draft-card', {
-      style: 'align-self:stretch;padding:12px 14px;border:1px solid var(--ds-primary, #0f766e);border-radius:12px;background:var(--ds-surface, #fff);',
-    },
-      h('h3', { style: 'margin:0 0 6px;font-size:15px;' }, p.title || 'معاينة مسودة'),
+    const card = h('div.qd-ai-draft-card', {},
+      h('h3.qd-ai-draft-title', {}, p.title || 'معاينة مسودة'),
       fieldList,
       linesTable,
-      h('p.qd-muted', { style: 'margin:8px 0 0;font-size:12px;' }, p.notice || 'سيُحفظ هذا الطلب كمسودة غير مرحَّلة للمراجعة والترحيل من شاشته.'),
+      h('p.qd-muted.qd-ai-draft-notice', {}, p.notice || 'سيُحفظ هذا الطلب كمسودة غير مرحَّلة للمراجعة والترحيل من شاشته.'),
       actionsWrap,
       feedback,
     );
@@ -276,8 +259,7 @@ registerPage('ai-assistant', async (container) => {
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
 
-  const form = h('form', {
-    style: 'display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center;',
+  const form = h('form.qd-ai-chat-form', {
     on: { submit: async (ev) => {
       ev.preventDefault();
       const q = inputEl.value.trim();
@@ -316,9 +298,9 @@ registerPage('ai-assistant', async (container) => {
     } },
   }, inputEl, voiceBtn, attachBtn, fileInput, sendBtn);
 
-  mount(container, h('div.qd-card', { style: 'max-width:860px;margin:0 auto;padding:18px;' },
-    h('h1', { style: 'margin:0 0 6px;' }, 'المساعد'),
-    h('p.qd-muted', { style: 'margin:0 0 12px;' }, 'يساعدك في قراءة بيانات متجرك، قراءة صور الفواتير، وتحضير المسودات لتراجعها وتؤكدها بنفسك — ولا يرحّل أي عملية تلقائياً.'),
+  mount(container, h('div.qd-card.qd-ai-card.qd-ai-card--wide', {},
+    h('h1.qd-ai-heading', {}, 'المساعد'),
+    h('p.qd-muted.qd-ai-subtitle', {}, 'يساعدك في قراءة بيانات متجرك، قراءة صور الفواتير، وتحضير المسودات لتراجعها وتؤكدها بنفسك — ولا يرحّل أي عملية تلقائياً.'),
     statusEl,
     messagesEl,
     imagePillWrap,
@@ -351,7 +333,7 @@ registerPage('ai-assistant', async (container) => {
 registerPage('ai-settings', async (container) => {
   const { companyId } = getState();
   if (!hasAny(['ai.settings.manage'])) {
-    mount(container, h('div.qd-card', { style: 'padding:18px;' },
+    mount(container, h('div.qd-card.qd-ai-card', {},
       h('h1', {}, 'إعدادات المساعد'),
       h('p.qd-muted', {}, 'هذه الشاشة خاصة بمالك الشركة فقط.'),
     ));
@@ -366,9 +348,9 @@ registerPage('ai-settings', async (container) => {
   );
   const modelIn = h('input.qd-input', { type: 'text', placeholder: 'اسم النموذج' });
   const baseUrlIn = h('input.qd-input', { type: 'url', placeholder: 'أدخل رابط الخادم هنا' });
-  const baseUrlWrap = h('label', { style: 'display:none;flex-direction:column;gap:4px;' }, h('span', {}, 'رابط الخادم المتوافق'), baseUrlIn);
+  const baseUrlWrap = h('label.qd-ai-field.qd-ai-hidden', {}, h('span', {}, 'رابط الخادم المتوافق'), baseUrlIn);
   const keyIn = h('input.qd-input', { type: 'password', autocomplete: 'new-password', placeholder: 'الصق مفتاح الربط هنا (يُشفَّر ولا يُعرض مجدداً)' });
-  const keyStateEl = h('span.qd-muted', { style: 'font-size:13px;' }, '');
+  const keyStateEl = h('span.qd-muted.qd-ai-key-state', {}, '');
   const limitIn = h('input.qd-input', { type: 'number', min: '1000', max: '10000000', step: '1000', value: '50000' });
   const enabledChk = h('input', { type: 'checkbox' });
   const voiceChk = h('input', { type: 'checkbox', checked: true });
@@ -382,11 +364,11 @@ registerPage('ai-settings', async (container) => {
   );
   const fbModelIn = h('input.qd-input', { type: 'text', placeholder: 'اسم النموذج الاحتياطي' });
   const fbBaseUrlIn = h('input.qd-input', { type: 'url', placeholder: 'أدخل رابط الخادم الاحتياطي هنا' });
-  const fbBaseUrlWrap = h('label', { style: 'display:none;flex-direction:column;gap:4px;' }, h('span', {}, 'رابط الخادم الاحتياطي'), fbBaseUrlIn);
+  const fbBaseUrlWrap = h('label.qd-ai-field.qd-ai-hidden', {}, h('span', {}, 'رابط الخادم الاحتياطي'), fbBaseUrlIn);
   const fbKeyIn = h('input.qd-input', { type: 'password', autocomplete: 'new-password', placeholder: 'الصق مفتاح المزوّد الاحتياطي (يُشفَّر ولا يُعرض مجدداً)' });
-  const fbKeyStateEl = h('span.qd-muted', { style: 'font-size:13px;' }, '');
-  const feedbackEl = h('p', { style: 'min-height:22px;margin:8px 0 0;' }, '');
-  const auditBox = h('div', { style: 'margin-top:20px;' });
+  const fbKeyStateEl = h('span.qd-muted.qd-ai-key-state', {}, '');
+  const feedbackEl = h('p.qd-ai-settings-feedback', {}, '');
+  const auditBox = h('div.qd-ai-audit-box', {});
 
   const fbTestBtn = h('button.qd-btn', {
     type: 'button',
@@ -435,16 +417,14 @@ registerPage('ai-settings', async (container) => {
     } },
   }, 'مسح المفتاح الاحتياطي');
 
-  const fallbackPanel = h('div.qd-ai-fallback-panel', {
-    style: 'display:none;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--ds-border, #e2e8f0);border-radius:10px;background:var(--ds-bg-subtle, #f8fafc);',
-  },
+  const fallbackPanel = h('div.qd-ai-fallback-panel.qd-ai-hidden', {},
     h('strong', {}, 'إعدادات المزوّد الاحتياطي'),
-    h('label', { style: 'display:flex;flex-direction:column;gap:4px;' }, h('span', {}, 'المزوّد الاحتياطي'), fbProviderSel),
-    h('label', { style: 'display:flex;flex-direction:column;gap:4px;' }, h('span', {}, 'نوع الباقة الاحتياطية'), fbTierSel),
-    h('label', { style: 'display:flex;flex-direction:column;gap:4px;' }, h('span', {}, 'النموذج الاحتياطي'), fbModelIn),
+    h('label.qd-ai-field', {}, h('span', {}, 'المزوّد الاحتياطي'), fbProviderSel),
+    h('label.qd-ai-field', {}, h('span', {}, 'نوع الباقة الاحتياطية'), fbTierSel),
+    h('label.qd-ai-field', {}, h('span', {}, 'النموذج الاحتياطي'), fbModelIn),
     fbBaseUrlWrap,
-    h('label', { style: 'display:flex;flex-direction:column;gap:4px;' }, h('span', {}, 'مفتاح الربط الاحتياطي'), fbKeyIn, fbKeyStateEl),
-    h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;' }, fbTestBtn, fbClearBtn),
+    h('label.qd-ai-field', {}, h('span', {}, 'مفتاح الربط الاحتياطي'), fbKeyIn, fbKeyStateEl),
+    h('div.qd-ai-btn-row', {}, fbTestBtn, fbClearBtn),
   );
 
   function syncProviderUi() {
@@ -515,10 +495,14 @@ registerPage('ai-settings', async (container) => {
     } },
   }, 'مسح المفتاح');
 
-  const form = h('form', {
-    style: 'display:flex;flex-direction:column;gap:12px;margin-top:12px;',
+  let saving = false;
+  const saveBtn = h('button.qd-btn.qd-btn-primary', { type: 'submit' }, 'حفظ الإعدادات');
+  const form = h('form.qd-ai-settings-form', {
     on: { submit: async (ev) => {
       ev.preventDefault();
+      if (saving) return;
+      saving = true;
+      saveBtn.disabled = true;
       feedbackEl.textContent = 'جارٍ حفظ الإعدادات...';
       const useFallback = routingSel.value !== 'single';
       try {
@@ -550,34 +534,37 @@ registerPage('ai-settings', async (container) => {
         feedbackEl.textContent = 'تم حفظ إعدادات المساعد بنجاح ✓';
       } catch (err) {
         feedbackEl.textContent = err?.message || 'تعذّر حفظ الإعدادات.';
+      } finally {
+        saving = false;
+        saveBtn.disabled = false;
       }
     } },
   },
-    h('label', { style: 'display:flex;flex-direction:column;gap:4px;' }, h('span', {}, 'المزوّد الأساسي'), providerSel),
-    h('label', { style: 'display:flex;flex-direction:column;gap:4px;' }, h('span', {}, 'نوع الباقة'), tierSel),
-    h('label', { style: 'display:flex;flex-direction:column;gap:4px;' }, h('span', {}, 'النموذج'), modelIn),
+    h('label.qd-ai-field', {}, h('span', {}, 'المزوّد الأساسي'), providerSel),
+    h('label.qd-ai-field', {}, h('span', {}, 'نوع الباقة'), tierSel),
+    h('label.qd-ai-field', {}, h('span', {}, 'النموذج'), modelIn),
     baseUrlWrap,
-    h('label', { style: 'display:flex;flex-direction:column;gap:4px;' },
+    h('label.qd-ai-field', {},
       h('span', {}, 'مفتاح الربط'),
       keyIn,
       keyStateEl,
     ),
-    h('label', { style: 'display:flex;flex-direction:column;gap:4px;' }, h('span', {}, 'طريقة توجيه الطلبات'), routingSel),
+    h('label.qd-ai-field', {}, h('span', {}, 'طريقة توجيه الطلبات'), routingSel),
     fallbackPanel,
-    h('label', { style: 'display:flex;flex-direction:column;gap:4px;' }, h('span', {}, 'الحد اليومي للاستهلاك'), limitIn),
-    h('label', { style: 'display:flex;align-items:center;gap:8px;' }, voiceChk, h('span', {}, 'تفعيل الإدخال الصوتي في شاشة المساعد')),
-    h('label', { style: 'display:flex;align-items:center;gap:8px;' }, enabledChk, h('span', {}, 'تفعيل المساعد لهذه الشركة')),
-    h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;' },
-      h('button.qd-btn.qd-btn-primary', { type: 'submit' }, 'حفظ الإعدادات'),
+    h('label.qd-ai-field', {}, h('span', {}, 'الحد اليومي للاستهلاك'), limitIn),
+    h('label.qd-ai-check', {}, voiceChk, h('span', {}, 'تفعيل الإدخال الصوتي في شاشة المساعد')),
+    h('label.qd-ai-check', {}, enabledChk, h('span', {}, 'تفعيل المساعد لهذه الشركة')),
+    h('div.qd-ai-btn-row', {},
+      saveBtn,
       testBtn,
       clearBtn,
     ),
     feedbackEl,
   );
 
-  mount(container, h('div.qd-card', { style: 'max-width:720px;margin:0 auto;padding:18px;' },
-    h('h1', { style: 'margin:0 0 6px;' }, 'إعدادات المساعد'),
-    h('p.qd-muted', { style: 'margin:0 0 8px;' }, 'لكل شركة مفتاح ربط خاص بها ومشفّر. بعد الحفظ لا يعود المفتاح للظهور في المتصفح أبداً.'),
+  mount(container, h('div.qd-card.qd-ai-card.qd-ai-card--settings', {},
+    h('h1.qd-ai-heading', {}, 'إعدادات المساعد'),
+    h('p.qd-muted.qd-ai-subtitle', {}, 'لكل شركة مفتاح ربط خاص بها ومشفّر. بعد الحفظ لا يعود المفتاح للظهور في المتصفح أبداً.'),
     noticeEl,
     form,
     auditBox,
@@ -617,8 +604,8 @@ registerPage('ai-settings', async (container) => {
     const items = logRes?.body?.items || [];
     if (items.length) {
       mount(auditBox, h('div', {},
-        h('h3', { style: 'margin:12px 0 8px;' }, 'آخر استخدامات المساعد'),
-        h('div', { style: 'overflow-x:auto;' },
+        h('h3.qd-ai-audit-title', {}, 'آخر استخدامات المساعد'),
+        h('div.qd-table-wrap', {},
           h('table.qd-table', {},
             h('thead', {}, h('tr', {},
               h('th', {}, 'السؤال'),

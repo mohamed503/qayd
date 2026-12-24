@@ -45,11 +45,33 @@ export function validateImageAttachment(image) {
     err.code = 'AI_IMAGE_TOO_LARGE';
     throw err;
   }
+  // فحص البصمة الثنائية الفعلية (Magic Bytes) لمنع تمرير ملفات غير صورية بامتداد مزيف
+  const head = Buffer.from(raw.slice(0, 24), 'base64');
+  const isJpeg = head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+  const isPng = head.length >= 8
+    && head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47
+    && head[4] === 0x0d && head[5] === 0x0a && head[6] === 0x1a && head[7] === 0x0a;
+  const isWebp = head.length >= 12
+    && head[0] === 0x52 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x46
+    && head[8] === 0x57 && head[9] === 0x45 && head[10] === 0x42 && head[11] === 0x50;
+  const validMagic = (mimeType === 'image/jpeg' && isJpeg)
+    || (mimeType === 'image/png' && isPng)
+    || (mimeType === 'image/webp' && isWebp);
+  if (!validMagic) {
+    const err = new Error('AI_IMAGE_INVALID');
+    err.code = 'AI_IMAGE_INVALID';
+    throw err;
+  }
   return { mimeType, data: raw, bytes: approxBytes };
 }
 
-async function fetchJson(url, init, fetchImpl = globalThis.fetch) {
+async function fetchJson(url, init, fetchImpl = globalThis.fetch, externalSignal = null) {
   const ctrl = new AbortController();
+  const onAbort = () => ctrl.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) ctrl.abort();
+    else externalSignal.addEventListener('abort', onAbort, { once: true });
+  }
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
     const res = await fetchImpl(url, { ...init, redirect: 'manual', signal: ctrl.signal });
@@ -77,6 +99,7 @@ async function fetchJson(url, init, fetchImpl = globalThis.fetch) {
     throw e;
   } finally {
     clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener('abort', onAbort);
   }
 }
 
@@ -174,7 +197,7 @@ export async function resolveSafeBaseUrl(raw, lookupImpl = dns.lookup) {
   return { url: clean, pinnedAddress: records[0].address, pinnedFamily: records[0].family };
 }
 
-export async function callProvider({ provider, model, baseUrl, apiKey, system, userMessage, image = null, maxTokens = 600, fetchImpl = globalThis.fetch, lookupImpl = dns.lookup }) {
+export async function callProvider({ provider, model, baseUrl, apiKey, system, userMessage, image = null, maxTokens = 600, fetchImpl = globalThis.fetch, lookupImpl = dns.lookup, signal = null }) {
   const m = model || DEFAULT_MODELS[provider] || DEFAULT_MODELS.gemini;
   const img = image ? validateImageAttachment(image) : null;
 
@@ -193,7 +216,7 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
         contents: [{ role: 'user', parts }],
         generationConfig: { temperature: 0, maxOutputTokens: maxTokens },
       }),
-    }, fetchImpl);
+    }, fetchImpl, signal);
     const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim() || '';
     const usage = data.usageMetadata || {};
     return {
@@ -232,7 +255,7 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
           { role: 'user', content: userContent },
         ],
       }),
-    }, fetchImpl);
+    }, fetchImpl, signal);
     const text = data.choices?.[0]?.message?.content?.trim() || '';
     const usage = data.usage || {};
     return {
@@ -263,7 +286,7 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
         system,
         messages: [{ role: 'user', content: userContent }],
       }),
-    }, fetchImpl);
+    }, fetchImpl, signal);
     const text = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('').trim();
     const usage = data.usage || {};
     return {
@@ -278,7 +301,7 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
   throw err;
 }
 
-export async function testProviderConnection({ provider, model, baseUrl, apiKey, fetchImpl = globalThis.fetch, lookupImpl = dns.lookup }) {
+export async function testProviderConnection({ provider, model, baseUrl, apiKey, fetchImpl = globalThis.fetch, lookupImpl = dns.lookup, signal = null }) {
   const res = await callProvider({
     provider,
     model,
@@ -289,6 +312,7 @@ export async function testProviderConnection({ provider, model, baseUrl, apiKey,
     maxTokens: 16,
     fetchImpl,
     lookupImpl,
+    signal,
   });
   return { ok: true, reply: res.text.slice(0, 40), tokensIn: res.tokensIn, tokensOut: res.tokensOut };
 }
