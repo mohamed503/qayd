@@ -26,7 +26,7 @@ test('Images: يتحقق من Magic Bytes للصور (JPEG/PNG/WebP) ويرفض 
   const pngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
   const jpgB64 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]).toString('base64');
   const webpB64 = Buffer.from('RIFF\x1a\x00\x00\x00WEBPVP8 ', 'latin1').toString('base64');
-  const htmlB64 = Buffer.from('&lt;html&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;/html&gt;', 'utf8').toString('base64');
+  const htmlB64 = Buffer.from('<html><script>alert(1)</script></html>', 'utf8').toString('base64');
 
   assert.equal(validateImageAttachment({ mimeType: 'image/png', data: pngB64 }).mimeType, 'image/png');
   assert.equal(validateImageAttachment({ mimeType: 'image/jpeg', data: jpgB64 }).mimeType, 'image/jpeg');
