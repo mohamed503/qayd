@@ -1,6 +1,7 @@
 // محرّك مقترحات المسودات في المساعد الذكي (AI-2):
 // تحضير مقترح مسودة ← معاينة عربية واضحة ← تأكيد بشري ← تنفيذ الأمر المسموح فقط عبر app.run_command (UUIDv7).
 import crypto from 'node:crypto';
+import { COMPANY_READS, readSql } from '../authz/registry.js';
 import { withCompanyContext } from '../db/context.js';
 import { assertAllowedDraftCommand, assertDraftPrepTool } from './guardrails.js';
 
@@ -391,6 +392,125 @@ export function buildDraftPreview(commandType, payload, labels = {}) {
   };
 }
 
+async function lookupEntityNames(client, path, targetIds, filterPrefix = [], formatRow = (r) => r.name || r.label || r.code) {
+  const wanted = new Set([...targetIds].filter(Boolean).map((id) => String(id).toLowerCase()));
+  const found = new Map();
+  if (!wanted.size) return { found, complete: true };
+  const r = COMPANY_READS[path];
+  if (!r) return { found, complete: false };
+
+  let after = null;
+  let complete = false;
+  for (let page = 0; page < 20; page++) {
+    const params = [...filterPrefix, after];
+    const { rows } = await client.query(readSql(r), params);
+    const hasMore = rows.length > (r.page || 100);
+    const slice = hasMore ? rows.slice(0, r.page || 100) : rows;
+    for (const row of slice) {
+      const id = row?.id ? String(row.id).toLowerCase() : null;
+      if (id && wanted.has(id)) {
+        const display = formatRow(row);
+        if (display) found.set(id, String(display));
+      }
+    }
+    if (found.size >= wanted.size) { complete = true; break; }
+    if (!hasMore || !slice.length) { complete = true; break; }
+    after = slice[slice.length - 1].id;
+  }
+  return { found, complete };
+}
+
+/** جلب الأسماء المرجعية من قاعدة البيانات مباشرةً بناءً على الـ UUIDs المعتمدة (منع تضليل _labels من النموذج). */
+export async function resolveAuthoritativeLabels({ pool, token, companyId, commandType, payload }) {
+  const labels = { variants: {}, accounts: {} };
+  const needBranch = Boolean(payload.branch);
+  const needWarehouse = Boolean(payload.warehouse);
+  const needParties = [payload.customer, payload.supplier].filter(Boolean);
+  const needAccounts = [
+    ...(payload.parent ? [payload.parent] : []),
+    ...((commandType === 'journal.save_draft' ? payload.lines : []) || []).map((l) => l.account).filter(Boolean),
+  ];
+  const needVariants = (commandType === 'sales.save' || commandType === 'purchases.save' || commandType === 'po.save')
+    ? (payload.lines || []).map((l) => l.variant).filter(Boolean)
+    : [];
+
+  if (!needBranch && !needWarehouse && !needParties.length && !needAccounts.length && !needVariants.length) {
+    return labels;
+  }
+
+  return withCompanyContext(pool, { token, companyId, readOnly: true }, async (client) => {
+    const safeLookup = async (path, ids, prefix, fmt) => {
+      try {
+        return await lookupEntityNames(client, path, ids, prefix, fmt);
+      } catch (e) {
+        if (e?.code === '42501') return { found: new Map(), complete: false };
+        throw e;
+      }
+    };
+
+    const failMissing = (field) => {
+      const err = new Error(`ENTITY_NOT_FOUND:${field}`);
+      err.code = 'ENTITY_NOT_FOUND';
+      err.field = field;
+      throw err;
+    };
+
+    if (needBranch) {
+      const res = await safeLookup('/api/v2/companies/{id}/branches', [payload.branch]);
+      const name = res.found.get(payload.branch.toLowerCase());
+      if (name) labels.branch = name;
+      else if (res.complete) failMissing('branch');
+    }
+    if (needWarehouse) {
+      const res = await safeLookup('/api/v2/companies/{id}/warehouses', [payload.warehouse]);
+      const name = res.found.get(payload.warehouse.toLowerCase());
+      if (name) labels.warehouse = name;
+      else if (res.complete) failMissing('warehouse');
+    }
+    if (needParties.length) {
+      const res = await safeLookup('/api/v2/companies/{id}/parties', needParties, [null]);
+      if (payload.customer) {
+        const name = res.found.get(payload.customer.toLowerCase());
+        if (name) labels.customer = name;
+        else if (res.complete) failMissing('customer');
+      }
+      if (payload.supplier) {
+        const name = res.found.get(payload.supplier.toLowerCase());
+        if (name) labels.supplier = name;
+        else if (res.complete) failMissing('supplier');
+      }
+    }
+    if (needAccounts.length) {
+      const res = await safeLookup('/api/v2/companies/{id}/accounts', needAccounts);
+      if (payload.parent) {
+        const name = res.found.get(payload.parent.toLowerCase());
+        if (name) labels.parent = name;
+        else if (res.complete) failMissing('parent');
+      }
+      for (const l of (payload.lines || [])) {
+        if (!l.account) continue;
+        const name = res.found.get(l.account.toLowerCase());
+        if (name) labels.accounts[l.account] = name;
+        else if (res.complete) failMissing('account');
+      }
+    }
+    if (needVariants.length) {
+      const res = await safeLookup(
+        '/api/v2/companies/{id}/stock-balances',
+        needVariants,
+        [null, null],
+        (row) => (row.label && row.label !== row.name ? `${row.name} (${row.label})` : (row.name || row.label || row.code)),
+      );
+      for (const l of (payload.lines || [])) {
+        const name = res.found.get(l.variant.toLowerCase());
+        if (name) labels.variants[l.variant] = name;
+        else if (res.complete) failMissing('variant');
+      }
+    }
+    return labels;
+  });
+}
+
 export async function createDraftProposal({ pool, token, companyId, toolName, args = {} }) {
   let prepared;
   try {
@@ -404,6 +524,32 @@ export async function createDraftProposal({ pool, token, companyId, toolName, ar
       field: e?.field || null,
       message: 'بعض البيانات المطلوبة لتحضير المسودة ناقصة أو غير صالحة.',
     };
+  }
+
+  // استبدال أي _labels قادمة من النموذج بالأسماء الرسمية من قاعدة البيانات والتحقق من وجود المعرّفات
+  try {
+    const authoritativeLabels = await resolveAuthoritativeLabels({
+      pool,
+      token,
+      companyId,
+      commandType: prepared.commandType,
+      payload: prepared.payload,
+    });
+    prepared.preview = buildDraftPreview(prepared.commandType, prepared.payload, authoritativeLabels);
+  } catch (e) {
+    if (e?.code === 'ENTITY_NOT_FOUND') {
+      return {
+        tool: toolName,
+        ok: false,
+        error: 'ENTITY_NOT_FOUND',
+        field: e.field || null,
+        message: 'أحد العناصر المختارة غير موجود في بيانات الشركة.',
+      };
+    }
+    if (e?.code === '42501' || /denied|forbidden/i.test(String(e?.message || ''))) {
+      return { tool: toolName, ok: false, denied: true, status: 403, error: 'PERMISSION_DENIED' };
+    }
+    throw e;
   }
 
   const proposalId = newUuidV7();

@@ -2,6 +2,8 @@
 // يقبل Gemini وChatGPT (OpenAI) وClaude (Anthropic) سواء مجاني أو مدفوع،
 // إضافةً إلى أي خادم متوافق مع واجهة OpenAI (مثل Ollama أو OpenRouter أو Groq)،
 // مع دعم تمرير صور الفواتير والإيصالات للنماذج الداعمة للرؤية — اتصال HTTP مباشر بصفر تبعيات.
+import dns from 'node:dns/promises';
+import net from 'node:net';
 
 export const DEFAULT_MODELS = {
   gemini: 'gemini-2.5-flash',
@@ -50,7 +52,12 @@ async function fetchJson(url, init, fetchImpl = globalThis.fetch) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    const res = await fetchImpl(url, { ...init, signal: ctrl.signal });
+    const res = await fetchImpl(url, { ...init, redirect: 'manual', signal: ctrl.signal });
+    if (res.status >= 300 && res.status < 400) {
+      const err = new Error('AI_REDIRECT_BLOCKED');
+      err.code = 'AI_BASE_URL_BLOCKED';
+      throw err;
+    }
     const text = await res.text();
     let json = {};
     try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text.slice(0, 200) }; }
@@ -73,6 +80,42 @@ async function fetchJson(url, init, fetchImpl = globalThis.fetch) {
   }
 }
 
+function decodeMappedIpv4(h) {
+  if (!h.startsWith('::ffff:')) return null;
+  const rest = h.slice(7);
+  if (net.isIPv4(rest)) return rest;
+  // تطبيع الصيغة الست عشرية التي ينتجها new URL مثل ::ffff:7f00:1
+  const m = rest.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+  if (!m) return null;
+  const hi = parseInt(m[1], 16);
+  const lo = parseInt(m[2], 16);
+  return `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+}
+
+function isLocalOllamaAllowed(port) {
+  if (String(port) !== '11434') return false;
+  if (process.env.QAYD_AI_ALLOW_LOCAL_OLLAMA === '1') return true;
+  if (process.env.QAYD_AI_ALLOW_LOCAL_OLLAMA === '0') return false;
+  // في الإنتاج يُحظر منفذ Ollama المحلي افتراضياً ما لم يُفعَّل صراحةً بـ QAYD_AI_ALLOW_LOCAL_OLLAMA=1
+  return process.env.NODE_ENV !== 'production';
+}
+
+export function isBlockedIp(ip, port) {
+  const h = String(ip || '').replace(/^\[|\]$/g, '').toLowerCase();
+  if (!h) return true;
+  const v4 = decodeMappedIpv4(h) || (net.isIPv4(h) ? h : null);
+  if (v4) {
+    if (/^127\./.test(v4)) return !isLocalOllamaAllowed(port);
+    if (/^(10\.|169\.254\.|192\.168\.|0\.)/.test(v4)) return true;
+    if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(v4)) return true;
+    if (/^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(v4)) return true;
+    return false;
+  }
+  if (h === '::1') return !isLocalOllamaAllowed(port);
+  if (h === '::' || /^(fc|fd|fe[89ab])[0-9a-f]{0,2}:/.test(h)) return true;
+  return false;
+}
+
 function isBlockedHost(host, port) {
   const h = host.replace(/^\[|\]$/g, '').toLowerCase();
   if (!h) return true;
@@ -85,17 +128,8 @@ function isBlockedHost(host, port) {
     || h.endsWith('.internal')
     || h.endsWith('.local')
   ) return true;
-  // السماح فقط لمنفذ Ollama المحلي 11434 على loopback، وحظر بقية المنافذ المحلية (PostgreSQL/Redis/API)
-  if (h === 'localhost' || h === '::1' || /^127\./.test(h)) {
-    return port !== '11434';
-  }
-  // حظر IPv4 الخاصة وLink-Local وCGNAT وIPv4-mapped IPv6
-  const v4 = h.startsWith('::ffff:') ? h.slice(7) : h;
-  if (/^(10\.|169\.254\.|192\.168\.|0\.)/.test(v4)) return true;
-  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(v4)) return true;
-  if (/^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(v4)) return true;
-  // حظر IPv6 الخاصة وLink-Local وEC2 metadata
-  if (/^(fc|fd|fe[89ab])[0-9a-f]{0,2}:/.test(h)) return true;
+  if (h === 'localhost') return !isLocalOllamaAllowed(port);
+  if (net.isIP(h) || h.startsWith('::ffff:')) return isBlockedIp(h, port);
   return false;
 }
 
@@ -113,7 +147,34 @@ export function validateBaseUrl(raw) {
   return u.origin + u.pathname.replace(/\/+$/, '');
 }
 
-export async function callProvider({ provider, model, baseUrl, apiKey, system, userMessage, image = null, maxTokens = 600, fetchImpl = globalThis.fetch }) {
+export async function resolveSafeBaseUrl(raw, lookupImpl = dns.lookup) {
+  const clean = validateBaseUrl(raw);
+  const u = new URL(clean);
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(host) || host.toLowerCase().startsWith('::ffff:')) {
+    if (isBlockedIp(host, u.port)) {
+      const err = new Error('AI_BASE_URL_BLOCKED'); err.code = 'AI_BASE_URL_BLOCKED'; throw err;
+    }
+    return { url: clean, pinnedAddress: host };
+  }
+  let records;
+  try {
+    records = await lookupImpl(host, { all: true, verbatim: true });
+  } catch {
+    const err = new Error('AI_BASE_URL_DNS_FAILED'); err.code = 'AI_BASE_URL_DNS_FAILED'; throw err;
+  }
+  if (!Array.isArray(records) || !records.length) {
+    const err = new Error('AI_BASE_URL_DNS_FAILED'); err.code = 'AI_BASE_URL_DNS_FAILED'; throw err;
+  }
+  for (const rec of records) {
+    if (isBlockedIp(rec.address, u.port)) {
+      const err = new Error('AI_BASE_URL_BLOCKED'); err.code = 'AI_BASE_URL_BLOCKED'; throw err;
+    }
+  }
+  return { url: clean, pinnedAddress: records[0].address, pinnedFamily: records[0].family };
+}
+
+export async function callProvider({ provider, model, baseUrl, apiKey, system, userMessage, image = null, maxTokens = 600, fetchImpl = globalThis.fetch, lookupImpl = dns.lookup }) {
   const m = model || DEFAULT_MODELS[provider] || DEFAULT_MODELS.gemini;
   const img = image ? validateImageAttachment(image) : null;
 
@@ -145,7 +206,7 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
   if (provider === 'openai' || provider === 'openai_compat') {
     const root = provider === 'openai'
       ? 'https://api.openai.com/v1'
-      : validateBaseUrl(baseUrl);
+      : (await resolveSafeBaseUrl(baseUrl, lookupImpl)).url;
     if (!root) {
       const err = new Error('AI_BASE_URL_REQUIRED');
       err.code = 'AI_BASE_URL_REQUIRED';
@@ -217,7 +278,7 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
   throw err;
 }
 
-export async function testProviderConnection({ provider, model, baseUrl, apiKey, fetchImpl = globalThis.fetch }) {
+export async function testProviderConnection({ provider, model, baseUrl, apiKey, fetchImpl = globalThis.fetch, lookupImpl = dns.lookup }) {
   const res = await callProvider({
     provider,
     model,
@@ -227,6 +288,7 @@ export async function testProviderConnection({ provider, model, baseUrl, apiKey,
     userMessage: 'اختبار الاتصال',
     maxTokens: 16,
     fetchImpl,
+    lookupImpl,
   });
   return { ok: true, reply: res.text.slice(0, 40), tokensIn: res.tokensIn, tokensOut: res.tokensOut };
 }

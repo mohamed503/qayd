@@ -120,9 +120,14 @@ class Terminal {
     const r = await command(posCommandPath(type), payload, { intent: `pos:${type}:${JSON.stringify(payload).length}` });
     if (r.ok) return { result: r.result?.result || r.result || {} };
     if (r.unknown) {
+      let resolved = null;
       await openDialog((panel, close) => mount(panel, [h('h2', {}, 'نتيجة غير معروفة'),
-        unknownOutcomeNotice(r.retry, { onSuccess: () => { toast('تمّت العملية.'); close(); }, onError: (e) => { toast(posError(e), { kind: 'error' }); close(); } }),
+        unknownOutcomeNotice(r.retry, {
+          onSuccess: (res) => { resolved = res?.result || res || {}; toast('تمّت العملية.'); close(); },
+          onError: (e) => { toast(posError(e), { kind: 'error' }); close(); },
+        }),
         h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close() } }, 'إغلاق'))]));
+      if (resolved) return { result: resolved, recovered: true };
       return { unknown: true };
     }
     if (r.error?.code === 'PIN_REQUIRED') this.locked();
