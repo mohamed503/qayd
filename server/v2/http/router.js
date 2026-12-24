@@ -394,6 +394,7 @@ export function createHandler({ pool, config, log = () => {} }) {
       'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer', 'X-Request-Id': started.id };
     let status = 200;
     let body = { ok: true };
+    let serialized = null;
     let code = null;
     try {
       const reqAbort = new AbortController();
@@ -419,11 +420,13 @@ export function createHandler({ pool, config, log = () => {} }) {
       else if (out.clearOperator) cookies.push(operatorCookie(null));
       if (cookies.length) headers['Set-Cookie'] = cookies;
       if (out.etag) {
-        headers.ETag = `"${crypto.createHash('sha256').update(JSON.stringify(body)).digest('base64url')}"`;
+        serialized = JSON.stringify(body);
+        headers.ETag = `"${crypto.createHash('sha256').update(serialized).digest('base64url')}"`;
         headers['Cache-Control'] = 'private, no-cache';
         if (req.headers['if-none-match'] === headers.ETag) status = 304;
       }
     } catch (err) {
+      serialized = null;
       const c = classify(err, { command: started.command === true });
       code = c.code;
       status = ERRORS[code].status;
@@ -434,7 +437,7 @@ export function createHandler({ pool, config, log = () => {} }) {
       // رمز الخطأ واسمه فقط: الرسالة والمكدس قد يحملان قيماً
       if (status === 500) log({ level: 'error', event: 'internal', request_id: started.id, code: String(err.code || err.name) });
     }
-    const text = status === 304 ? '' : JSON.stringify(body);
+    const text = status === 304 ? '' : (serialized ?? JSON.stringify(body));
     if (status !== 304) headers['Content-Length'] = Buffer.byteLength(text);
     res.writeHead(status, headers);
     res.end(text);
