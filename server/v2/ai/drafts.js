@@ -265,7 +265,17 @@ export function normalizeAndValidateDraft(toolName, rawArgs = {}) {
     });
   } else if (commandType === 'finance.save_draft') {
     const kind = reqOneOf(a.kind, 'kind', ['receipt', 'disbursement', 'account_receipt', 'account_disbursement', 'expense']);
-    const body = a.body && typeof a.body === 'object' && !Array.isArray(a.body) ? a.body : {};
+    const rawBody = a.body && typeof a.body === 'object' && !Array.isArray(a.body) ? a.body : {};
+    const ALLOWED_FINANCE_BODY_KEYS = new Set([
+      'amount', 'net', 'treasury', 'party', 'account', 'expense_account',
+      'description', 'reason', 'reference', 'currency', 'rate', 'tax',
+      'discount', 'payment_method', 'settlement', 'role', 'splits', 'note', 'cheque_no', 'due_date', 'lines',
+    ]);
+    const body = {};
+    for (const [k, v] of Object.entries(rawBody)) {
+      if (!ALLOWED_FINANCE_BODY_KEYS.has(k)) invalid(`body.${k}`);
+      if (v !== undefined && v !== null && v !== '') body[k] = v;
+    }
     if (JSON.stringify(body).length > 16000) invalid('body');
     validated = cleanUndef({
       kind,

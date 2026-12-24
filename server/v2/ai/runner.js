@@ -205,7 +205,7 @@ export async function askAssistant({
     provider: cfg.provider,
     model: cfg.model,
     baseUrl: cfg.base_url,
-    apiKey: cfg.api_key_enc ? decryptApiKey(config.mfaKeys, cfg.api_key_enc) : '',
+    apiKey: cfg.api_key_enc ? decryptApiKey((config.aiKeys || config.mfaKeys), cfg.api_key_enc) : '',
   };
   const fallbackTarget = hasFallbackConfigured(cfg)
     ? {
@@ -213,7 +213,7 @@ export async function askAssistant({
       provider: cfg.fallback_provider,
       model: cfg.fallback_model,
       baseUrl: cfg.fallback_base_url,
-      apiKey: cfg.fallback_api_key_enc ? decryptApiKey(config.mfaKeys, cfg.fallback_api_key_enc) : '',
+      apiKey: cfg.fallback_api_key_enc ? decryptApiKey((config.aiKeys || config.mfaKeys), cfg.fallback_api_key_enc) : '',
     }
     : null;
 

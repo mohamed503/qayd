@@ -7,13 +7,16 @@ const ALLOWED_ATTRS = new Set([
   'draggable', 'list',
 ]);
 const BOOL_PROPS = new Set(['checked', 'disabled', 'required', 'readOnly', 'selected', 'multiple', 'autofocus']);
+const SAFE_URL_RE = /^(#|\/|https?:\/\/|mailto:|tel:|whatsapp:\/\/send\?|blob:|data:image\/(png|jpeg|webp|gif);base64,)/i;
 
 function setAttr(el, key, value) {
   if (value === null || value === undefined || value === false) return;
   if (key === 'readonly') { el.readOnly = Boolean(value); return; }
   if (BOOL_PROPS.has(key)) { el[key] = Boolean(value); return; }
   if (key.startsWith('data-') || key.startsWith('aria-') || ALLOWED_ATTRS.has(key)) {
-    el.setAttribute(key, value === true ? '' : String(value));
+    const str = value === true ? '' : String(value);
+    if ((key === 'href' || key === 'src') && str && !SAFE_URL_RE.test(str.trim())) return;
+    el.setAttribute(key, str);
   }
   // سمة غير معروفة (مثل style أو on* نصياً): تُتجاهل بصمت عمداً، لا تُكتب أبداً.
 }

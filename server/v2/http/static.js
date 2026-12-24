@@ -63,7 +63,7 @@ function resolveTarget(pathname) {
 }
 
 /** يقدّم طلب GET/HEAD خارج /api/. يرمي StaticError(404) على أي رفض أو عدم وجود. */
-export function serveStatic(req, res, pathname) {
+export function serveStatic(req, res, pathname, { https = false } = {}) {
   const target = resolveTarget(pathname);
   if (!target) throw new StaticError(404);
   let real;
@@ -92,6 +92,8 @@ export function serveStatic(req, res, pathname) {
     'Content-Type': mime,
     'Content-Security-Policy': CSP,
     'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    ...(https ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
     'Referrer-Policy': 'no-referrer',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
     'Cross-Origin-Opener-Policy': 'same-origin',
@@ -109,9 +111,9 @@ export function serveStatic(req, res, pathname) {
 }
 
 /** يُستدعى من المستمع لأي GET/HEAD خارج /api/؛ لا يرمي، يكتب الرد (200/304/404) بنفسه. */
-export function handleStatic(req, res, pathname, requestId) {
+export function handleStatic(req, res, pathname, requestId, opts = {}) {
   try {
-    serveStatic(req, res, pathname);
+    serveStatic(req, res, pathname, opts);
   } catch {
     const body = JSON.stringify({ error: 'NOT_FOUND', message: ERRORS.NOT_FOUND.ar, requestId });
     res.writeHead(404, {

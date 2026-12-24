@@ -1,3 +1,4 @@
+
 // مسارات v2 المعلنة. مسار بلا صف لا يعمل (R3-02 §10).
 import crypto from 'node:crypto';
 import { AuthService } from '../auth/service.js';
@@ -14,6 +15,7 @@ import { handleStatic } from './static.js';
 import { askAssistant } from '../ai/runner.js';
 import { cancelDraftProposal, confirmDraftProposal } from '../ai/drafts.js';
 import { decryptApiKey, encryptApiKey } from '../ai/crypto.js';
+import { checkAiRateLimit } from '../ai/rate-limit.js';
 import { testProviderConnection } from '../ai/providers.js';
 function newOpId() {
   const b = crypto.randomBytes(16);
@@ -172,17 +174,22 @@ export const ROUTES = [
     image: (v) => (v && typeof v === 'object' && !Array.isArray(v)
       ? { mimeType: String(v.mimeType || '').trim().slice(0, 40), data: String(v.data || '') }
       : undefined),
-  }, async (s, x) => ({
-    body: await askAssistant({
-      pool: s.pool,
-      config: x.config,
-      token: x.session,
-      companyId: x.params.id,
-      question: x.body.question,
-      inputMode: x.body.input_mode,
-      image: x.body.image || null,
-    }),
-  })],
+  }, async (s, x) => {
+    const rl = checkAiRateLimit(`ask:${x.params.id}`, 20, 60_000);
+    if (!rl.ok) return { status: 429, retryAfter: rl.retryAfter, body: { ok: false, error: 'AI_RATE_LIMITED', message: 'تم تجاوز الحد المؤقت لطلبات المساعد. حاول بعد قليل.' } };
+    return {
+      body: await askAssistant({
+        pool: s.pool,
+        config: x.config,
+        token: x.session,
+        companyId: x.params.id,
+        question: x.body.question,
+        inputMode: x.body.input_mode,
+        image: x.body.image || null,
+        signal: x.signal,
+      }),
+    };
+  }],
   // المساعد الذكي (AI-2): تأكيد أو إلغاء مقترح مسودة بعد المعاينة البشرية فقط (يمر عبر app.run_command)
   ['POST', '/api/v2/companies/{id}/ai/drafts/{proposal}/confirm', 'session', {
     operationId: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim()),
@@ -231,8 +238,9 @@ export const ROUTES = [
     operationId: (v) => (typeof v === 'string' && UUID.test(v) ? v : undefined),
   }, async (s, x) => {
     const b = x.body;
-    const api_key_enc = b.api_key ? encryptApiKey(x.config.mfaKeys, b.api_key) : undefined;
-    const fallback_api_key_enc = b.fallback_api_key ? encryptApiKey(x.config.mfaKeys, b.fallback_api_key) : undefined;
+    const aiKeyring = x.config.aiKeys || x.config.mfaKeys;
+    const api_key_enc = b.api_key ? encryptApiKey(aiKeyring, b.api_key) : undefined;
+    const fallback_api_key_enc = b.fallback_api_key ? encryptApiKey(aiKeyring, b.fallback_api_key) : undefined;
     const payload = {
       provider: b.provider,
       plan_tier: b.plan_tier,
@@ -263,14 +271,14 @@ export const ROUTES = [
     target: (v) => (v === 'fallback' ? 'fallback' : 'primary'),
   }, async (s, x) => {
     const b = x.body;
-    // فحص صلاحية المالك (ai.settings.manage) قبل أي فك تشفير أو اتصال خارجي
-    // تفرض الدالة app_private.require('ai.settings.manage', NULL) وترفض غير المالك بـ 403
-    await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true }, (c) =>
-      c.query('SELECT 1 FROM app.list_ai_audit_log(NULL) LIMIT 1'));
+    const rl = checkAiRateLimit(`test:${x.params.id}`, 10, 60_000);
+    if (!rl.ok) return { status: 429, retryAfter: rl.retryAfter, body: { ok: false, error: 'AI_RATE_LIMITED', message: 'تم تجاوز الحد المؤقت لاختبار الاتصال. حاول بعد قليل.' } };
+    // معاملة واحدة ذرية تفرض ai.settings.manage وتجلب الإعدادات المشفرة (إغلاق TOCTOU)
+    const { rows } = await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true }, (c) =>
+      c.query('SELECT * FROM app.ai_test_config()'));
 
     let apiKey = b.api_key || '';
     if (!apiKey) {
-      const { rows } = await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true }, (c) => c.query('SELECT * FROM app.ai_runtime_config()'));
       const saved = rows[0];
       const savedEnc = b.target === 'fallback' ? saved?.fallback_api_key_enc : saved?.api_key_enc;
       const savedProvider = b.target === 'fallback' ? saved?.fallback_provider : saved?.provider;
@@ -280,11 +288,11 @@ export const ROUTES = [
         if (b.provider !== savedProvider || String(b.base_url || '') !== String(savedBaseUrl || '')) {
           return { status: 422, body: { ok: false, error: 'KEY_TARGET_MISMATCH', message: 'لأمان مفتاحك، أدخل المفتاح يدوياً عند تغيير المزوّد أو رابط الخادم.' } };
         }
-        apiKey = decryptApiKey(x.config.mfaKeys, savedEnc);
+        apiKey = decryptApiKey(x.config.aiKeys || x.config.mfaKeys, savedEnc);
       }
     }
     try {
-      const r = await testProviderConnection({ provider: b.provider, model: b.model, baseUrl: b.base_url, apiKey });
+      const r = await testProviderConnection({ provider: b.provider, model: b.model, baseUrl: b.base_url, apiKey, signal: x.signal });
       return { body: r };
     } catch (e) {
       const code = e?.code || 'AI_PROVIDER_ERROR';
@@ -377,18 +385,29 @@ export function createHandler({ pool, config, log = () => {} }) {
     const url = new URL(req.url, 'http://x');
     // الواجهة الجديدة: GET/HEAD خارج /api/ يخرج هنا قبل أي بحث في ROUTES، ولا يلمس رؤوس /api ولا منطقها.
     if ((req.method === 'GET' || req.method === 'HEAD') && !url.pathname.startsWith('/api/')) {
-      handleStatic(req, res, url.pathname, crypto.randomUUID());
+      handleStatic(req, res, url.pathname, crypto.randomUUID(), { https: config.origin.startsWith('https://') });
       return;
     }
     const started = { id: crypto.randomUUID(), at: process.hrtime.bigint(), route: null };
     const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY', ...(config.origin.startsWith('https://') ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
       'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer', 'X-Request-Id': started.id };
     let status = 200;
     let body = { ok: true };
     let code = null;
     try {
-      const out = await handle(req, url, started);
+      const reqAbort = new AbortController();
+      const onClose = () => { if (!res.writableEnded) reqAbort.abort(); };
+      res.on('close', onClose);
+      let out;
+      try {
+        started.signal = reqAbort.signal;
+        out = await handle(req, url, started);
+      } finally {
+        res.off('close', onClose);
+      }
       status = out.status ?? 200;
+      if (out.retryAfter) headers['Retry-After'] = String(out.retryAfter);
       body = out.body ?? body;
       const cookies = [];
       if (out.session) cookies.push(sessionCookie(out.session));
@@ -411,7 +430,7 @@ export function createHandler({ pool, config, log = () => {} }) {
       if (err.retryAfter) headers['Retry-After'] = String(err.retryAfter);
       else if (ERRORS[code].retry === 'auto' && status !== 500) headers['Retry-After'] = '2';
       if (status === 413) headers.Connection = 'close';
-      body = { error: code, message: ERRORS[code].ar, requestId: started.id, ...(c.field ? { field: c.field } : {}), ...(c.details ? { details: c.details } : {}) };
+      body = { error: code, message: ERRORS[code].ar, requestId: started.id, signal: started.signal, ...(c.field ? { field: c.field } : {}), ...(c.details ? { details: c.details } : {}) };
       // رمز الخطأ واسمه فقط: الرسالة والمكدس قد يحملان قيماً
       if (status === 500) log({ level: 'error', event: 'internal', request_id: started.id, code: String(err.code || err.name) });
     }
