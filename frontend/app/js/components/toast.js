@@ -12,7 +12,11 @@ function ensureHost() {
 /** toast('تم الحفظ') أو toast('فشل الاتصال', {kind:'error'}). kind: 'info'|'success'|'error'. */
 export function toast(message, { kind = 'info', duration = 4000 } = {}) {
   const h2 = ensureHost();
-  const el = h(`div.qd-toast.qd-toast-${kind}`, { role: kind === 'error' ? 'alert' : 'status' }, message);
+  const text = String(message ?? '');
+  for (const prev of h2.querySelectorAll(`.qd-toast.qd-toast-${kind}`)) {
+    if (prev.textContent === text) prev.remove();
+  }
+  const el = h(`div.qd-toast.qd-toast-${kind}`, { role: kind === 'error' ? 'alert' : 'status' }, text);
   h2.appendChild(el);
   requestAnimationFrame(() => el.classList.add('qd-toast-in'));
   const hide = () => {

@@ -143,7 +143,7 @@ test('R6-10-DRYRUN شهر كامل: مشتريات + مبيعات + مرتجع �
   const [missingEntries] = await dbQuery(`
     SELECT
       (SELECT count(*)::int FROM app.sales_invoices WHERE company_id = $1 AND status = 'posted' AND entry_id IS NULL) AS sales,
-      (SELECT count(*)::int FROM app.purchase_invoices WHERE company_id = $1 AND status = 'posted' AND stock_document_id IS NULL) AS purchases,
+      (SELECT count(*)::int FROM app.purchase_invoices pi WHERE pi.company_id = $1 AND pi.status = 'posted' AND NOT EXISTS (SELECT 1 FROM app.journal_entries e WHERE e.company_id = pi.company_id AND e.source_type = 'purchase_invoice' AND e.source_id = pi.id)) AS purchases,
       (SELECT count(*)::int FROM app.courier_remittances WHERE company_id = $1 AND status = 'settled' AND entry_id IS NULL) AS remittances
   `, [cid]);
   expect(missingEntries, 'قيد واحد لكل مستند مرحّل').toEqual({ sales: 0, purchases: 0, remittances: 0 });
