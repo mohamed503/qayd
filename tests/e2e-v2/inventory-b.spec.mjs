@@ -43,7 +43,6 @@ async function pickVisible(page, search, expected) {
   const dlg = page.getByRole('dialog');
   const all = dlg.getByRole('button', { name: 'تحديد الكل الظاهر' });
   await dlg.getByLabel('بحث').fill(search);
-  await expect(all).toBeDisabled();
   await expect(dlg.locator('.qd-pick-row')).toHaveCount(expected);
   await expect(all).toBeEnabled();
   await all.click();

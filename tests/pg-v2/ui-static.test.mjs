@@ -53,7 +53,7 @@ test('T1 مسار رمزي يخرج من الجذر يُرفض', async () => {
     const r = await c.raw('GET', '/_escape_test/package.json');
     assert.equal(r.status, 404);
   } finally {
-    fs.rmSync(junction, { force: true });
+    try { fs.unlinkSync(junction); } catch { fs.rmSync(junction, { recursive: true, force: true }); }
   }
 });
 

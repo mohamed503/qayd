@@ -142,13 +142,16 @@ export async function askAssistant({
         errorCode: e?.code || 'AI_IMAGE_INVALID',
         inputMode: 'image',
       });
+      const msg = e?.code === 'AI_IMAGE_TOO_LARGE'
+        ? 'حجم الصورة كبير جداً. الرجاء اختيار صورة لا تتجاوز 4 ميجابايت.'
+        : 'صيغة الصورة غير مدعومة أو ملف الصورة غير صالح. يرجى إرفاق صورة بصيغة JPG أو PNG أو WebP.';
       return {
         ok: false,
         status: 'blocked',
+        httpStatus: 422,
         error: e?.code || 'AI_IMAGE_INVALID',
-        answer: e?.code === 'AI_IMAGE_TOO_LARGE'
-          ? 'حجم الصورة كبير جداً. الرجاء اختيار صورة لا تتجاوز 4 ميجابايت.'
-          : 'صيغة الصورة غير مدعومة. يرجى إرفاق صورة بصيغة JPG أو PNG أو WebP.',
+        message: msg,
+        answer: msg,
         toolsUsed: [],
         promptVersion: PROMPT_VERSION,
       };
