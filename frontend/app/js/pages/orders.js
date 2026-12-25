@@ -4,7 +4,7 @@
 // التجهيز بمسح الباركود سطراً بسطر (كل مسح أمر shipments.pack)، وكشف التسليم للمندوب يُطبع A4 بالتوقيعين،
 // والتسليم الكامل والجزئي والاستبدال عند الباب ومحاولات التوصيل والفقد، واستلام الراجع بالمسح إلى مخزن الفحص ثم الفحص.
 // كل كتابة أمر على الخادم، والمبالغ (الإجمالي والعربون والتحصيل) من قراءة الخادم لا من حساب الواجهة.
-import { h, mount } from '../dom.js';
+import { h, mount , skeleton } from '../dom.js';
 import { list, command } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
@@ -149,7 +149,7 @@ registerPage('orders', (container) => {
     order = null;
     await lookups();
     const counts = h('div.qd-or-tabs', { role: 'tablist', 'aria-label': 'مراحل الطلب' });
-    const cards = h('div.qd-or-kan', { 'aria-live': 'polite' }, h('p.qd-muted', {}, 'جارٍ التحميل…'));
+    const cards = h('div.qd-or-kan', { 'aria-live': 'polite' }, skeleton(4));
     const more = h('div');
     const search = h('input', { type: 'search', placeholder: 'بحث برقم الطلب أو الزبون أو الهاتف أو المنطقة', 'aria-label': 'بحث', value: f.q,
       on: { change: (e) => { f.q = e.target.value.trim(); showBoard(); } } });

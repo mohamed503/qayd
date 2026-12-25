@@ -3,7 +3,7 @@
 // الإضافة: بلا خانة رقم؛ الخادم يعطي الرقم التالي تحت الأب، والنتيجة مرجع فقط فيُقرأ الرقم بإعادة تحميل الدليل.
 // R6-3 الجزء أ: تعديل الاسم، والإيقاف والتفعيل بسبب، والبُعد الإلزامي للحساب الترحيلي. على الجوال تفتح التفاصيل
 // في ورقة من الأسفل عند النقر على الحساب (كنافذة الإضافة في R6-1)، وعلى الشاشات الأعرض تبقى في العمود الجانبي.
-import { h, mount } from '../dom.js';
+import { h, mount , skeleton } from '../dom.js';
 import { list, command } from '../api.js';
 import { getState, hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -73,7 +73,7 @@ registerPage('accounts', (container) => {
 
   const count = h('span.qd-muted');
   const searchBox = h('input.qd-search-input', { type: 'search', placeholder: 'ابحث بالاسم أو الرقم', autocomplete: 'off', 'aria-label': 'بحث في الدليل' });
-  const treeBox = h('section.qd-card.qd-coa-tree', { 'aria-label': 'دليل الحسابات' }, h('div.qd-loading', {}, 'تحميل...'));
+  const treeBox = h('section.qd-card.qd-coa-tree', { 'aria-label': 'دليل الحسابات' }, skeleton(5));
   const detail = h('aside.qd-card.qd-coa-detail', { 'aria-live': 'polite' });
   const fab = h('button.qd-btn-primary.qd-coa-fab.qd-acc-fab', { type: 'button', on: { click: () => openAdd(byId.get(selectedId)) } });
   fab.hidden = true;

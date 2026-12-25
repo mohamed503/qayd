@@ -4,7 +4,7 @@
 // (الحساب، مدين، دائن، مركز التكلفة، الأبعاد الإلزامية، ملاحظة) وشريط توازن حي يتحدث مع الكتابة.
 // المسودة تُحفظ ولو لم تتوازن؛ الترحيل لا يُتاح إلا متوازناً، ويطلب الرمز (التحقق الثنائي)، وكذلك العكس.
 // كل القوائم المنسدلة تُجلب من جديد عند فتح شاشة العمل.
-import { h, mount } from '../dom.js';
+import { h, mount , skeleton } from '../dom.js';
 import { list, command } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
@@ -102,7 +102,7 @@ registerPage('journal', (container) => {
 
   // ——— مسودة القيد اليدوي ———
   async function openDraft(id) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     badLine = 0; mount(msg, []);
     try {
       await loadLookups();
@@ -289,7 +289,7 @@ registerPage('journal', (container) => {
 
   // ——— عرض قيد مُرحَّل، وعكسه ———
   async function openEntry(id) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     doc = null;
     let e; let row;
     try {

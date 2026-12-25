@@ -215,19 +215,47 @@ registerPage('purchase-invoices', (container) => {
     };
   }
 
-  /** وحدات الأصناف (للاختيار في السطر) تُقرأ من بطاقة الصنف، مرة لكل متغير. */
+  /** وحدات الأصناف (للاختيار في السطر) تُقرأ بدفعات متوازية محدودة مع منع التكرار لكل متغير/صنف. */
   async function loadUnits() {
     if (doc.status !== 'draft') return;
-    for (const l of doc.lines) {
-      if (l.units.length || !l.variant) continue;
-      try {
-        const res = await list(`${base()}/items?q=${encodeURIComponent(l.name)}`);
-        const p = (res.items || []).find((x) => (x.variants || []).some((v) => v.id === l.variant));
-        if (!p) continue;
-        const full = await list(`${base()}/items/${p.id}`);
-        const v = (full.variants || []).find((x) => x.id === l.variant);
-        l.units = v?.units || []; l.code = full.code; l.expiry = Boolean(full.tracking?.expiry);
-      } catch { /* الوحدة الأساسية تكفي */ }
+    const pendingLines = doc.lines.filter((l) => !l.units.length && l.variant);
+    if (!pendingLines.length) return;
+    const byVariant = new Map();
+    for (const l of pendingLines) {
+      if (!byVariant.has(l.variant)) byVariant.set(l.variant, []);
+      byVariant.get(l.variant).push(l);
+    }
+    const searchCache = new Map();
+    const productCache = new Map();
+    const entries = [...byVariant.entries()];
+    const BATCH = 5;
+    for (let i = 0; i < entries.length; i += BATCH) {
+      // eslint-disable-next-line no-await-in-loop
+      await Promise.all(entries.slice(i, i + BATCH).map(async ([variantId, linesGroup]) => {
+        const sample = linesGroup[0];
+        try {
+          const qKey = String(sample.name || '');
+          let items = searchCache.get(qKey);
+          if (!items) {
+            const res = await list(`${base()}/items?q=${encodeURIComponent(qKey)}`);
+            items = res.items || [];
+            searchCache.set(qKey, items);
+          }
+          const p = items.find((x) => (x.variants || []).some((v) => v.id === variantId));
+          if (!p) return;
+          let full = productCache.get(p.id);
+          if (!full) {
+            full = await list(`${base()}/items/${p.id}`);
+            productCache.set(p.id, full);
+          }
+          const v = (full.variants || []).find((x) => x.id === variantId);
+          for (const l of linesGroup) {
+            l.units = v?.units || [];
+            l.code = full.code;
+            l.expiry = Boolean(full.tracking?.expiry);
+          }
+        } catch { /* الوحدة الأساسية تكفي */ }
+      }));
     }
     if (doc) live();
   }

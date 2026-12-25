@@ -94,19 +94,23 @@ registerPage('products', (container) => {
   }
 
   async function openAdd() {
-    let categories = [];
-    try {
+    const loadAllCategories = async () => {
+      const out = [];
       let after = null;
       do {
         // eslint-disable-next-line no-await-in-loop
         const pg = await list(`${base()}/categories`, { after });
-        categories = categories.concat(pg.items || []);
+        out.push(...(pg.items || []));
         after = pg.next || null;
       } while (after);
-    } catch { /* الفئة اختيارية */ }
-    const unitNames = (await loadUnitNames()).filter((u) => u.status === 'active');
-    let brands = [];
-    try { const bp = await list(`${base()}/brands`); brands = (bp.items || []).filter((b) => b.status !== 'inactive'); } catch { /* البراند اختياري */ }
+      return out;
+    };
+    const [categories, rawUnits, brands] = await Promise.all([
+      loadAllCategories().catch(() => []),
+      loadUnitNames(),
+      list(`${base()}/brands`).then((bp) => (bp.items || []).filter((b) => b.status !== 'inactive')).catch(() => []),
+    ]);
+    const unitNames = rawUnits.filter((u) => u.status === 'active');
     const created = await openDialog((panel, close) => {
       const name = h('input', { name: 'name', required: true, maxlength: 160, autocomplete: 'off' });
       const kind = h('select', { name: 'kind' }, h('option', { value: 'goods' }, 'بضاعة'), h('option', { value: 'material' }, 'خامة'), h('option', { value: 'service' }, 'خدمة'));

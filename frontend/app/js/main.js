@@ -1,5 +1,5 @@
 // نقطة الدخول: الدخول، اختيار الشركة والفرع، الهيكل (شريط علوي + شريط جانبي/سفلي)، والموجّه (R6-0 T4).
-import { get, post, setSignInHandler } from './api.js';
+import { get, post, setSignInHandler, clearEtagCache } from './api.js';
 import { h, mount } from './dom.js';
 import { icon } from './icons.js';
 import { TABS, sectionForPath } from './nav.js';
@@ -72,6 +72,7 @@ async function boot() {
 }
 
 async function selectCompany(companyId) {
+  clearEtagCache();
   setCompany(companyId);
   localStorage.setItem('qayd.company', companyId);
   const [branchesRes, permsRes] = await Promise.all([

@@ -37,6 +37,9 @@ const INPUT_MODE_LABELS = {
 };
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_RAW_IMAGE_BYTES = 15 * 1024 * 1024;
+const MAX_IMAGE_DIM = 1600;
+const SKIP_COMPRESS_BYTES = 250 * 1024;
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 function readFileAsBase64(file) {
@@ -50,6 +53,68 @@ function readFileAsBase64(file) {
     reader.onerror = () => reject(new Error('تعذّرت قراءة ملف الصورة.'));
     reader.readAsDataURL(file);
   });
+}
+
+function approxBase64Bytes(b64) {
+  return Math.floor((b64.length * 3) / 4) - (b64.endsWith('==') ? 2 : (b64.endsWith('=') ? 1 : 0));
+}
+
+function loadImageElement(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('IMG_DECODE_FAILED')); };
+    img.src = url;
+  });
+}
+
+/** يصغّر الصورة في المتصفح (حد أقصى 1600px) ويضغطها إلى WebP أو JPEG قبل التحويل إلى Base64. */
+async function prepareImageForUpload(file) {
+  if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    const data = await readFileAsBase64(file);
+    return { mimeType: file.type, data, bytes: approxBase64Bytes(data) };
+  }
+  try {
+    const img = await loadImageElement(file);
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    if (w <= 0 || h <= 0) throw new Error('IMG_EMPTY');
+    const longest = Math.max(w, h);
+    if (file.size <= SKIP_COMPRESS_BYTES && longest <= MAX_IMAGE_DIM) {
+      const data = await readFileAsBase64(file);
+      return { mimeType: file.type, data, bytes: approxBase64Bytes(data) };
+    }
+    const scale = longest > MAX_IMAGE_DIM ? MAX_IMAGE_DIM / longest : 1;
+    const cw = Math.max(1, Math.round(w * scale));
+    const ch = Math.max(1, Math.round(h * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('NO_CANVAS_CTX');
+    ctx.drawImage(img, 0, 0, cw, ch);
+    let dataUrl = canvas.toDataURL('image/webp', 0.78);
+    let mimeType = 'image/webp';
+    if (!dataUrl.startsWith('data:image/webp;base64,')) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+      mimeType = 'image/jpeg';
+    }
+    const comma = dataUrl.indexOf(',');
+    const data = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+    const bytes = approxBase64Bytes(data);
+    if (bytes >= file.size && file.size <= MAX_IMAGE_BYTES) {
+      const rawData = await readFileAsBase64(file);
+      return { mimeType: file.type, data: rawData, bytes: approxBase64Bytes(rawData) };
+    }
+    return { mimeType, data, bytes };
+  } catch {
+    if (file.size <= MAX_IMAGE_BYTES) {
+      const data = await readFileAsBase64(file);
+      return { mimeType: file.type, data, bytes: approxBase64Bytes(data) };
+    }
+    throw new Error('IMAGE_COMPRESS_FAILED');
+  }
 }
 
 registerPage('ai-assistant', async (container) => {
@@ -93,18 +158,26 @@ registerPage('ai-assistant', async (container) => {
         fileInput.value = '';
         return;
       }
-      if (f.size > MAX_IMAGE_BYTES) {
-        helperNoteEl.textContent = 'حجم الصورة يتجاوز الحد المسموح (4 ميجابايت).';
+      if (f.size > MAX_RAW_IMAGE_BYTES) {
+        helperNoteEl.textContent = 'حجم الصورة كبير جداً (الحد الأقصى 15 ميجابايت قبل الضغط).';
         fileInput.value = '';
         return;
       }
       try {
-        const data = await readFileAsBase64(f);
-        pendingImage = { name: f.name, mimeType: f.type, data };
-        imagePillText.textContent = `صورة مرفقة للمعاينة: ${f.name}`;
+        helperNoteEl.textContent = 'جارٍ تجهيز الصورة وضغطها...';
+        const prepared = await prepareImageForUpload(f);
+        if (prepared.bytes > MAX_IMAGE_BYTES) {
+          helperNoteEl.textContent = 'حجم الصورة يتجاوز الحد المسموح (4 ميجابايت) حتى بعد الضغط.';
+          fileInput.value = '';
+          return;
+        }
+        pendingImage = { name: f.name, mimeType: prepared.mimeType, data: prepared.data };
+        const kb = Math.max(1, Math.round(prepared.bytes / 1024));
+        imagePillText.textContent = `صورة مرفقة للمعاينة: ${f.name} (${kb} ك.ب)`;
         imagePillWrap.style.display = 'flex';
         helperNoteEl.textContent = 'أضف ملاحظة اختيارية أو اضغط «إرسال» ليقرأ المساعد الصورة ويجهّز لك مسودة للمعاينة.';
       } catch {
+        fileInput.value = '';
         helperNoteEl.textContent = 'تعذّرت قراءة الصورة المختارة.';
       }
     } },

@@ -42,7 +42,21 @@ export function setSignInHandler(fn) {
   signInHandler = fn;
 }
 
+const MAX_ETAG_CACHE = 150;
 const etagCache = new Map();
+
+/** يفرّغ كاش ETag عند تسجيل الخروج أو تبديل الشركة أو انتهاء الجلسة لمنع بقاء بيانات سابقة في الذاكرة. */
+export function clearEtagCache() {
+  etagCache.clear();
+}
+
+function setEtagEntry(url, entry) {
+  if (etagCache.has(url)) etagCache.delete(url);
+  else if (etagCache.size >= MAX_ETAG_CACHE) {
+    etagCache.delete(etagCache.keys().next().value);
+  }
+  etagCache.set(url, entry);
+}
 
 async function rawRequest(method, path, body, signal) {
   const headers = {};
@@ -79,7 +93,10 @@ async function parseBody(res) {
 function throwOnError(res, parsed, path) {
   if (res.ok || res.status === 304) return;
   const err = new ApiError(parsed, res.status, retryAfterOf(res));
-  if (err.code === 'SIGN_IN_REQUIRED' && signInHandler) signInHandler(path);
+  if (err.code === 'SIGN_IN_REQUIRED') {
+    clearEtagCache();
+    if (signInHandler) signInHandler(path);
+  }
   throw err;
 }
 
@@ -93,6 +110,7 @@ export async function get(path, { signal } = {}) {
 
 /** POST بسيط لمسار غير أمر (تسجيل، دخول، دعوات...). بلا operationId. */
 export async function post(path, body = {}) {
+  if (path === '/api/v2/auth/logout' || path === '/api/v2/auth/logout-all') clearEtagCache();
   const res = await rawRequest('POST', path, body);
   const parsed = await parseBody(res);
   throwOnError(res, parsed, path);
@@ -113,11 +131,14 @@ export async function list(path, { after, signal } = {}) {
     if (err.name === 'AbortError') throw err;
     throw Object.assign(new Error('تعذّر الاتصال بالخادم. تحقق من الشبكة.'), { code: 'NETWORK', cause: err });
   }
-  if (res.status === 304 && cached) return cached.body;
+  if (res.status === 304 && cached) {
+    setEtagEntry(url, cached);
+    return cached.body;
+  }
   const body = await parseBody(res);
   throwOnError(res, body, url);
   const etag = res.headers.get('etag');
-  if (etag) etagCache.set(url, { etag, body });
+  if (etag) setEtagEntry(url, { etag, body });
   return body;
 }
 
@@ -164,7 +185,10 @@ export async function command(path, payload, { intent, expectedVersion, occurred
       await sleep(err.retryAfter * 1000);
       return attempt(n + 1);
     }
-    if (err.code === 'SIGN_IN_REQUIRED' && signInHandler) signInHandler(path);
+    if (err.code === 'SIGN_IN_REQUIRED') {
+    clearEtagCache();
+    if (signInHandler) signInHandler(path);
+  }
     return { ok: false, unknown: false, error: err };
   };
   return attempt(1);

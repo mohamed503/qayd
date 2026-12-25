@@ -173,7 +173,7 @@ export const COMPANY_READS = {
     filters: [{ name: 'courier', type: 'uuid' }] },
   '/api/v2/companies/{id}/couriers/{party}/statement': { permissions: ['logistics.view', 'courier.manage', 'courier.remittance.record', 'courier.remittance.settle', 'courier.remittance.resolve', 'reports.finance'], scope: 'any', fn: 'app.courier_statement', page: 1, param: 'party',
     filters: [{ name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
-  '/api/v2/companies/{id}/open-deposits': { permissions: ['reservations.view', 'orders.view', 'reports.finance'], scope: 'any', fn: 'app.list_open_deposits', page: 0, filters: [{ name: 'branch', type: 'uuid' }] },
+  '/api/v2/companies/{id}/open-deposits': { permissions: ['reservations.view', 'orders.view', 'reports.finance'], scope: 'any', fn: 'app.list_open_deposits', page: 100, filters: [{ name: 'branch', type: 'uuid' }] },
   '/api/v2/companies/{id}/deposit-totals': { permissions: ['reservations.view', 'orders.view', 'reports.finance'], scope: 'any', fn: 'app.deposit_totals', page: 1 },
   '/api/v2/companies/{id}/cities': { permissions: ['reservations.view', 'reservations.create', 'orders.view'], scope: 'any', fn: 'app.list_cities', page: 0 },
   '/api/v2/companies/{id}/order-settings': { permissions: ['reservations.view', 'reservations.create', 'company.manage'], scope: 'any', fn: 'app.read_order_settings', page: 1 },

@@ -2,7 +2,7 @@
 // ميزان المراجعة الشجري، كشف الحساب برصيد جارٍ، قائمة الدخل بالمقارنة، قائمة المركز المالي، أعمار الذمم.
 // كل تقرير يُجلب عند فتحه أو تغيير مرشحاته (بلا نسخة قديمة)، ويُطبع A4 ويُصدَّر CSV بالدالة الموحدة في report-common.js.
 // كل مبلغ من القيود المرحّلة فقط. المركز المالي للشركة كلها: نطاق الفرع يُمنع في الخادم (COMPANY_SCOPE_REQUIRED) والواجهة تقول ذلك.
-import { h, mount } from '../dom.js';
+import { h, mount , skeleton } from '../dom.js';
 import { list } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
@@ -85,7 +85,7 @@ registerPage('reports', (container) => {
       h('div.qd-table-wrap', {}, table));
   }
   const chipOk = (ok, yes, no) => h(`span.qd-chip.${ok ? 'qd-chip-success' : 'qd-chip-danger'}`, {}, ok ? yes : no);
-  const loading = (title) => [back(), head(title), h('div.qd-loading', {}, 'تحميل...')];
+  const loading = (title) => [back(), head(title), skeleton(5)];
   const failed = (title, err, ...bar) => mount(page, [back(), head(title), ...bar, errorBox(accountingError(err) || err.message)]);
 
   function render() {
@@ -118,7 +118,7 @@ registerPage('reports', (container) => {
     const lvSel = select('المستوى', [[1, '1 · الرئيسي'], [2, '2'], [3, '3'], [4, '4 · التفصيلي'], [5, '5']], st.tb.lv, (v) => { st.tb.lv = Number(v); render(); });
     const zero = h('label.qd-rep-check', {}, h('input', { type: 'checkbox', checked: st.tb.zero, 'aria-label': 'إخفاء الحسابات الصفرية', on: { change: (e) => { st.tb.zero = e.target.checked; render(); } } }), 'إخفاء الحسابات الصفرية');
     const bar = periodBar(lvSel, zero);
-    mount(page, [back(), head(title), bar, h('div.qd-loading', {}, 'تحميل...')]);
+    mount(page, [back(), head(title), bar, skeleton(5)]);
     let rows;
     try {
       rows = await loadAll(`${base()}/reports/trial-balance-tree${q({ from: st.f.from, to: st.f.to, branch: st.f.branch, level: st.tb.lv })}`);
@@ -180,7 +180,7 @@ registerPage('reports', (container) => {
     const ccSel = select('مركز التكلفة', [['', 'الكل'], ...centers.map((c) => [c.id, `${c.code ? `${c.code} · ` : ''}${c.name}`])], st.stm.cc, (v) => { st.stm.cc = v; render(); });
     const bar = periodBar(accSel, ccSel);
     if (!acc) { mount(page, [back(), head(title), bar, h('p.qd-muted', {}, 'لا حسابات في الدليل بعد.')]); return; }
-    mount(page, [back(), head(title), bar, h('div.qd-loading', {}, 'تحميل...')]);
+    mount(page, [back(), head(title), bar, skeleton(5)]);
     const path = `${base()}/reports/account-statement/${acc.id}${q({ from: st.f.from, to: st.f.to, branch: st.f.branch, cost_center: st.stm.cc })}`;
     const rows = []; let next = null;
     const more = async () => { const p = await list(path, { after: next }); rows.push(...p.items); next = p.next || null; };
@@ -271,7 +271,7 @@ registerPage('reports', (container) => {
     const bar = periodBar(
       select('المقارنة', [['none', 'بلا مقارنة'], ['prev', 'الفترة السابقة المماثلة'], ['ly', 'نفس الفترة من العام الماضي']], st.pl.cmp, (v) => { st.pl.cmp = v; render(); }),
       select('التفصيل', [[2, 'المجموعات الرئيسية'], [3, 'المستوى 3'], [4, 'الحسابات التفصيلية']], st.pl.lv, (v) => { st.pl.lv = Number(v); render(); }));
-    mount(page, [back(), head(title), bar, h('div.qd-loading', {}, 'تحميل...')]);
+    mount(page, [back(), head(title), bar, skeleton(5)]);
     let sets;
     try {
       sets = await Promise.all(ranges.map(([a, b]) => loadAll(`${base()}/reports/profit-loss${q({ from: a, to: b, branch: st.f.branch })}`)));
@@ -347,7 +347,7 @@ registerPage('reports', (container) => {
     const dates = [a];
     if (st.bs.cmp === 'prevm') dates.push(addDays(`${a.slice(0, 7)}-01`, -1));
     if (st.bs.cmp === 'prevy') dates.push(`${Number(a.slice(0, 4)) - 1}-12-31`);
-    mount(page, [back(), head(title), bar, h('div.qd-loading', {}, 'تحميل...')]);
+    mount(page, [back(), head(title), bar, skeleton(5)]);
     let sets;
     try { sets = await Promise.all(dates.map((d) => loadAll(`${base()}/reports/balance-sheet${q({ as_of: d })}`))); } catch (err) { if (my === seq) failed(title, err, bar); return; }
     if (my !== seq) return;
@@ -419,7 +419,7 @@ registerPage('reports', (container) => {
           type: 'button', 'aria-pressed': st.ag.kind === k ? 'true' : 'false', on: { click: () => { st.ag.kind = k; render(); } },
         }, t)))),
       dateInput('كما في', st.ag.asof, (v) => { st.ag.asof = v; render(); }, { max: today() }));
-    mount(page, [back(), head(TITLE.ag), bar, h('div.qd-loading', {}, 'تحميل...')]);
+    mount(page, [back(), head(TITLE.ag), bar, skeleton(5)]);
     let rows;
     try { rows = await loadAll(`${base()}/reports/aging${q({ kind: st.ag.kind, as_of: st.ag.asof })}`); } catch (err) { if (my === seq) failed(TITLE.ag, err, bar); return; }
     if (my !== seq) return;

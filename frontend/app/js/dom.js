@@ -71,3 +71,9 @@ export function mount(el, children) {
   clear(el);
   appendChildren(el, Array.isArray(children) ? children : [children]);
 }
+
+/** هيكل تحميل (Skeleton) خفيف مطابق لكلاسات app.css لمنع القفزات البصرية أثناء جلب البيانات. */
+export function skeleton(rows = 4) {
+  return h('div.qd-table-skeleton', { 'aria-busy': 'true', 'aria-label': 'جارٍ التحميل' },
+    ...Array.from({ length: rows }, () => h('div.qd-skeleton-row')));
+}

@@ -1,7 +1,7 @@
 // الصفحات التجميعية الحقيقية للأقسام الأربعة: الشركة، المستخدمون والأدوار، السياسات، وتقارير المبيعات.
 // تعتمد على نقاط القراءة المعتمدة في الخادم دون إرسال أي طلب خارج صلاحيات المستخدم.
 import { list } from '../api.js';
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { icon } from '../icons.js';
 import { registerPage } from '../router.js';
 import { getState, hasAny } from '../state.js';
@@ -70,8 +70,8 @@ registerPage('admin-company', async (container) => {
 
 registerPage('admin-users', async (container) => {
   const { companyId } = getState();
-  const membersWrap = h('div', {}, h('p.qd-muted', {}, 'جارٍ تحميل قائمة المستخدمين...'));
-  const rolesWrap = h('div', {}, '');
+  const membersWrap = h('div', {}, skeleton(3));
+  const rolesWrap = h('div', {}, skeleton(3));
 
   mount(container, h('div.qd-home', {},
     h('h1', {}, 'المستخدمون والأدوار'),
@@ -86,46 +86,47 @@ registerPage('admin-users', async (container) => {
     rolesWrap,
   ));
 
-  if (companyId && hasAny(['members.invite', 'members.suspend'])) {
-    try {
-      const res = await list(`/api/v2/companies/${companyId}/members`);
-      const items = res?.items || [];
-      mount(membersWrap, simpleTable(
-        ['الاسم', 'البريد الإلكتروني', 'الحالة'],
-        items.map((m) => [
-          m.display_name || m.name || '—',
-          m.email || '—',
-          m.status === 'active' ? 'نشط' : (m.status === 'suspended' ? 'موقوف' : (m.status || '—')),
-        ]),
-        'لا يوجد أعضاء مسجلون بعد.',
-      ));
-    } catch {
-      mount(membersWrap, h('p.qd-muted', {}, 'تعذّر تحميل قائمة الأعضاء حالياً.'));
-    }
-  } else {
+  const canMembers = Boolean(companyId && hasAny(['members.invite', 'members.suspend']));
+  const canRoles = Boolean(companyId && hasAny(['roles.manage']));
+  const [membersRes, rolesRes] = await Promise.all([
+    canMembers ? list(`/api/v2/companies/${companyId}/members`).catch(() => null) : Promise.resolve({ skipped: true }),
+    canRoles ? list(`/api/v2/companies/${companyId}/roles`).catch(() => null) : Promise.resolve({ skipped: true }),
+  ]);
+
+  if (!canMembers) {
     mount(membersWrap, h('p.qd-muted', {}, 'استخدم شاشة الصلاحيات لعرض الأدوار المتاحة لك.'));
+  } else if (!membersRes) {
+    mount(membersWrap, h('p.qd-muted', {}, 'تعذّر تحميل قائمة الأعضاء حالياً.'));
+  } else {
+    const items = membersRes.items || [];
+    mount(membersWrap, simpleTable(
+      ['الاسم', 'البريد الإلكتروني', 'الحالة'],
+      items.map((m) => [
+        m.display_name || m.name || '—',
+        m.email || '—',
+        m.status === 'active' ? 'نشط' : (m.status === 'suspended' ? 'موقوف' : (m.status || '—')),
+      ]),
+      'لا يوجد أعضاء مسجلون بعد.',
+    ));
   }
 
-  if (companyId && hasAny(['roles.manage'])) {
-    try {
-      const res = await list(`/api/v2/companies/${companyId}/roles`);
-      const items = res?.items || [];
-      mount(rolesWrap, simpleTable(
-        ['اسم الدور', 'النوع'],
-        items.map((r) => [r.name || r.code || '—', r.is_system ? 'افتراضي' : 'مخصص']),
-        'لا توجد أدوار معرّفة.',
-      ));
-    } catch {
-      mount(rolesWrap, h('p.qd-muted', {}, 'تعذّر تحميل الأدوار حالياً.'));
-    }
-  } else {
+  if (!canRoles) {
     mount(rolesWrap, h('p.qd-muted', {}, 'لا تملك صلاحية عرض الأدوار.'));
+  } else if (!rolesRes) {
+    mount(rolesWrap, h('p.qd-muted', {}, 'تعذّر تحميل الأدوار حالياً.'));
+  } else {
+    const items = rolesRes.items || [];
+    mount(rolesWrap, simpleTable(
+      ['اسم الدور', 'النوع'],
+      items.map((r) => [r.name || r.code || '—', r.is_system ? 'افتراضي' : 'مخصص']),
+      'لا توجد أدوار معرّفة.',
+    ));
   }
 });
 
 registerPage('admin-policies', async (container) => {
   const { companyId } = getState();
-  const policiesWrap = h('div', {}, h('p.qd-muted', {}, 'جارٍ تحميل سياسات الموافقات...'));
+  const policiesWrap = h('div', {}, skeleton(3));
 
   mount(container, h('div.qd-home', {},
     h('h1', {}, 'السياسات'),
@@ -167,7 +168,7 @@ registerPage('sales-reports', async (container) => {
   const invTotalEl = h('strong', {}, '—');
   const retTotalEl = h('strong', {}, '—');
   const netSalesEl = h('strong', {}, '—');
-  const recentWrap = h('div', {}, h('p.qd-muted', {}, 'جارٍ تحميل ملخص المبيعات...'));
+  const recentWrap = h('div', {}, skeleton(4));
 
   mount(container, h('div.qd-home', {},
     h('h1', {}, 'تقارير المبيعات'),
@@ -186,43 +187,66 @@ registerPage('sales-reports', async (container) => {
     recentWrap,
   ));
 
-  let invTotal = 0;
-  let retTotal = 0;
-  if (companyId && hasAny(['sales.view', 'sales.create', 'sales.post'])) {
-    try {
-      const invRes = await list(`/api/v2/companies/${companyId}/sales-invoices`);
-      const posted = (invRes?.items || []).filter((x) => x.status === 'posted');
-      invCountEl.textContent = String(posted.length);
-      invTotal = posted.reduce((acc, x) => acc + Number(x.total || x.grand_total || 0), 0);
-      invTotalEl.textContent = fmtNum(invTotal);
-      mount(recentWrap, simpleTable(
-        ['رقم الفاتورة', 'التاريخ', 'العميل', 'الإجمالي'],
-        posted.slice(0, 10).map((x) => [
-          x.doc_no || x.number || '—',
-          String(x.doc_date || x.date || '').slice(0, 10) || '—',
-          x.customer_name || 'عميل نقدي',
-          fmtNum(x.total || x.grand_total || 0),
-        ]),
-        'لا توجد فواتير مبيعات مرحّلة بعد.',
-      ));
-    } catch {
-      mount(recentWrap, h('p.qd-muted', {}, 'تعذّر تحميل فواتير المبيعات حالياً.'));
+  async function loadAllPages(url, maxPages = 20) {
+    const items = [];
+    let after = null;
+    let truncated = false;
+    for (let i = 0; i < maxPages; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      const res = await list(url, after ? { after } : {});
+      items.push(...(res?.items || []));
+      if (!res?.next) return { items, truncated: false };
+      after = res.next;
+      if (i === maxPages - 1) truncated = true;
     }
-  } else {
-    mount(recentWrap, h('p.qd-muted', {}, 'لا تملك صلاحية استعراض فواتير المبيعات.'));
+    return { items, truncated };
   }
 
-  if (companyId && hasAny(['sales.return', 'sales.view', 'sales.create', 'sales.post', 'returns.inspect'])) {
-    try {
-      const retRes = await list(`/api/v2/companies/${companyId}/sales-returns`);
-      const postedRets = (retRes?.items || []).filter((x) => x.status === 'posted');
-      retTotal = postedRets.reduce((acc, x) => acc + Number(x.total || x.refund_total || 0), 0);
-      retTotalEl.textContent = fmtNum(retTotal);
-    } catch {
-      retTotalEl.textContent = '0.000';
-    }
+  const canInv = Boolean(companyId && hasAny(['sales.view', 'sales.create', 'sales.post']));
+  const canRet = Boolean(companyId && hasAny(['sales.return', 'sales.view', 'sales.create', 'sales.post', 'returns.inspect']));
+
+  const [invOut, retOut] = await Promise.all([
+    canInv
+      ? loadAllPages(`/api/v2/companies/${companyId}/sales-invoices?status=posted`).catch(() => null)
+      : Promise.resolve({ skipped: true }),
+    canRet
+      ? loadAllPages(`/api/v2/companies/${companyId}/sales-returns?status=posted`).catch(() => null)
+      : Promise.resolve({ skipped: true }),
+  ]);
+
+  let invTotal = 0;
+  let retTotal = 0;
+  let partial = false;
+
+  if (!canInv) {
+    mount(recentWrap, h('p.qd-muted', {}, 'لا تملك صلاحية استعراض فواتير المبيعات.'));
+  } else if (!invOut) {
+    mount(recentWrap, h('p.qd-muted', {}, 'تعذّر تحميل فواتير المبيعات حالياً.'));
   } else {
-    retTotalEl.textContent = '0.000';
+    const posted = invOut.items;
+    partial = partial || invOut.truncated;
+    invCountEl.textContent = invOut.truncated ? `${posted.length}+` : String(posted.length);
+    invTotal = posted.reduce((acc, x) => acc + Number(x.total || x.grand_total || 0), 0);
+    invTotalEl.textContent = invOut.truncated ? `${fmtNum(invTotal)}+` : fmtNum(invTotal);
+    mount(recentWrap, simpleTable(
+      ['رقم الفاتورة', 'التاريخ', 'العميل', 'الإجمالي'],
+      posted.slice(0, 10).map((x) => [
+        x.doc_no || x.number || '—',
+        String(x.doc_date || x.date || '').slice(0, 10) || '—',
+        x.customer_name || 'عميل نقدي',
+        fmtNum(x.total || x.grand_total || 0),
+      ]),
+      'لا توجد فواتير مبيعات مرحّلة بعد.',
+    ));
   }
-  netSalesEl.textContent = fmtNum(invTotal - retTotal);
+
+  if (!canRet || !retOut) {
+    retTotalEl.textContent = '0.000';
+  } else {
+    const postedRets = retOut.items;
+    partial = partial || retOut.truncated;
+    retTotal = postedRets.reduce((acc, x) => acc + Number(x.total || x.refund_total || 0), 0);
+    retTotalEl.textContent = retOut.truncated ? `${fmtNum(retTotal)}+` : fmtNum(retTotal);
+  }
+  netSalesEl.textContent = partial ? `${fmtNum(invTotal - retTotal)}+` : fmtNum(invTotal - retTotal);
 });

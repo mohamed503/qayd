@@ -25,6 +25,9 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
+const MAX_STATIC_CACHE = 256;
+const staticCache = new Map();
+
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'";
 
 /** خطأ نظير HttpError دون الاعتماد على محوّل security.js (استقلال الوحدة). */
@@ -86,8 +89,23 @@ export function serveStatic(req, res, pathname, { https = false } = {}) {
   const ext = path.extname(real).toLowerCase();
   const mime = MIME[ext];
   if (!mime) throw new StaticError(404);
-  const body = fs.readFileSync(real);
-  const etag = `"${crypto.createHash('sha256').update(body).digest('base64url')}"`;
+  const cached = staticCache.get(real);
+  let body;
+  let etag;
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+    body = cached.body;
+    etag = cached.etag;
+  } else {
+    body = fs.readFileSync(real);
+    etag = `"${crypto.createHash('sha256').update(body).digest('base64url')}"`;
+    if (staticCache.size >= MAX_STATIC_CACHE) {
+      staticCache.delete(staticCache.keys().next().value);
+    }
+    staticCache.set(real, { mtimeMs: stat.mtimeMs, size: stat.size, body, etag });
+  }
+  const cacheControl = ext === '.html'
+    ? 'no-cache'
+    : (ext === '.woff2' ? 'public, max-age=31536000, immutable' : 'public, max-age=300, must-revalidate');
   const headers = {
     'Content-Type': mime,
     'Content-Security-Policy': CSP,
@@ -98,7 +116,7 @@ export function serveStatic(req, res, pathname, { https = false } = {}) {
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
     'Cross-Origin-Opener-Policy': 'same-origin',
     ETag: etag,
-    'Cache-Control': 'no-cache',
+    'Cache-Control': cacheControl,
   };
   if (req.headers['if-none-match'] === etag) {
     res.writeHead(304, headers);
