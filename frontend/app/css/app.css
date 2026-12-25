@@ -112,6 +112,8 @@ button, select, input, textarea { font-family: inherit; font-size: inherit; }
   display: flex; flex-direction: column; gap: var(--ds-space-2); color: var(--ds-accent);
 }
 .qd-card h3 { color: var(--ds-text-primary); font-size: var(--ds-text-lg); }
+.qd-home-card { text-decoration: none; color: inherit; cursor: pointer; transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease; }
+.qd-home-card:hover, .qd-home-card:focus-visible { border-color: var(--ds-accent); transform: translateY(-2px); box-shadow: var(--ds-shadow-sm); outline: none; }
 
 /* نماذج (دخول، حساب، كل النماذج المشتركة) */
 label { display: flex; flex-direction: column; gap: var(--ds-space-1); margin-bottom: var(--ds-space-3); font-size: var(--ds-text-sm); color: var(--ds-text-secondary); }
@@ -267,9 +269,11 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
   .qd-sidebar { display: none; }
   .qd-bottom-nav { display: flex; }
   .qd-content { padding: var(--ds-space-4); padding-bottom: calc(72px + var(--ds-space-4)); }
-  .qd-topbar { flex-wrap: wrap; row-gap: var(--ds-space-2); padding: var(--ds-space-2) var(--ds-space-3); }
-  .qd-topbar-spacer { flex-basis: 100%; height: 0; }
-  .qd-company-select, .qd-branch-select { min-width: 0; flex: 1 1 auto; max-width: 48%; }
+  .qd-topbar { flex-wrap: wrap; row-gap: var(--ds-space-1); column-gap: var(--ds-space-2); padding: var(--ds-space-2) var(--ds-space-3); }
+  .qd-topbar .qd-brand { order: 1; }
+  .qd-topbar-spacer { order: 2; flex: 1 1 auto; height: auto; }
+  .qd-topbar > .qd-icon-btn, .qd-topbar .qd-user-menu { order: 3; }
+  .qd-company-select, .qd-branch-select { order: 4; min-width: 0; flex: 1 1 44%; max-width: none; min-height: 36px; padding-block: 4px; font-size: var(--ds-text-sm); }
   .qd-user-menu span { display: none; }
   .qd-cards { grid-template-columns: 1fr; }
   /* الجوال (R6-1 T7): شريط علوي داكن، والتفاصيل تخفى ويحل محلها زر عائم، والنافذة تطلع من الأسفل */
@@ -851,3 +855,14 @@ dialog.qd-dialog.qp-wide-dlg { max-width: 980px; }
 .qd-ai-settings-feedback { min-height: 22px; margin: 8px 0 0; }
 .qd-ai-audit-box { margin-top: 20px; }
 .qd-ai-audit-title { margin: 12px 0 8px; }
+
+/* شريط القفز السريع Ctrl+K */
+.qd-qj-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--ds-space-2); }
+.qd-qj-kbd { font-size: var(--ds-text-xs); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-xs); padding: 2px 6px; }
+.qd-qj-input { width: 100%; margin-bottom: var(--ds-space-3); }
+.qd-qj-list { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow-y: auto; }
+.qd-qj-item { display: flex; align-items: center; gap: var(--ds-space-2); width: 100%; text-align: start; padding: var(--ds-space-2) var(--ds-space-3); border: 1px solid transparent; border-radius: var(--ds-radius-sm); background: transparent; color: var(--ds-text-primary); cursor: pointer; font: inherit; }
+.qd-qj-item.active, .qd-qj-item:hover { background: var(--ds-accent-subtle); border-color: var(--ds-accent); }
+.qd-qj-label { flex: 1; font-weight: 500; }
+.qd-qj-group { font-size: var(--ds-text-xs); }
+.qd-qj-empty { padding: var(--ds-space-4); text-align: center; }

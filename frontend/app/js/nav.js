@@ -26,7 +26,7 @@ export const TABS = [
         permissions: ['logistics.view', 'courier.manage', 'shipments.dispatch', 'shipments.deliver'] },
       { key: 'sales-remittances', label: 'التوريد والتسوية', path: '#/sales/remittances', page: 'remittances',
         permissions: ['logistics.view', 'courier.manage', 'courier.remittance.record', 'courier.remittance.settle', 'courier.remittance.resolve', 'reports.finance'] },
-      { key: 'sales-reports', label: 'تقارير المبيعات', path: '#/sales/reports', page: 'sales-reports' },
+      { key: 'sales-reports', label: 'تقارير المبيعات', path: '#/sales/reports', page: 'sales-reports', permissions: ['sales.view', 'reports.finance'] },
       { key: 'sales-price-lists', label: 'قوائم الأسعار', path: '#/sales/price-lists', page: 'price-lists', permissions: ['prices.view', 'prices.manage'] },
     ],
   },
@@ -62,7 +62,7 @@ export const TABS = [
       { key: 'inventory-writedown', label: 'تخفيض القيمة', path: '#/inventory/writedown', page: 'writedown', permissions: ['inventory.adjust'] },
       { key: 'inventory-opening', label: 'بضاعة أول المدة', path: '#/inventory/opening', page: 'opening', permissions: ['inventory.adjust'] },
       { key: 'inventory-categories', label: 'شجرة الفئات', path: '#/inventory/categories', page: 'categories', permissions: ['catalog.view'] },
-      { key: 'inventory-warehouses', label: 'المخازن', path: '#/inventory/warehouses', page: 'warehouses' },
+      { key: 'inventory-warehouses', label: 'المخازن', path: '#/inventory/warehouses', page: 'warehouses', permissions: ['inventory.view'] },
     ],
   },
   {

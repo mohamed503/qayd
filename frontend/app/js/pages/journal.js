@@ -342,5 +342,7 @@ registerPage('journal', (container) => {
     if (ev.key === 'F9' && doc) { ev.preventDefault(); page.querySelector('[data-post]:not([disabled])')?.click(); }
   };
   document.addEventListener('keydown', onKey);
-  showList();
+  const entryParam = new URLSearchParams((location.hash.split('?')[1] || '')).get('entry');
+  if (entryParam && canRead) openEntry(entryParam);
+  else showList();
 });

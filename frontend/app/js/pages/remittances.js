@@ -254,7 +254,11 @@ registerPage('remittances', (container) => {
       }, 'إلغاء المسودة') : null;
 
       mount(panel, [
-        h('h2', {}, `كشف توريد ${data.number}`),
+        h('div.qd-inv-wbtop', {},
+          h('h2', {}, `كشف توريد ${data.number}`),
+          data.entry && hasAny(['accounting.rules.manage', 'reports.finance'])
+            ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => { close(); location.hash = `#/accounting/journal?entry=${data.entry}`; } } }, 'عرض القيد المحاسبي')
+            : null),
         h('div.qd-or-kvgrid', {},
           h('div.qd-or-kv', {}, h('span', {}, 'الشركة / المندوب'), h('b', {}, data.courierName)),
           h('div.qd-or-kv', {}, h('span', {}, 'الخزينة'), h('b', {}, data.treasuryName)),

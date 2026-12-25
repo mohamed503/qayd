@@ -113,7 +113,7 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/parties/{party}/statement': { permissions: ['reports.finance', 'customers.view'], scope: 'branch', fn: 'app.read_party_statement', page: 1, param: 'party', filters: [{ name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },
   '/api/v2/companies/{id}/open-items': { permissions: ['reports.finance', 'payments.collect'], scope: 'branch', fn: 'app.list_open_items', page: 100, filters: [{ name: 'party', type: 'uuid' }, { name: 'account', type: 'uuid' }] },
   '/api/v2/companies/{id}/aging': { permissions: ['reports.finance'], scope: 'any', fn: 'app.list_aging', page: 100, filters: [{ name: 'account', type: 'uuid' }, { name: 'as_of', type: 'date' }] },
-  '/api/v2/companies/{id}/treasuries': { permissions: ['reports.finance', 'treasury.count', 'bank.reconcile'], scope: 'branch', fn: 'app.list_treasuries', page: 100 },
+  '/api/v2/companies/{id}/treasuries': { permissions: ['reports.finance', 'treasury.count', 'bank.reconcile', 'courier.remittance.record', 'courier.remittance.settle', 'courier.remittance.resolve', 'logistics.settle'], scope: 'branch', fn: 'app.list_treasuries', page: 100 },
   '/api/v2/companies/{id}/payments/{payment}': { permissions: ['payments.collect', 'payments.disburse', 'reports.finance'], scope: 'branch', fn: 'app.read_payment', page: 1, param: 'payment' },
   // الجزء ب من المحاسبة (R6-3B): قوائم بالبحث تشمل المسودات، والتخصيص اللاحق، والرواتب والسلف والسياسات
   '/api/v2/companies/{id}/vouchers': { permissions: ['payments.collect', 'payments.disburse', 'reports.finance'], scope: 'branch', fn: 'app.list_vouchers', page: 100, query: 'q', filters: [{ name: 'kind', type: 'text' }, { name: 'from', type: 'date' }, { name: 'to', type: 'date' }] },

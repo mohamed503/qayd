@@ -121,7 +121,7 @@ test('P2 القوالب الثمانية كما كُتبت، وفرقها عن r
   assert.deepEqual(T.purchasing_officer, sorted(words(`catalog.view inventory.view branches.view stock.availability_others procurement.view procurement.order procurement.receive
     procurement.invoice procurement.landed_cost procurement.return procurement.return_draft procurement.manage_suppliers`))); // R6-4C: دور جديد
   assert.deepEqual(T.reservations_officer, sorted(words('catalog.view customers.view customers.manage inventory.view branches.view reservations.take_deposit orders.view').concat(reserve, others))); // R6-8: + العربون ورؤية لوحة الطلبات
-  assert.deepEqual(T.courier_settler, sorted(words('orders.view branches.view logistics.view logistics.settle reservations.view reservations.settle')));
+  assert.deepEqual(T.courier_settler, sorted(words('orders.view branches.view logistics.view logistics.settle reservations.view reservations.settle courier.remittance.record courier.remittance.settle courier.remittance.resolve')));
   for (const [k, list] of Object.entries(T)) {
     assert.deepEqual(list.filter((x) => UNBUILT.includes(x) || x.startsWith('group.')), [], k);
     if (k !== 'owner') assert.deepEqual(list.filter((x) => ['ai.settings.manage', 'branches.manage', 'coa.manage', 'payroll.manage'].includes(x)), [], k);

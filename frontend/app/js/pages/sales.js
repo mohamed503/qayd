@@ -331,6 +331,7 @@ registerPage('sales-invoices', (container) => {
       backTo('فواتير البيع', showList),
       h('div.qd-inv-head', {}, h('h1', {}, 'فاتورة بيع ', h('span.qd-code', { dir: 'ltr' }, inv.number || ''), ' ', chip('posted')),
         h('div.qd-inv-wbtools', {}, printMenu((k) => printSale(inv, k)),
+          inv.entry && hasAny(['accounting.rules.manage', 'reports.finance']) ? h('a.qd-btn-secondary', { href: `#/accounting/journal?entry=${inv.entry}` }, icon('calculator', { size: 16 }), ' القيد المحاسبي') : null,
           hasAny(['sales.return']) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => { window.location.hash = `#/sales/returns?invoice=${inv.id}`; } } }, 'مرتجع') : null)),
       h('div.qd-si-head', {}, info('التاريخ', inv.date), info('القناة', `${CHANNEL[inv.channel] || inv.channel}${inv.registerName ? ` · ${inv.registerName}` : ''}`),
         info('الزبون', inv.customerName || 'زبون نقدي'), info('الفرع', inv.branchName), Number(inv.credit) ? info('الاستحقاق', inv.dueDate) : null,

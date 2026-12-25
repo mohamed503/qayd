@@ -34,7 +34,7 @@ registerPage('requests', (container) => {
 
   // تُقرأ الفروع عند كل فتح، فيظهر الفرع المضاف حديثاً بلا تحديث الصفحة.
   async function ensureBranches() {
-    branches = await loadAll('/branches').catch(() => (branches.length ? branches : getState().branches || []));
+    branches = hasAny(['branches.view']) ? await loadAll('/branches').catch(() => (branches.length ? branches : getState().branches || [])) : (getState().branches || []);
     branches = branches.filter((b) => b.status !== 'inactive');
   }
 

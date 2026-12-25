@@ -115,8 +115,12 @@ function syncCacheCompany() {
     cache.branches = cache.warehouses = cache.treasuries = cache.couriers = cache.cities = null;
   }
 }
+const COURIER_PERMS = ['logistics.view', 'courier.manage', 'shipments.dispatch', 'shipments.deliver'];
+const TREASURY_PERMS = ['reports.finance', 'treasury.count', 'bank.reconcile', 'courier.remittance.record', 'courier.remittance.settle', 'courier.remittance.resolve', 'logistics.settle'];
+
 async function loadCouriers(force = false) {
   syncCacheCompany();
+  if (!hasAny(COURIER_PERMS)) { cache.couriers = []; return cache.couriers; }
   if (cache.couriers && !force) return cache.couriers;
   cache.couriers = await list(`${base()}/couriers`).then((x) => x.items || []).catch(() => []);
   return cache.couriers;
@@ -125,10 +129,10 @@ export async function lookups(force = false) {
   syncCacheCompany();
   if (cache.branches && !force) return cache;
   const [b, w, t, k, c] = await Promise.all([
-    loadAll('/branches').catch(() => []),
+    hasAny(['branches.view']) ? loadAll('/branches').catch(() => []) : Promise.resolve(getState().branches || []),
     loadWarehouses().catch(() => []),
-    loadAll('/treasuries').catch(() => []),
-    cache.couriers && !force ? Promise.resolve(cache.couriers) : list(`${base()}/couriers`).then((x) => x.items || []).catch(() => []),
+    hasAny(TREASURY_PERMS) ? loadAll('/treasuries').catch(() => []) : Promise.resolve([]),
+    !hasAny(COURIER_PERMS) ? Promise.resolve([]) : (cache.couriers && !force ? Promise.resolve(cache.couriers) : list(`${base()}/couriers`).then((x) => x.items || []).catch(() => [])),
     list(`${base()}/cities`).then((x) => x.items || []).catch(() => []),
   ]);
   cache.branches = b.filter((x) => x.status !== 'inactive');
@@ -172,8 +176,11 @@ registerPage('orders', (container) => {
     const more = h('div');
     const search = h('input', { type: 'search', placeholder: 'بحث برقم الطلب أو الزبون أو الهاتف أو المنطقة', 'aria-label': 'بحث', value: f.q,
       on: { change: (e) => { f.q = e.target.value.trim(); showBoard(); } } });
-    const courierSel = sel([opt('', 'كل المناديب', f.courier), ...(cache.couriers || []).map((c) => opt(c.id, c.name, f.courier))], (v) => { f.courier = v; showBoard(); }, 'المندوب');
-    if (!cache.couriers) {
+    const canCouriers = hasAny(COURIER_PERMS);
+    const courierSel = canCouriers
+      ? sel([opt('', 'كل المناديب', f.courier), ...(cache.couriers || []).map((c) => opt(c.id, c.name, f.courier))], (v) => { f.courier = v; showBoard(); }, 'المندوب')
+      : null;
+    if (canCouriers && !cache.couriers) {
       loadCouriers().then((cs) => mount(courierSel, [opt('', 'كل المناديب', f.courier), ...cs.map((c) => opt(c.id, c.name, f.courier))]));
     }
     mount(page, [
@@ -181,7 +188,7 @@ registerPage('orders', (container) => {
         h('div.qd-inv-wbtools', {}, can.dispatch ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => manifestDialog() } }, icon('truck', { size: 16 }), ' كشف تسليم للمندوب') : null,
           can.create ? h('button.qd-btn-primary.qd-pi-headadd', { type: 'button', on: { click: () => newOrderDialog() } }, '+ طلب جديد') : null)),
       counts,
-      h('div.qd-or-filters', {}, h('label.qd-or-flabel', {}, h('span.qd-muted', {}, 'المندوب'), courierSel), search),
+      h('div.qd-or-filters', {}, courierSel ? h('label.qd-or-flabel', {}, h('span.qd-muted', {}, 'المندوب'), courierSel) : null, search),
       cards, more,
       can.create ? h('button.qd-btn-primary.qd-coa-fab', { type: 'button', on: { click: () => newOrderDialog() } }, '+ طلب') : null,
     ]);

@@ -6,10 +6,11 @@ import { TABS, sectionForPath } from './nav.js';
 import {
   getState, setMe, setCompany, setBranches, setBranch, setPermissions, setTheme, hasAny,
 } from './state.js';
-import { mountRouter, navigate, currentPath } from './router.js';
+import { mountRouter, navigate, currentPath, render as rerenderRoute } from './router.js';
 import { renderAuthFlow, setOnSignedIn } from './pages/auth.js';
 import { renderOnboarding } from './pages/onboarding.js';
 import { openDialog } from './components/dialog.js';
+import { openQuickJump, bindQuickJumpShortcut } from './components/quick-jump.js';
 import './pages/index.js';
 import './pages/account.js';
 import { readyDevice } from './pos-device.js';
@@ -75,16 +76,31 @@ async function selectCompany(companyId) {
   clearEtagCache();
   setCompany(companyId);
   localStorage.setItem('qayd.company', companyId);
-  const [branchesRes, permsRes] = await Promise.all([
-    get(`/api/v2/companies/${companyId}/branches`),
-    get(`/api/v2/companies/${companyId}/my-permissions`),
-  ]);
-  setBranches(branchesRes.body.items || []);
+  const permsRes = await get(`/api/v2/companies/${companyId}/my-permissions`);
   setPermissions(permsRes.body.permissions || {});
+  const branches = hasAny(['branches.view'])
+    ? await get(`/api/v2/companies/${companyId}/branches`).then((r) => r.body.items || []).catch(() => [])
+    : [];
+  setBranches(branches);
 }
 
 function renderBootError(err) {
-  mount(app, h('div.qd-auth-stub', {}, h('h1', {}, 'قيد'), h('p', {}, err?.message || 'تعذّر الاتصال بالخادم.')));
+  mount(app, h('div.qd-auth-stub', {},
+    h('h1', {}, 'قيد'),
+    h('p', {}, err?.message || 'تعذّر الاتصال بالخادم.'),
+    h('div.qd-auth-links', {},
+      h('button.qd-btn-primary', { type: 'button', on: { click: () => boot() } }, 'إعادة المحاولة'),
+      h('button.qd-link-btn', {
+        type: 'button',
+        on: {
+          click: async () => {
+            await post('/api/v2/auth/logout', {}).catch(() => {});
+            location.replace('/');
+          },
+        },
+      }, 'تسجيل الخروج'),
+    ),
+  ));
 }
 
 // أقسام التبويب التي يملك المستخدم صلاحيتها (صلاحية القسم إن وُجدت، وإلا صلاحية التبويب) — نفس قاعدة router.js.
@@ -163,7 +179,7 @@ function renderShell() {
   }, ...(state.me.companies || []).map((c) => h('option', { value: c.company_id, selected: c.company_id === state.companyId || null }, c.name)));
 
   const branchSelect = h('select.qd-branch-select', {
-    on: { change: (e) => setBranch(e.target.value) },
+    on: { change: (e) => { setBranch(e.target.value); rerenderRoute(); } },
   }, ...state.branches.map((b) => h('option', { value: b.id, selected: b.id === state.branchId || null }, b.name)));
 
   const themeToggle = h('button.qd-icon-btn', {
@@ -190,11 +206,20 @@ function renderShell() {
     }, icon('log-out')),
   );
 
+  const quickJumpBtn = h('button.qd-icon-btn.qd-qj-trigger', {
+    type: 'button',
+    title: 'انتقال سريع (Ctrl+K)',
+    'aria-label': 'انتقال سريع',
+    on: { click: () => openQuickJump() },
+  }, icon('search'));
+  bindQuickJumpShortcut();
+
   const topbar = h('header.qd-topbar', {},
     h('div.qd-brand', {}, icon('landmark'), h('span', {}, 'قيد')),
     companySelect,
-    branchSelect,
+    state.branches.length ? branchSelect : null,
     h('div.qd-topbar-spacer'),
+    quickJumpBtn,
     themeToggle,
     userMenu,
   );
