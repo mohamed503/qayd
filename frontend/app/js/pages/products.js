@@ -21,7 +21,7 @@ const FILTERS = [['', 'الكل'], ['serial', 'سيريال'], ['lot', 'دفعة
 
 
 const COLUMNS = [
-  { key: 'name', label: 'الصنف', render: (p) => h('div', {}, h('div.qd-inv-name', {}, p.name), (p.category || p.brand) ? h('div.qd-muted.qd-inv-sub', {}, [p.category, p.brand].filter(Boolean).join(' · ')) : null) },
+  { key: 'name', label: 'الصنف', render: (p) => h('div.qd-prod-cell', {}, p.image_url ? h('img.qd-prod-thumb', { src: p.image_url, alt: '', loading: 'lazy', decoding: 'async' }) : null, h('div', {}, h('div.qd-inv-name', {}, p.name), (p.category || p.brand) ? h('div.qd-muted.qd-inv-sub', {}, [p.category, p.brand].filter(Boolean).join(' · ')) : null)) },
   { key: 'code', label: 'الرقم', render: (p) => h('span.qd-code', { dir: 'ltr' }, p.code || '') },
   { key: 'barcode', label: 'الباركود', render: (p) => barcodeCell(p.barcode) },
   { key: 'tracking', label: 'التتبع', render: (p) => trackingChip(p.tracking, { service: p.kind === 'service' }) },

@@ -348,7 +348,16 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
 .qd-inv-back { margin-bottom: var(--ds-space-2); }
 .qd-inv-ph { display: flex; align-items: flex-start; gap: var(--ds-space-3); margin-bottom: var(--ds-space-3); flex-wrap: wrap; }
 .qd-inv-ph h1 { margin: 0 0 4px; }
-.qd-inv-ico { width: 48px; height: 48px; border-radius: var(--ds-radius-sm); background: var(--ds-accent-subtle); color: var(--ds-accent); display: grid; place-items: center; flex: none; }
+.qd-inv-ico { width: 48px; height: 48px; border-radius: var(--ds-radius-sm); background: var(--ds-accent-subtle); color: var(--ds-accent); display: grid; place-items: center; flex: none; overflow: hidden; }
+.qd-inv-ico-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.qd-prod-cell { display: flex; align-items: center; gap: 10px; }
+.qd-prod-thumb { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; flex: none; background: var(--ds-surface-subtle); }
+.qd-prod-img-box { display: flex; align-items: center; gap: var(--ds-space-3); flex-wrap: wrap; padding: var(--ds-space-3); margin-bottom: var(--ds-space-3); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-sm); background: var(--ds-surface-subtle); }
+.qd-prod-img-preview { width: 72px; height: 72px; border-radius: var(--ds-radius-sm); background: var(--ds-accent-subtle); color: var(--ds-accent); display: grid; place-items: center; overflow: hidden; flex: none; }
+.qd-prod-img-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.qd-prod-img-meta { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 200px; }
+.qd-prod-img-actions { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; margin-top: 4px; }
+.qd-sr-file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .qd-inv-grow { flex: 1; min-width: 0; }
 .qd-inv-meta { display: flex; gap: var(--ds-space-2); align-items: center; flex-wrap: wrap; color: var(--ds-text-muted); font-size: var(--ds-text-sm); }
 .qd-inv-facts { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }

@@ -384,7 +384,7 @@ class Terminal {
     for (const r of st.rows) {
       if (g && !(g.products || []).includes(r.product_id)) continue;
       if (st.cat !== 'all' && (r.category || '') !== st.cat) continue;
-      if (!byProduct.has(r.product_id)) byProduct.set(r.product_id, { id: r.product_id, name: r.product_name, category: r.category, variants: [] });
+      if (!byProduct.has(r.product_id)) byProduct.set(r.product_id, { id: r.product_id, name: r.product_name, category: r.category, image_url: r.image_url || null, variants: [] });
       byProduct.get(r.product_id).variants.push(r);
     }
     return [...byProduct.values()];
@@ -451,7 +451,7 @@ class Terminal {
     const cls = `button.qp-card.${tintOf(p.category || '')}${oh <= 0 ? '.out' : ''}${this.st.view === 'images' ? '.im' : ''}`;
     if (this.st.view === 'images') {
       return h(cls, { type: 'button', 'data-product': p.id, on: { click: () => this.openPick(p) } },
-        h('span.ph', {}, h('b', {}, (p.name || '?').trim()[0]), stock), h('span.t', {}, p.name), tags.length ? h('span.tags', {}, ...tags) : null, price);
+        h('span.ph', {}, p.image_url ? h('img.qp-img', { src: p.image_url, alt: p.name, loading: 'lazy', decoding: 'async' }) : h('b', {}, (p.name || '?').trim()[0]), stock), h('span.t', {}, p.name), tags.length ? h('span.tags', {}, ...tags) : null, price);
     }
     return h(cls, { type: 'button', 'data-product': p.id, on: { click: () => this.openPick(p) } },
       h('span.t', {}, p.name), h('span.tags', {}, ...tags),

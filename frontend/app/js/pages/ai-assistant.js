@@ -59,24 +59,24 @@ function approxBase64Bytes(b64) {
   return Math.floor((b64.length * 3) / 4) - (b64.endsWith('==') ? 2 : (b64.endsWith('=') ? 1 : 0));
 }
 
-function loadImageElement(file) {
+function loadImageElement(dataUrl) {
   return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('IMG_DECODE_FAILED')); };
-    img.src = url;
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('IMG_DECODE_FAILED'));
+    img.src = dataUrl;
   });
 }
 
 /** يصغّر الصورة في المتصفح (حد أقصى 1600px) ويضغطها إلى WebP أو JPEG قبل التحويل إلى Base64. */
 async function prepareImageForUpload(file) {
-  if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+  if (typeof document === 'undefined') {
     const data = await readFileAsBase64(file);
     return { mimeType: file.type, data, bytes: approxBase64Bytes(data) };
   }
   try {
-    const img = await loadImageElement(file);
+    const rawData = await readFileAsBase64(file);
+    const img = await loadImageElement(`data:${file.type};base64,${rawData}`);
     const w = img.naturalWidth || img.width || 0;
     const h = img.naturalHeight || img.height || 0;
     if (w <= 0 || h <= 0) throw new Error('IMG_EMPTY');

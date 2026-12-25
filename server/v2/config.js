@@ -1,5 +1,6 @@
 // إعداد v2 من البيئة فقط. سر ناقص أو قصير ⇒ لا إقلاع (R3-02 §12).
 import crypto from 'node:crypto';
+import path from 'node:path';
 
 const secret = (name, value, exact) => {
   const buf = Buffer.from(String(value || ''), 'base64');
@@ -43,5 +44,6 @@ export function loadConfig(env) {
     argon2: { memory: 19456, passes: 2, parallelism: 1 },
     kdfConcurrency: integer('QAYD_KDF_CONCURRENCY', env.QAYD_KDF_CONCURRENCY, 1, 1, 16),
     kdfQueue: integer('QAYD_KDF_QUEUE', env.QAYD_KDF_QUEUE, 50, 1, 1000),
+    mediaDir: path.resolve(env.QAYD_MEDIA_DIR || 'data/media'),
   };
 }

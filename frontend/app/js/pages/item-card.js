@@ -3,7 +3,7 @@
 // (السلسلة K7، الافتراضيات والإتاحة، والباركود لكل مستوى)، الحقول المخصصة (K10–K12)، والمخزون والتسعير.
 // كل كتابة أمر واحد، وبعده تُقرأ البطاقة من جديد. لا innerHTML: كل العناصر من h().
 import { h, mount } from '../dom.js';
-import { list, command } from '../api.js';
+import { list, post, command, clearEtagCache } from '../api.js';
 import { navigate } from '../router.js';
 import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
@@ -78,6 +78,65 @@ export async function loadFields() {
   return fieldsCache;
 }
 
+const MAX_PROD_RAW_BYTES = 10 * 1024 * 1024;
+const MAX_PROD_WEBP_BYTES = 512 * 1024;
+const MAX_PROD_DIM = 600;
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('تعذّرت قراءة ملف الصورة.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function compressProductToWebp(file) {
+  if (!file) throw new Error('اختر صورة أولاً.');
+  if (!['image/webp', 'image/jpeg', 'image/png'].includes(file.type)) {
+    throw new Error('الصيغ المدعومة للرفع: WebP أو JPG أو PNG (وتُحفظ كـ WebP).');
+  }
+  if (file.size > MAX_PROD_RAW_BYTES) {
+    throw new Error('حجم الصورة الأصلي كبير جداً (الحد الأقصى 10 ميغابايت).');
+  }
+  // نستخدم data: URL بدلاً من blob: للالتزام التام بسياسة CSP (img-src 'self' data:)
+  const srcDataUrl = await readFileAsDataUrl(file);
+  const rawB64 = srcDataUrl.includes(',') ? srcDataUrl.slice(srcDataUrl.indexOf(',') + 1) : srcDataUrl;
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('ملف الصورة غير صالح أو تالف.'));
+    el.src = srcDataUrl;
+  });
+  const w = img.naturalWidth || img.width;
+  const h0 = img.naturalHeight || img.height;
+  if (file.type === 'image/webp' && file.size <= 180 * 1024 && Math.max(w, h0) <= MAX_PROD_DIM) {
+    return { mimeType: 'image/webp', data: rawB64 };
+  }
+  const scale = Math.min(1, MAX_PROD_DIM / Math.max(w, h0, 1));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h0 * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  let dataUrl = canvas.toDataURL('image/webp', 0.78);
+  if (!dataUrl.startsWith('data:image/webp;base64,')) {
+    if (file.type === 'image/webp' && file.size <= MAX_PROD_WEBP_BYTES) {
+      return { mimeType: 'image/webp', data: rawB64 };
+    }
+    throw new Error('المتصفح لا يدعم تحويل الصورة إلى WebP. ارفع صورة WebP مباشرة.');
+  }
+  let b64 = dataUrl.slice('data:image/webp;base64,'.length);
+  if (Math.floor((b64.length * 3) / 4) > MAX_PROD_WEBP_BYTES) {
+    dataUrl = canvas.toDataURL('image/webp', 0.6);
+    b64 = dataUrl.slice('data:image/webp;base64,'.length);
+  }
+  if (Math.floor((b64.length * 3) / 4) > MAX_PROD_WEBP_BYTES) {
+    throw new Error('حجم الصورة بعد الضغط أكبر من 512 كيلوبايت.');
+  }
+  return { mimeType: 'image/webp', data: b64 };
+}
+
 /**
  * يرسم بطاقة الصنف id داخل page. onBack يعيد للقائمة. tab يفتح تبويباً بعينه.
  */
@@ -105,7 +164,7 @@ export async function renderItemCard(page, id, { onBack, canManage = false, tab 
     const service = p.kind === 'service';
     const vs = (p.variants || []).filter((v) => v.status === 'active').length;
     return h('div.qd-inv-ph', {},
-      h('div.qd-inv-ico', {}, icon('package', { size: 26 })),
+      h('div.qd-inv-ico', {}, p.image_url ? h('img.qd-inv-ico-img', { src: p.image_url, alt: p.name, loading: 'lazy', decoding: 'async' }) : icon('package', { size: 26 })),
       h('div.qd-inv-grow', {}, h('h1', {}, p.name),
         h('div.qd-inv-meta', {}, h('span.qd-code', { dir: 'ltr' }, p.code || ''), h('span', {}, KIND[p.kind] || ''),
           p.category ? h('span', {}, p.category) : null, p.brand ? h('span', {}, p.brand) : null,
@@ -156,8 +215,53 @@ export async function renderItemCard(page, id, { onBack, canManage = false, tab 
       const res = await run(err, 'catalog.update_product', payload, { expectedVersion: p.version });
       if (res) after('حُفظت البيانات الأساسية.');
     } } }, 'حفظ');
+    const imgErr = h('div');
+    const fileIn = h('input.qd-sr-file', { type: 'file', accept: 'image/webp,image/jpeg,image/png', disabled: dis, 'aria-label': 'اختيار صورة الصنف' });
+    const pickBtn = h('button.qd-btn-secondary', { type: 'button', disabled: dis, on: { click: () => fileIn.click() } }, p.image_url ? 'تغيير الصورة' : 'رفع صورة WebP');
+    const delBtn = p.image_url && canManage ? h('button.qd-btn-secondary', { type: 'button', on: { click: async () => {
+      mount(imgErr, null);
+      delBtn.disabled = true;
+      pickBtn.disabled = true;
+      try {
+        await post(`${base()}/items/${p.id}/image`, { image: null });
+        clearEtagCache();
+        after('أُزيلت صورة الصنف.');
+      } catch (e) {
+        mount(imgErr, errorBox(e.message));
+        delBtn.disabled = false;
+        pickBtn.disabled = false;
+      }
+    } } }, 'إزالة الصورة') : null;
+    fileIn.addEventListener('change', async () => {
+      const f = fileIn.files?.[0];
+      fileIn.value = '';
+      if (!f) return;
+      mount(imgErr, null);
+      pickBtn.disabled = true;
+      if (delBtn) delBtn.disabled = true;
+      try {
+        const image = await compressProductToWebp(f);
+        await post(`${base()}/items/${p.id}/image`, { image });
+        clearEtagCache();
+        after('حُفظت صورة الصنف بصيغة WebP.');
+      } catch (e) {
+        mount(imgErr, errorBox(e.message));
+        pickBtn.disabled = false;
+        if (delBtn) delBtn.disabled = false;
+      }
+    });
+    const imgSection = h('div.qd-prod-img-box', {},
+      h('div.qd-prod-img-preview', {}, p.image_url
+        ? h('img', { src: p.image_url, alt: p.name, loading: 'lazy', decoding: 'async' })
+        : icon('package', { size: 28 })),
+      h('div.qd-prod-img-meta', {},
+        h('b', {}, 'صورة الصنف (تُعرض في القائمة ونقطة البيع)'),
+        h('small.qd-muted', {}, 'تُحوَّل تلقائياً إلى WebP مصغّر (حتى 600×600) لسرعة نقطة البيع.'),
+        canManage ? h('div.qd-prod-img-actions', {}, fileIn, pickBtn, delBtn) : null,
+        imgErr));
     return h('section.qd-card.qd-kc-basic', {},
       h('h2', {}, 'البيانات الأساسية'),
+      imgSection,
       h('div.qd-inv-grid', {},
         field('اسم الصنف', name),
         field('النوع', h('input', { value: KIND[p.kind] || p.kind, disabled: true, 'aria-label': 'النوع' }), 'النوع ثابت بعد الإنشاء.'),

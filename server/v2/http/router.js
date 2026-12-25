@@ -12,6 +12,7 @@ import { classify, ERRORS } from '../errors.js';
 import { bad, UUID } from './fields.js';
 import { checkCsrf, clientIp, deviceCookie, HttpError, operatorCookie, posCookie, readCookies, readJson, sessionCookie } from './security.js';
 import { handleStatic } from './static.js';
+import { handleProductMedia, saveProductImage } from './media.js';
 import { askAssistant } from '../ai/runner.js';
 import { cancelDraftProposal, confirmDraftProposal } from '../ai/drafts.js';
 import { decryptApiKey, encryptApiKey } from '../ai/crypto.js';
@@ -168,6 +169,18 @@ export const ROUTES = [
   ['POST', '/api/v2/auth/invitations/register', 'none', { token: F.token, displayName: F.name, password: F.anyPassword },
     async (s, x) => signedIn(await s.registerInvited({ token: x.body.token, name: x.body.displayName, password: x.body.password, label: x.label }))],
   // المساعد الذكي (AI-1 + AI-3): قراءة وشرح وتحضير مسودات + صوت + قراءة صور الفواتير
+  ['POST', '/api/v2/companies/{id}/items/{product}/image', 'session', {
+    image: (v) => (v === null ? null : v),
+  }, async (s, x) => ({
+    body: await saveProductImage({
+      pool: s.pool,
+      mediaDir: x.config.mediaDir,
+      token: x.session,
+      companyId: x.params.id,
+      productId: x.params.product,
+      image: x.body.image,
+    }),
+  })],
   ['POST', '/api/v2/companies/{id}/ai/ask', 'session', {
     question: (v) => (v === undefined || v === null ? '' : String(v).trim().slice(0, 1200)),
     input_mode: (v) => (v === 'voice' || v === 'image' ? v : 'text'),
@@ -348,7 +361,7 @@ export const ROUTES = [
   // R6-5: قراءات الجهاز تُصنَّف كالأوامر (سبب الرفض المسمّى مثل CODE_UNKNOWN يصل للشاشة).
   method, path, auth, schema, run, command: path.includes('/commands/') || path.startsWith('/api/v2/pos/'),
   // جسم أكبر من الحد العام لأمر بعينه (الاستيراد)، ولا يُقرأ إلا بعد التحقق من الجلسة.
-  maxBody: path.endsWith('/ai/ask') ? 6 * 1024 * 1024 : (path.includes('/commands/') ? COMMANDS[path.slice(path.lastIndexOf('/') + 1)]?.maxBody : undefined),
+  maxBody: path.endsWith('/ai/ask') ? 6 * 1024 * 1024 : (path.endsWith('/image') ? 1024 * 1024 : (path.includes('/commands/') ? COMMANDS[path.slice(path.lastIndexOf('/') + 1)]?.maxBody : undefined)),
   pattern: new RegExp(`^${path.replaceAll('.', '\\.').replace(/\{(\w+)\}/g, '(?<$1>[0-9A-Za-z-]{1,64})')}$`),
 }));
 
@@ -395,6 +408,10 @@ export function createHandler({ pool, config, log = () => {} }) {
     // الواجهة الجديدة: GET/HEAD خارج /api/ يخرج هنا قبل أي بحث في ROUTES، ولا يلمس رؤوس /api ولا منطقها.
     if ((req.method === 'GET' || req.method === 'HEAD') && !url.pathname.startsWith('/api/')) {
       handleStatic(req, res, url.pathname, crypto.randomUUID(), { https: config.origin.startsWith('https://') });
+      return;
+    }
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/v2/media/products/')) {
+      await handleProductMedia(req, res, url.pathname, crypto.randomUUID(), { pool, service, config });
       return;
     }
     const started = { id: crypto.randomUUID(), at: process.hrtime.bigint(), route: null };
