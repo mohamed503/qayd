@@ -14,7 +14,7 @@ import { openDialog } from '../components/dialog.js';
 import { unknownOutcomeNotice } from '../components/form.js';
 import { printPurchaseDoc } from '../print-doc.js';
 import { printSale } from '../sales-doc.js';
-import { readyDevice, enrollDevice, signInDevice, forgetDevice, POS, posCommandPath } from '../pos-device.js';
+import { readyDevice, enrollDevice, forgetDevice, POS, posCommandPath } from '../pos-device.js';
 import { posError, SOURCE, calcEval, tintOf, DENOMS, countForm, countValue, setMyPin } from './pos-common.js';
 import { returnFlow } from './pos-return.js';
 import { depositFlow } from './pos-deposit.js';
@@ -68,7 +68,6 @@ function enrolCard(ready) {
       const rec = await enrollDevice(code.value);
       mount(msg, [h('p.qd-form-notice', {}, `سُجّل الجهاز. بصمته ${rec.fingerprint}. اعتمده وعيّنه لنقطة بيع من الإدارة ثم افتح الشاشة.`),
         h('div.qd-modal-actions', {}, h('button.qd-btn-primary', { type: 'button', on: { click: () => location.reload() } }, 'افتح شاشة الكاشير'))]);
-      try { await signInDevice(rec); location.reload(); } catch { /* ينتظر الاعتماد */ }
     } catch (e) {
       mount(msg, h('p.qd-form-error', { role: 'alert' }, e.code === 'CODE_INVALID' ? 'الرمز غير صحيح أو انتهت صلاحيته (15 دقيقة).' : posError(e)));
     } finally {

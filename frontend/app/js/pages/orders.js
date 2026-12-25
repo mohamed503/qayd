@@ -107,11 +107,30 @@ const opt = (value, label, selected) => h('option', { value, selected: value ===
 const box = (title, ...kids) => h('section.qd-card.qd-or-box', {}, h('h3', {}, title), ...kids);
 
 // ——— بيانات مشتركة ———
-const cache = { branches: null, warehouses: null, treasuries: null, couriers: null, cities: null };
+const cache = { companyId: null, branches: null, warehouses: null, treasuries: null, couriers: null, cities: null };
+function syncCacheCompany() {
+  const cid = getState().companyId || null;
+  if (cache.companyId !== cid) {
+    cache.companyId = cid;
+    cache.branches = cache.warehouses = cache.treasuries = cache.couriers = cache.cities = null;
+  }
+}
+async function loadCouriers(force = false) {
+  syncCacheCompany();
+  if (cache.couriers && !force) return cache.couriers;
+  cache.couriers = await list(`${base()}/couriers`).then((x) => x.items || []).catch(() => []);
+  return cache.couriers;
+}
 export async function lookups(force = false) {
+  syncCacheCompany();
   if (cache.branches && !force) return cache;
-  const [b, w, t, k, c] = await Promise.all([loadAll('/branches').catch(() => []), loadWarehouses().catch(() => []), loadAll('/treasuries').catch(() => []),
-    list(`${base()}/couriers`).then((x) => x.items || []).catch(() => []), list(`${base()}/cities`).then((x) => x.items || []).catch(() => [])]);
+  const [b, w, t, k, c] = await Promise.all([
+    loadAll('/branches').catch(() => []),
+    loadWarehouses().catch(() => []),
+    loadAll('/treasuries').catch(() => []),
+    cache.couriers && !force ? Promise.resolve(cache.couriers) : list(`${base()}/couriers`).then((x) => x.items || []).catch(() => []),
+    list(`${base()}/cities`).then((x) => x.items || []).catch(() => []),
+  ]);
   cache.branches = b.filter((x) => x.status !== 'inactive');
   cache.warehouses = w.filter((x) => x.status === 'active' && (x.kind === 'sales' || x.kind === 'central'));
   cache.treasuries = t.filter((x) => x.status === 'active');
@@ -147,13 +166,16 @@ registerPage('orders', (container) => {
   // ——— اللوحة ———
   async function showBoard() {
     order = null;
-    await lookups();
+    syncCacheCompany();
     const counts = h('div.qd-or-tabs', { role: 'tablist', 'aria-label': 'مراحل الطلب' });
     const cards = h('div.qd-or-kan', { 'aria-live': 'polite' }, skeleton(4));
     const more = h('div');
     const search = h('input', { type: 'search', placeholder: 'بحث برقم الطلب أو الزبون أو الهاتف أو المنطقة', 'aria-label': 'بحث', value: f.q,
       on: { change: (e) => { f.q = e.target.value.trim(); showBoard(); } } });
-    const courierSel = sel([opt('', 'كل المناديب', f.courier), ...cache.couriers.map((c) => opt(c.id, c.name, f.courier))], (v) => { f.courier = v; showBoard(); }, 'المندوب');
+    const courierSel = sel([opt('', 'كل المناديب', f.courier), ...(cache.couriers || []).map((c) => opt(c.id, c.name, f.courier))], (v) => { f.courier = v; showBoard(); }, 'المندوب');
+    if (!cache.couriers) {
+      loadCouriers().then((cs) => mount(courierSel, [opt('', 'كل المناديب', f.courier), ...cs.map((c) => opt(c.id, c.name, f.courier))]));
+    }
     mount(page, [
       h('div.qd-inv-head', {}, h('h1', {}, 'الطلبات والتوصيل'),
         h('div.qd-inv-wbtools', {}, can.dispatch ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => manifestDialog() } }, icon('truck', { size: 16 }), ' كشف تسليم للمندوب') : null,

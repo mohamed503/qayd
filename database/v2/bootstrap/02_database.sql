@@ -16,5 +16,5 @@ CREATE SCHEMA IF NOT EXISTS ext;
 CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA ext;
 CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA ext;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA ext FROM PUBLIC;
-GRANT USAGE ON SCHEMA ext TO qayd_context;
+GRANT USAGE ON SCHEMA ext TO qayd_context, qayd_owner;
 GRANT EXECUTE ON FUNCTION ext.hmac(bytea, bytea, text), ext.gen_random_bytes(integer) TO qayd_context;
