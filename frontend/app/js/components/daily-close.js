@@ -49,12 +49,19 @@ async function runDailyCloseAudit(cid, baseCurrency) {
   // ملخص مبيعات اليوم المرحّلة
   if (hasAny(['sales.view', 'sales.create', 'sales.post'])) {
     tasks.push(
-      list(`${base}/sales-invoices?status=posted&from=${today}&to=${today}`).then((res) => {
-        const items = res.items || [];
+      (async () => {
+        const items = [];
+        let after = null;
+        for (let pg = 0; pg < 10; pg += 1) {
+          const res = await list(`${base}/sales-invoices?status=posted&from=${today}&to=${today}`, after ? { after } : {});
+          items.push(...(res.items || []));
+          if (!res.next) break;
+          after = res.next;
+        }
         summary.salesCount = items.length;
         summary.salesTotal = items.reduce((s, r) => s + (Number(r.total) || 0), 0);
         summary.salesCredit = items.reduce((s, r) => s + (Number(r.credit) || 0), 0);
-      }).catch(() => {}),
+      })().catch(() => {}),
     );
   }
 
@@ -288,7 +295,7 @@ export function openDailyClose() {
         icon(allReady ? 'check-circle-2' : 'alert-triangle', { size: 18 }),
         h('div.qd-dc-banner-text', {},
           h('strong', {}, allReady ? 'جاهز لإقفال اليوم بالكامل' : `متبقّي ${int(total - okCount)} بند للمراجعة قبل الإقفال`),
-          h('span.qd-muted', {}, `اكتمل ${int(okCount)} من ${int(total)} فحوصات تلقائية بتاريخ ${data.today}`),
+          h('span.qd-muted', {}, `اكتمل ${int(okCount)} من ${int(total)} فحوصات تلقائية بتاريخ `, h('span', { dir: 'ltr' }, data.today)),
         ),
       ) : null;
 
@@ -317,7 +324,7 @@ export function openDailyClose() {
       h('div.qd-dc-head', {},
         h('div', {},
           h('h2', {}, 'مساعد إقفال اليوم'),
-          h('p.qd-muted', {}, [company?.name, branch?.name, todayIso()].filter(Boolean).join(' · ')),
+          h('p.qd-muted', {}, [company?.name, branch?.name].filter(Boolean).join(' · '), (company?.name || branch?.name) ? ' · ' : '', h('span', { dir: 'ltr' }, todayIso())),
         ),
         h('button.qd-icon-btn', { type: 'button', title: 'إغلاق', 'aria-label': 'إغلاق', on: { click: finish } }, icon('x', { size: 18 })),
       ),

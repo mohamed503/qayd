@@ -130,13 +130,18 @@ function buildQuickActions() {
 }
 
 // ذاكرة مؤقتة (60 ثانية) لقائمة العملاء والموردين لتسريع البحث الحي دون تكرار الطلبات.
-let partiesCache = { cid: null, ts: 0, items: [] };
+let partiesCache = { uid: null, cid: null, ts: 0, items: [] };
+
+export function clearQuickJumpCache() {
+  partiesCache = { uid: null, cid: null, ts: 0, items: [] };
+}
 
 async function getCachedParties(cid) {
   const now = Date.now();
-  if (partiesCache.cid === cid && now - partiesCache.ts < 60_000) return partiesCache.items;
+  const uid = getState().me?.id || null;
+  if (partiesCache.uid === uid && partiesCache.cid === cid && now - partiesCache.ts < 60_000) return partiesCache.items;
   const res = await list(`/api/v2/companies/${cid}/parties`).catch(() => ({ items: [] }));
-  partiesCache = { cid, ts: now, items: res.items || [] };
+  partiesCache = { uid, cid, ts: now, items: res.items || [] };
   return partiesCache.items;
 }
 

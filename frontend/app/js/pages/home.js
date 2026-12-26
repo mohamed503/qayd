@@ -44,11 +44,18 @@ function buildKpiSpecs(cid, baseCurrency) {
       href: '#/sales/invoices',
       perms: ['sales.view', 'sales.create', 'sales.post'],
       load: async () => {
-        const res = await list(`${base}/sales-invoices?status=posted&from=${today}&to=${today}`);
-        const items = res.items || [];
+        const items = [];
+        let after = null;
+        let more = '';
+        for (let pg = 0; pg < 10; pg += 1) {
+          const res = await list(`${base}/sales-invoices?status=posted&from=${today}&to=${today}`, after ? { after } : {});
+          items.push(...(res.items || []));
+          if (!res.next) { more = ''; break; }
+          after = res.next;
+          more = '+';
+        }
         const total = items.reduce((s, r) => s + (Number(r.total) || 0), 0);
         const credit = items.reduce((s, r) => s + (Number(r.credit) || 0), 0);
-        const more = res.next ? '+' : '';
         return {
           val: money(total, baseCurrency),
           sub: items.length
@@ -137,7 +144,7 @@ function buildKpiSpecs(cid, baseCurrency) {
       key: 'shifts',
       title: 'ورديات الكاشير المفتوحة',
       icon: 'store',
-      href: '#/pos/shifts',
+      href: '#/pos/shift',
       perms: ['pos.shift.close_any', 'pos.sell'],
       load: async () => {
         const res = await list(`${base}/pos-shifts?status=open`);

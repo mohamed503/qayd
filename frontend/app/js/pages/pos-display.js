@@ -51,11 +51,11 @@ export function renderCustomerDisplay(container) {
           h('aside.qp-cd-summary', {},
             h('div.qp-cd-sum-row', {}, h('span', {}, 'عدد الأصناف'), h('b', {}, String(lines.length))),
             Number(state.disc) > 0
-              ? h('div.qp-cd-sum-row.is-disc', {}, h('span', {}, 'الخصم'), h('b', {}, `−${money(state.disc)}`))
+              ? h('div.qp-cd-sum-row.is-disc', {}, h('span', {}, 'الخصم'), h('b', { dir: 'ltr' }, `−${money(state.disc)}`))
               : null,
             h('div.qp-cd-grand', {},
               h('span', {}, 'الإجمالي المطلوب'),
-              h('strong', { dir: 'ltr' }, `${money(state.total || 0)} د.ل`)))),
+              h('strong', { dir: 'ltr' }, `${money(state.total || 0)} ${state.currency || 'د.ل'}`)))),
       ]);
       return;
     }
@@ -91,4 +91,5 @@ export function renderCustomerDisplay(container) {
   };
   // طلب مزامنة فورية إن كانت هناك سلة مفتوحة حالياً على شاشة الكاشير
   ch.postMessage({ type: 'hello' });
+  return () => { clearTimeout(idleTimer); ch.close(); };
 }

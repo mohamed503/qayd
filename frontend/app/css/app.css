@@ -338,6 +338,7 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
 .qd-inv-head h1 { margin: 0; flex: 1; }
 .qd-inv-filters { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; margin: var(--ds-space-2) 0 var(--ds-space-3); }
 .qd-inv-fchip { border: 1px solid var(--ds-border); background: var(--ds-surface); color: var(--ds-text-secondary); border-radius: var(--ds-radius-pill); padding: 4px 12px; font: inherit; font-size: var(--ds-text-sm); cursor: pointer; }
+@media (max-width: 768px) { .qd-inv-fchip { min-height: 40px; padding: 8px 14px; display: inline-flex; align-items: center; } }
 .qd-inv-fchip.qd-on { background: var(--ds-accent-subtle); color: var(--ds-accent); border-color: var(--ds-accent); font-weight: 600; }
 .qd-inv-name { font-weight: 600; color: var(--ds-text-primary); }
 .qd-inv-sub { font-size: var(--ds-text-xs); }

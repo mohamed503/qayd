@@ -114,7 +114,7 @@ async function fetchSmartAlerts(cid, baseCurrency) {
           icon: 'store',
           title: `${int(items.length)} وردية كاشير بفرق صندوق بانتظار الاعتماد`,
           desc: sample ? `الورديات المعلّقة: ${sample}` : 'راجع فروقات الدرج واعتمدها لفتح البيع.',
-          href: '#/pos/shifts',
+          href: '#/pos/shift',
           sig: `sh:${items.length}`,
         }];
       }).catch(() => []),
@@ -195,7 +195,7 @@ async function fetchSmartAlerts(cid, baseCurrency) {
           icon: 'package',
           title: `${int(items.length)} صنف مرتجع في مخزن الفحص`,
           desc: 'مرتجعات بانتظار الفحص للبتّ بإعادتها للمخزون الصالح أو إعدامها.',
-          href: '#/sales/returns',
+          href: '#/inventory/inspection',
           sig: `qr:${items.length}`,
         }];
       }).catch(() => []),

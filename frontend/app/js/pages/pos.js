@@ -567,7 +567,8 @@ class Terminal {
     const gross = q ? r3(q.lines.reduce((s, l) => s + Number(l.qty) * Number(l.price), 0)) : 0;
     const total = q ? Number(q.total ?? gross) : 0;
     const disc = r3(Math.max(0, gross - total));
-    this.displayCh.postMessage({ type: 'cart', store, register, lines, total, disc, customerName: st.cart.customerName || '' });
+    const currency = this.me?.currency || this.me?.baseCurrency || 'د.ل';
+    this.displayCh.postMessage({ type: 'cart', store, register, currency, lines, total, disc, customerName: st.cart.customerName || '' });
   }
 
   /** بعد كل تغيير في السلة: تسعير من الخادم، وتسقط الموافقة السارية إن تغيّرت البصمة. */

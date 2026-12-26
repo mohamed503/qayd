@@ -140,4 +140,5 @@ export function renderPriceKiosk(container, opts = {}) {
   ]);
   mount(container, host);
   showIdle();
+  return () => { clearTimeout(resetTimer); document.removeEventListener('keydown', onGlobalKey); };
 }

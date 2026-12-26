@@ -10,7 +10,7 @@ import { mountRouter, navigate, currentPath, render as rerenderRoute } from './r
 import { renderAuthFlow, setOnSignedIn } from './pages/auth.js';
 import { renderOnboarding } from './pages/onboarding.js';
 import { openDialog } from './components/dialog.js';
-import { openQuickJump, bindQuickJumpShortcut, recordRecentRoute } from './components/quick-jump.js';
+import { openQuickJump, bindQuickJumpShortcut, recordRecentRoute, clearQuickJumpCache } from './components/quick-jump.js';
 import { bindShortcutsHelp } from './components/shortcuts-help.js';
 import { createNotificationsBell } from './components/notifications.js';
 import './pages/index.js';
@@ -28,18 +28,24 @@ setTheme(getState().theme);
 // نفسه على مسار خادم حقيقي (لا هاش SPA)؛ تُميَّز هنا بـlocation.pathname، والرمز نفسه في location.hash.
 const LINK_PATHS = { '/verify': 'verify', '/reset': 'reset', '/mfa-reset': 'mfa-reset', '/mfa-cancel': 'mfa-cancel', '/invitation': 'invitation' };
 
-setOnSignedIn(() => { window.addEventListener('hashchange', () => {
-  if (location.hash === '#/pos-display' || location.hash === '#/pos-display/'
-    || location.hash === '#/price-kiosk' || location.hash === '#/price-kiosk/') {
+const isFullscreenHash = (h) => h === '#/pos-display' || h === '#/pos-display/' || h === '#/price-kiosk' || h === '#/price-kiosk/';
+let inFullscreenMode = false;
+let fullscreenCleanup = null;
+let companySwitchSeq = 0;
+
+window.addEventListener('hashchange', () => {
+  const nextFs = isFullscreenHash(location.hash);
+  if (nextFs || inFullscreenMode) {
     boot();
   }
 });
 
-boot(); });
+setOnSignedIn(() => { boot(); });
 
 // تُستدعى عند أي SIGN_IN_REQUIRED (ليس فقط فحص الدخول الأول)؛ تعرض شاشة الدخول ولا تُعيد boot()
 // مباشرة (لو أعادت boot() لعاد /auth/me فيُعيد السبب نفسه: حلقة 401 لا تنتهي — وُجدت واختُبرت).
 setSignInHandler(() => {
+  clearQuickJumpCache();
   renderAuthFlow(app, 'login');
 });
 
@@ -47,16 +53,23 @@ async function boot() {
   const linkKind = LINK_PATHS[location.pathname];
   if (linkKind) { renderAuthFlow(app, linkKind); return; }
 
+  if (fullscreenCleanup) { try { fullscreenCleanup(); } catch {} fullscreenCleanup = null; }
+  inFullscreenMode = false;
   mount(app, h('div.qd-loading', {}, 'تحميل...'));
   // شاشة الزبون (Customer Display) تعمل بملء الشاشة عبر BroadcastChannel بدون تبويبات أو جلسة مستخدم.
   if (location.hash === '#/pos-display' || location.hash === '#/pos-display/') {
-    renderCustomerDisplay(app);
+    inFullscreenMode = true;
+    fullscreenCleanup = renderCustomerDisplay(app) || null;
     return;
   }
   // كشك فحص السعر الذاتي للزبون (Price Checker Kiosk) بملء الشاشة بجلسة الجهاز المسجّل.
   if (location.hash === '#/price-kiosk' || location.hash === '#/price-kiosk/') {
+    inFullscreenMode = true;
     const ready = await readyDevice().catch(() => null);
-    renderPriceKiosk(app, { store: ready?.me?.companyName || ready?.me?.label || 'قيد' });
+    const me = getState().me;
+    const curCo = me?.companies?.find((c) => c.company_id === getState().companyId) || me?.companies?.[0];
+    const currency = ready?.me?.currency || ready?.me?.base_currency || curCo?.base_currency || 'د.ل';
+    fullscreenCleanup = renderPriceKiosk(app, { store: ready?.me?.companyName || ready?.me?.label || curCo?.name || 'قيد', currency }) || null;
     return;
   }
   // R6-5 (P20): متصفح مسجَّل جهاز كاشير يفتح #/pos بملء الشاشة بجلسة الجهاز، بلا جلسة مستخدم ولا تبويبات.
@@ -95,15 +108,20 @@ async function boot() {
 }
 
 async function selectCompany(companyId) {
+  const seq = ++companySwitchSeq;
   clearEtagCache();
+  clearQuickJumpCache();
   setCompany(companyId);
   localStorage.setItem('qayd.company', companyId);
   const permsRes = await get(`/api/v2/companies/${companyId}/my-permissions`);
+  if (seq !== companySwitchSeq) return false;
   setPermissions(permsRes.body.permissions || {});
   const branches = hasAny(['branches.view'])
     ? await get(`/api/v2/companies/${companyId}/branches`).then((r) => r.body.items || []).catch(() => [])
     : [];
+  if (seq !== companySwitchSeq) return false;
   setBranches(branches);
+  return true;
 }
 
 function renderBootError(err) {
@@ -195,7 +213,7 @@ function renderShell() {
   const companySelect = h('select.qd-company-select', {
     on: {
       change: (e) => {
-        selectCompany(e.target.value).then(() => { navigate('#/home'); renderShell(); });
+        selectCompany(e.target.value).then((applied) => { if (applied) { navigate('#/home'); renderShell(); } });
       },
     },
   }, ...(state.me.companies || []).map((c) => h('option', { value: c.company_id, selected: c.company_id === state.companyId || null }, c.name)));
