@@ -28,7 +28,14 @@ setTheme(getState().theme);
 // نفسه على مسار خادم حقيقي (لا هاش SPA)؛ تُميَّز هنا بـlocation.pathname، والرمز نفسه في location.hash.
 const LINK_PATHS = { '/verify': 'verify', '/reset': 'reset', '/mfa-reset': 'mfa-reset', '/mfa-cancel': 'mfa-cancel', '/invitation': 'invitation' };
 
-setOnSignedIn(() => { boot(); });
+setOnSignedIn(() => { window.addEventListener('hashchange', () => {
+  if (location.hash === '#/pos-display' || location.hash === '#/pos-display/'
+    || location.hash === '#/price-kiosk' || location.hash === '#/price-kiosk/') {
+    boot();
+  }
+});
+
+boot(); });
 
 // تُستدعى عند أي SIGN_IN_REQUIRED (ليس فقط فحص الدخول الأول)؛ تعرض شاشة الدخول ولا تُعيد boot()
 // مباشرة (لو أعادت boot() لعاد /auth/me فيُعيد السبب نفسه: حلقة 401 لا تنتهي — وُجدت واختُبرت).

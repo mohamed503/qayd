@@ -241,6 +241,7 @@ export const COMPANY_ACTIONS = {
   '/api/v2/companies/{id}/ai/drafts/{proposal}/cancel': { permissions: ['ai.draft'], scope: 'any' },
   '/api/v2/companies/{id}/ai/settings': { permissions: ['ai.settings.manage'], scope: 'company' },
   '/api/v2/companies/{id}/ai/test-connection': { permissions: ['ai.settings.manage'], scope: 'company' },
+  '/api/v2/companies/{id}/items/{product}/image': { permissions: ['catalog.manage'], scope: 'company' },
 };
 
 /** يُستدعى قبل الاستماع: أي مفتاح غير مزروع، أو دالة لا يملك الخادم تنفيذها، خطأ إقلاع. */

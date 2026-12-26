@@ -3,6 +3,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { withCompanyContext } from '../db/context.js';
+import { COMMANDS } from '../commands/registry.js';
+import { runCommand } from '../commands/run.js';
 import { HttpError, readCookies } from './security.js';
 
 export const MAX_PRODUCT_IMAGE_BYTES = 512 * 1024; // 512 KB بعد الضغط بصيغة WebP
@@ -72,21 +74,33 @@ export async function saveProductImage({ pool, mediaDir, token, companyId, produ
     if (!nextFile) throw new HttpError(422, 'FIELD_INVALID');
   }
 
+  const opBytes = crypto.randomBytes(16);
+  opBytes.writeUIntBE(Date.now(), 0, 6);
+  opBytes[6] = (opBytes[6] & 0x0f) | 0x70;
+  opBytes[8] = (opBytes[8] & 0x3f) | 0x80;
+  const opHex = opBytes.toString('hex');
+  const operationId = `${opHex.slice(0, 8)}-${opHex.slice(8, 12)}-${opHex.slice(12, 16)}-${opHex.slice(16, 20)}-${opHex.slice(20)}`;
+
   let written = false;
   let result;
   try {
-    result = await withCompanyContext(pool, { token, companyId: cid }, async (client) => {
-      const { rows: [row] } = await client.query(
-        'SELECT id, image_url, previous_image_url FROM app.set_product_image($1, $2)',
-        [pid, nextUrl],
-      );
-      if (validated && nextFile) {
-        await fs.mkdir(path.dirname(nextFile), { recursive: true });
-        await fs.writeFile(nextFile, validated.buf);
-        written = true;
-      }
-      return row;
-    });
+    if (validated && nextFile) {
+      await fs.mkdir(path.dirname(nextFile), { recursive: true });
+      await fs.writeFile(nextFile, validated.buf);
+      written = true;
+    }
+    const out = await runCommand(
+      { pool, log: () => {} },
+      {
+        type: 'catalog.set_product_image',
+        command: COMMANDS['catalog.set_product_image'],
+        token,
+        companyId: cid,
+        body: { operationId, version: 1, payload: { product: pid, image_url: nextUrl } },
+        requestId: crypto.randomUUID(),
+      },
+    );
+    result = out.result;
   } catch (err) {
     if (written && nextFile) {
       await fs.unlink(nextFile).catch(() => {});

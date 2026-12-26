@@ -27,7 +27,7 @@ function todayIso() {
 
 function storeKey() {
   const { me, companyId } = getState();
-  return `qayd.notif.v1.${me?.userId || 'anon'}.${companyId || 'none'}`;
+  return `qayd.notif.v1.${me?.id || 'anon'}.${companyId || 'none'}`;
 }
 
 function readPrefs() {
