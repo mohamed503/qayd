@@ -10,7 +10,8 @@ import { mountRouter, navigate, currentPath, render as rerenderRoute } from './r
 import { renderAuthFlow, setOnSignedIn } from './pages/auth.js';
 import { renderOnboarding } from './pages/onboarding.js';
 import { openDialog } from './components/dialog.js';
-import { openQuickJump, bindQuickJumpShortcut } from './components/quick-jump.js';
+import { openQuickJump, bindQuickJumpShortcut, recordRecentRoute } from './components/quick-jump.js';
+import { bindShortcutsHelp } from './components/shortcuts-help.js';
 import { createNotificationsBell } from './components/notifications.js';
 import './pages/index.js';
 import './pages/account.js';
@@ -196,7 +197,7 @@ function renderShell() {
     on: { change: (e) => { setBranch(e.target.value); rerenderRoute(); } },
   }, ...state.branches.map((b) => h('option', { value: b.id, selected: b.id === state.branchId || null }, b.name)));
 
-  const themeToggle = h('button.qd-icon-btn', {
+  const themeToggle = h('button.qd-icon-btn.qd-theme-btn', {
     title: 'الوضع الليلي',
     on: {
       click: () => {
@@ -227,6 +228,7 @@ function renderShell() {
     on: { click: () => openQuickJump() },
   }, icon('search'));
   bindQuickJumpShortcut();
+  bindShortcutsHelp();
 
   const notifBell = createNotificationsBell();
 
@@ -253,6 +255,7 @@ function renderShell() {
         paintNav();
       }
       paintSections();
+      recordRecentRoute(section);
     },
   });
 }

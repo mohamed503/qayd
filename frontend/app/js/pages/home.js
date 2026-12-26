@@ -4,6 +4,7 @@ import { list } from '../api.js';
 import { money, int } from '../format.js';
 import { getState, hasAny } from '../state.js';
 import { registerPage } from '../router.js';
+import { openDailyClose, canUseDailyClose } from '../components/daily-close.js';
 import { staggerIn } from '../motion.js';
 
 const CAN_ADMIN_TAB = ['company.manage', 'members.invite', 'members.suspend', 'roles.manage', 'devices.approve', 'pos.policies.manage', 'pos.settings.manage'];
@@ -190,6 +191,10 @@ registerPage('home', (container) => {
     type: 'button',
     on: { click: () => loadKpis() },
   }, icon('clock', { size: 15 }), ' تحديث المؤشرات');
+  const dailyCloseBtn = (companyId && canUseDailyClose()) ? h('button.qd-btn-primary.qd-home-dc-btn', {
+    type: 'button',
+    on: { click: () => openDailyClose() },
+  }, icon('check-circle-2', { size: 15 }), ' إقفال اليوم') : null;
 
   async function loadKpis() {
     if (!kpiSpecs.length) return;
@@ -210,7 +215,7 @@ registerPage('home', (container) => {
         h('h1', {}, `أهلاً ${me?.displayName || ''}`),
         subParts.length ? h('p.qd-muted', {}, subParts.join(' · ')) : null,
       ),
-      kpiSpecs.length ? h('div.qd-home-meta', {}, updatedEl, refreshBtn) : null,
+      (kpiSpecs.length || dailyCloseBtn) ? h('div.qd-home-meta', {}, updatedEl, kpiSpecs.length ? refreshBtn : null, dailyCloseBtn) : null,
     ),
     kpiSpecs.length ? kpiGrid : null,
     cards.length ? h('h2.qd-home-section-title', {}, 'اختصارات سريعة') : null,
