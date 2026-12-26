@@ -18,6 +18,7 @@ import { readyDevice, enrollDevice, forgetDevice, POS, posCommandPath } from '..
 import { posError, SOURCE, calcEval, tintOf, DENOMS, countForm, countValue, setMyPin } from './pos-common.js';
 import { returnFlow } from './pos-return.js';
 import { depositFlow } from './pos-deposit.js';
+import { DISPLAY_CHANNEL } from './pos-display.js';
 
 const r3 = (n) => Math.round(Number(n) * 1000) / 1000;
 const num = (v) => {
@@ -104,6 +105,10 @@ class Terminal {
       count: { mode: 'den', den: {}, total: '' }, floats: [], lastClosed: null, lastSale: null, paying: false,
     };
     this.info = new Map(); // variant → {name, label, base, units, weighed, plu, category}
+    this.displayCh = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(DISPLAY_CHANNEL) : null;
+    if (this.displayCh) {
+      this.displayCh.onmessage = (ev) => { if (ev.data?.type === 'hello') this.broadcastCart(); };
+    }
     this.scanBuf = '';
     this.scanAt = 0;
     this.onKey = this.onKey.bind(this);
@@ -338,7 +343,9 @@ class Terminal {
       mi(() => { st.sound = !st.sound; toast(st.sound ? 'صوت المسح مفعّل' : 'صوت المسح صامت'); }, 'bell', 'صوت المسح', h(`span.st${st.sound ? '.on' : ''}`, {}, st.sound ? 'مفعّل' : 'صامت')),
       h('hr'),
       mi(() => returnFlow(this), 'receipt', 'المرتجع والاستبدال', h('span.st', {}, 'بالفاتورة أو بلا فاتورة'), { disabled: !this.shift() }),
-      mi(() => depositFlow(this), 'wallet', 'سند عربون', h('span.st', {}, 'لطلب برقمه'), { disabled: !this.shift() }));
+      mi(() => depositFlow(this), 'wallet', 'سند عربون', h('span.st', {}, 'لطلب برقمه'), { disabled: !this.shift() }),
+      mi(() => { window.open('/#/pos-display', 'qayd-customer-display', 'width=960,height=680'); setTimeout(() => this.broadcastCart(), 400); }, 'eye', 'شاشة الزبون', h('span.st', {}, 'عرض السلة والإجمالي للزبون')),
+      mi(() => { window.open('/#/price-kiosk', 'qayd-price-kiosk', 'width=960,height=680'); }, 'tag', 'كشك فحص السعر (للزبون)', h('span.st', {}, 'شاشة الممرات بأسعار القطعة والصندوق')));
   }
 
   paintBanner() {
@@ -540,9 +547,33 @@ class Terminal {
     return true;
   }
 
+  broadcastCart() {
+    if (!this.displayCh) return;
+    const st = this.st;
+    const store = this.me?.companyName || st.drawer?.register?.name || 'قيد';
+    const register = st.drawer?.register?.name || '';
+    if (!st.cart.lines.length) {
+      this.displayCh.postMessage({ type: 'idle', store, register });
+      return;
+    }
+    const q = st.quote;
+    const lines = st.cart.lines.map((sl, i) => {
+      const info = this.info.get(sl.variant);
+      const ql = q?.lines?.[i];
+      const price = ql ? Number(ql.price || 0) : 0;
+      const total = ql ? Number(ql.net ?? (Number(ql.qty || sl.qty) * price)) : 0;
+      return { name: info?.name || 'صنف', unit: sl.unit, qty: sl.qty, price, total };
+    });
+    const gross = q ? r3(q.lines.reduce((s, l) => s + Number(l.qty) * Number(l.price), 0)) : 0;
+    const total = q ? Number(q.total ?? gross) : 0;
+    const disc = r3(Math.max(0, gross - total));
+    this.displayCh.postMessage({ type: 'cart', store, register, lines, total, disc, customerName: st.cart.customerName || '' });
+  }
+
   /** بعد كل تغيير في السلة: تسعير من الخادم، وتسقط الموافقة السارية إن تغيّرت البصمة. */
   changed() {
     this.paintCart();
+    this.broadcastCart();
     this.paintTop();
     clearTimeout(this.quoteT);
     this.quoteT = setTimeout(() => this.requote(), 120);
@@ -579,6 +610,7 @@ class Terminal {
       st.quoteErr = e.details?.reason === 'NO_PRICE' ? `السطر ${e.details?.line ?? ''}: لا سعر بيع لهذا الصنف أو الوحدة.` : posError(e);
     }
     this.paintCart();
+    this.broadcastCart();
   }
 
   /** التسعير الحالي فقط: رد الخادم لسلة غير السلة المعروضة (تغيّرت قبل وصوله أو بعده) لا يُعرض ولا يُبنى عليه، وإلا زحفت أسعار السطور بعد حذف سطر. */
@@ -1343,6 +1375,17 @@ class Terminal {
     st.apMsg = null;
     this.changed();
     const change = rc ? Number(rc.change || 0) : 0;
+    if (this.displayCh) {
+      this.displayCh.postMessage({
+        type: 'paid',
+        store: this.me?.companyName || st.drawer?.register?.name || 'قيد',
+        register: st.drawer?.register?.name || '',
+        number: rc?.number || '',
+        total: rc ? Number(rc.total || 0) : r3((legs.cash || 0) + (legs.card || 0) + (legs.credit || 0)),
+        paid: r3((legs.cash || 0) + (legs.card || 0)),
+        change,
+      });
+    }
     toast(`تمّ البيع${rc?.number ? ` ${rc.number}` : ''}.${change > 0 ? ` الباقي للزبون ${money(change)} د.ل` : ''}${legs.credit > 0 ? ` وآجلاً ${money(legs.credit)}` : ''}`, { kind: 'success' });
     if (rc && st.settings?.print_on_checkout !== false) printSale(rc, 'receipt');
   }
@@ -1511,7 +1554,7 @@ class Terminal {
         heldN ? h('div.qp-banner.warn', { role: 'status' }, icon('clock', { size: 18 }), h('span', {}, `${heldN} ${heldN > 1 ? 'فواتير معلّقة' : 'فاتورة معلّقة'} على هذا الجهاز لهذه الوردية، وتُحذف عند الإغلاق.`),
           h('button.qd-link-btn', { type: 'button', on: { click: () => this.goTab('sale') } }, 'شاشة البيع')) : null,
         h('p.qd-muted', {}, 'عُدّ كل ما في الدرج. لن ترى المتوقع قبل التسليم، ويُسلَّم العد مرة واحدة، والفرق يُسجَّل باسمك في «فروق الصندوق».'),
-        countForm(st.count, () => {}),
+        countForm(st.count, () => {}, { expected: sup && s.expected !== null ? Number(s.expected) : null }),
         h('div.qd-modal-actions', {}, h('button.qd-btn-primary', { type: 'button', on: { click: () => this.closeShift() } }, 'سلّم العد وأغلق')))]);
   }
 

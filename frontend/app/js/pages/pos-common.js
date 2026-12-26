@@ -197,25 +197,41 @@ export function countValue(c) {
   return r3(DENOMS.reduce((s, [v]) => s + (Number(c.den[v]) || 0) * v, 0));
 }
 
-/** نموذج عدّ الدرج (يعيد رسم نفسه داخل وعائه). */
-export function countForm(c, onChange) {
+/** نموذج عدّ الدرج بالفئات الليبية (يعيد رسم نفسه داخل وعائه، مع مسح العدّ وإظهار الفرق بالألوان عند توفر المتوقع). */
+export function countForm(c, onChange, opts = {}) {
   const host = h('div.qp-count');
+  const hasExp = opts.expected !== null && opts.expected !== undefined && Number.isFinite(Number(opts.expected));
+  const expVal = hasExp ? r3(Number(opts.expected)) : null;
   const paint = () => {
-    const show = h('b', {}, money(countValue(c)));
-    const sync = () => { show.textContent = money(countValue(c)); onChange?.(c); };
+    const show = h('b', { dir: 'ltr' }, money(countValue(c)));
+    const diffEl = h('div.qp-count-diff');
+    const paintDiff = () => {
+      if (!hasExp) { mount(diffEl, []); return; }
+      const d = r3(countValue(c) - expVal);
+      const cls = d < 0 ? 'short' : d > 0 ? 'over' : 'zero';
+      const lbl = d < 0 ? 'عجز في الدرج' : d > 0 ? 'زيادة في الدرج' : 'متطابق تماماً ✓';
+      diffEl.className = `qp-count-diff is-${cls}`;
+      mount(diffEl, [h('span', {}, lbl), h('b', { dir: 'ltr' }, d === 0 ? '0.000' : `${d > 0 ? '+' : '−'}${money(Math.abs(d))}`)]);
+    };
+    const sync = () => { show.textContent = money(countValue(c)); paintDiff(); onChange?.(c); };
+    const clearAll = () => { c.den = {}; c.total = ''; paint(); onChange?.(c); };
     mount(host, [
-      h('div.qp-kind', { role: 'group', 'aria-label': 'طريقة العدّ' },
-        h(`button${c.mode === 'den' ? '.on' : ''}`, { type: 'button', 'aria-pressed': c.mode === 'den' ? 'true' : 'false', on: { click: () => { c.mode = 'den'; paint(); } } }, 'بالفئات'),
-        h(`button${c.mode === 'tot' ? '.on' : ''}`, { type: 'button', 'aria-pressed': c.mode === 'tot' ? 'true' : 'false', on: { click: () => { c.mode = 'tot'; paint(); } } }, 'المجموع مباشرة')),
+      h('div.qp-count-bar', {},
+        h('div.qp-kind', { role: 'group', 'aria-label': 'طريقة العدّ' },
+          h(`button${c.mode === 'den' ? '.on' : ''}`, { type: 'button', 'aria-pressed': c.mode === 'den' ? 'true' : 'false', on: { click: () => { c.mode = 'den'; paint(); } } }, 'بالفئات الليبية'),
+          h(`button${c.mode === 'tot' ? '.on' : ''}`, { type: 'button', 'aria-pressed': c.mode === 'tot' ? 'true' : 'false', on: { click: () => { c.mode = 'tot'; paint(); } } }, 'المجموع مباشرة')),
+        h('button.qd-link-btn.qp-count-clear', { type: 'button', on: { click: clearAll } }, 'مسح العدّ')),
       c.mode === 'den' ? h('div.qp-denoms', {}, ...DENOMS.map(([v, n]) => {
-        const sub = h('em', {}, money((Number(c.den[v]) || 0) * v));
-        return h('label.qp-den', {}, h('span', {}, n), h('input', { inputmode: 'numeric', value: c.den[v] ? String(c.den[v]) : '', 'aria-label': `عدد ${n}`, 'data-den': String(v),
+        const sub = h('em', { dir: 'ltr' }, money((Number(c.den[v]) || 0) * v));
+        return h('label.qp-den', {}, h('span', {}, n), h('input', { inputmode: 'numeric', dir: 'ltr', placeholder: '0', value: c.den[v] ? String(c.den[v]) : '', 'aria-label': `عدد ${n}`, 'data-den': String(v),
           on: { input: (e) => { const q = Math.max(0, Math.floor(Number(e.target.value.replace(/\D/g, '')) || 0)); c.den[v] = q; sub.textContent = money(q * v); sync(); } } }), sub);
       }))
-        : h('label.qd-inv-field.qp-tot', {}, h('span', {}, 'المبلغ المعدود'), h('input', { inputmode: 'decimal', value: c.total || '', placeholder: '0.000', 'aria-label': 'المبلغ المعدود',
+        : h('label.qd-inv-field.qp-tot', {}, h('span', {}, 'المبلغ المعدود'), h('input', { inputmode: 'decimal', dir: 'ltr', value: c.total || '', placeholder: '0.000', 'aria-label': 'المبلغ المعدود',
           on: { input: (e) => { c.total = e.target.value; sync(); } } })),
-      h('div.qp-counted', {}, h('span', {}, 'المعدود'), show),
+      h('div.qp-counted', {}, h('span', {}, 'المعدود الإجمالي'), show),
+      hasExp ? diffEl : null,
     ]);
+    paintDiff();
   };
   paint();
   return host;

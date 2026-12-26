@@ -123,9 +123,14 @@ registerPage('vouchers', (container) => {
   }
   async function loadItems() {
     lk.items = [];
+    lk.partyNetMilli = null;
     if (!doc.party || isAccount(doc.kind)) return;
+    const allOpen = await loadAll(`${base()}/open-items?party=${doc.party}`).catch(() => []);
+    const debitOpen = allOpen.filter((i) => i.side === 'debit' && Number(i.open) > 0).reduce((s, i) => s + milli(String(i.open)), 0);
+    const creditOpen = allOpen.filter((i) => i.side === 'credit' && Number(i.open) > 0).reduce((s, i) => s + milli(String(i.open)), 0);
+    lk.partyNetMilli = debitOpen - creditOpen;
     const side = doc.kind === 'receipt' ? 'debit' : 'credit';
-    lk.items = (await loadAll(`${base()}/open-items?party=${doc.party}`).catch(() => [])).filter((i) => i.side === side && Number(i.open) > 0);
+    lk.items = allOpen.filter((i) => i.side === side && Number(i.open) > 0);
   }
 
   async function openDraft(id, k) {
@@ -186,12 +191,36 @@ registerPage('vouchers', (container) => {
     return '';
   }
 
-  const bar = { paid: h('b', { dir: 'ltr' }), alloc: h('b', { dir: 'ltr' }), adv: h('b', { dir: 'ltr' }), state: h('div'), post: null, box: null };
+  const bar = { paid: h('b', { dir: 'ltr' }), alloc: h('b', { dir: 'ltr' }), adv: h('b', { dir: 'ltr' }), state: h('div'), post: null, box: null, balBox: null };
+  function fmtPartyBal(netMilli, cur) {
+    const suffix = cur ? ` ${cur}` : '';
+    if (netMilli > 0) return { text: `عليه ${fromMilli(netMilli)}${suffix}`, cls: 'is-debit' };
+    if (netMilli < 0) return { text: `له ${fromMilli(Math.abs(netMilli))}${suffix}`, cls: 'is-credit' };
+    return { text: `متزن 0.000${suffix}`, cls: 'is-zero' };
+  }
   function refreshBar() {
     if (!doc || !bar.box) return;
     const t = totals();
     bar.paid.textContent = fromMilli(t.paid); bar.alloc.textContent = fromMilli(t.alloc + t.adj);
     bar.adv.textContent = fromMilli(Math.max(0, t.paid + t.adj - t.alloc));
+    if (bar.balBox && !isAccount(doc.kind)) {
+      if (doc.party && lk.partyNetMilli !== null && lk.partyNetMilli !== undefined) {
+        const cur = curOf() || 'LYD';
+        const before = lk.partyNetMilli;
+        const delta = t.paid + t.adj;
+        const after = doc.kind === 'receipt' ? before - delta : before + delta;
+        const bFmt = fmtPartyBal(before, cur);
+        const aFmt = fmtPartyBal(after, cur);
+        bar.balBox.hidden = false;
+        mount(bar.balBox, [
+          h(`div.qd-vbal-pill.${bFmt.cls}`, {}, h('span', {}, 'الرصيد الحالي (مفتوح)'), h('b', { dir: 'ltr' }, bFmt.text)),
+          h(`div.qd-vbal-pill.${aFmt.cls}`, {}, h('span', {}, 'الرصيد بعد هذا السند'), h('b', { dir: 'ltr' }, aFmt.text)),
+        ]);
+      } else {
+        bar.balBox.hidden = true;
+        mount(bar.balBox, []);
+      }
+    }
     const why = problem();
     bar.box.classList.toggle('qd-je-balanced', !why); bar.box.classList.toggle('qd-je-unbalanced', Boolean(why));
     mount(bar.state, why ? h('span.qd-inv-warn', {}, why) : h('span.qd-inv-ok', {}, 'جاهز للترحيل.'));
@@ -228,7 +257,7 @@ registerPage('vouchers', (container) => {
       h('section.qd-card.qd-inv-wb', {},
         h('div.qd-inv-wbtop', {}, h('div.qd-inv-wbtitle', {}, h('b', {}, KIND[doc.kind]), chip(STATUS, doc.status), curOf() ? h('span.qd-chip', {}, curOf()) : null),
           h('div.qd-inv-wbtools', {}, ...tools)),
-        header, state, isAccount(doc.kind) ? accountBody(r) : [splitsView(r), allocView(r), adjView(r)], msg, bar.box),
+        header, (bar.balBox = isAccount(doc.kind) ? null : h('div.qd-vbal-strip', { 'aria-live': 'polite' })), state, isAccount(doc.kind) ? accountBody(r) : [splitsView(r), allocView(r), adjView(r)], msg, bar.box),
     ]);
     refreshBar();
   }

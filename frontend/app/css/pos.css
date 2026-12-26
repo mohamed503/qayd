@@ -331,3 +331,138 @@ tr.qp-win td { background: var(--ds-ok-bg); }
   .qp-rl { grid-template-columns: minmax(0, 1fr) auto; }
   .qp-rl .qs { grid-column: 1 / -1; }
 }
+
+/* ترقية عدّاد الفئات الليبية: زر مسح العدّ + الفرق بالألوان */
+.qp-count-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.qp-count-clear { font-size: var(--ds-text-sm); }
+.qp-count-diff {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 14px; border-radius: var(--ds-radius-md); font-weight: 700; margin-top: 8px;
+}
+.qp-count-diff.is-short { background: var(--ds-danger-bg); color: var(--ds-danger); }
+.qp-count-diff.is-over { background: var(--ds-warn-bg); color: var(--ds-warn); }
+.qp-count-diff.is-zero { background: var(--ds-ok-bg); color: var(--ds-ok); }
+
+/* شاشة الزبون المستقلة (Customer Display — #/pos-display) */
+.qp-cdisp {
+  min-height: 100dvh; display: flex; flex-direction: column;
+  background: var(--ds-bg); color: var(--ds-text-primary);
+}
+.qp-cd-hdr, .qp-kiosk-hdr {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 16px 24px; background: var(--ds-surface); border-bottom: 1px solid var(--ds-border);
+}
+.qp-cd-brand { display: flex; align-items: center; gap: 10px; font-family: var(--ds-font-display); font-size: 1.25rem; font-weight: 700; color: var(--ds-accent); }
+.qp-cd-meta { display: flex; align-items: center; gap: 10px; }
+.qp-cd-reg, .qp-cd-cust { padding: 4px 12px; border-radius: 999px; background: var(--ds-surface-soft); font-size: var(--ds-text-sm); font-weight: 600; }
+.qp-cd-idle, .qp-cd-paid {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 32px; gap: 14px;
+}
+.qp-cd-idle-ic, .qp-cd-check {
+  width: 96px; height: 96px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--ds-surface-soft); color: var(--ds-accent);
+}
+.qp-cd-check { background: var(--ds-ok-bg); color: var(--ds-ok); }
+.qp-cd-idle h1, .qp-cd-paid h1 { font-size: clamp(1.6rem, 3vw, 2.4rem); margin: 0; }
+.qp-cd-idle p { color: var(--ds-text-muted); font-size: 1.05rem; max-width: 460px; }
+.qp-cd-cart {
+  flex: 1; display: grid; grid-template-columns: 1fr 340px; gap: 20px; padding: 20px 24px;
+}
+@media (max-width: 860px) { .qp-cd-cart { grid-template-columns: 1fr; } }
+.qp-cd-items { background: var(--ds-surface); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg); overflow: auto; }
+.qp-cd-tbl { width: 100%; border-collapse: collapse; font-size: 1.05rem; }
+.qp-cd-tbl th, .qp-cd-tbl td { padding: 14px 16px; border-bottom: 1px solid var(--ds-border); text-align: right; }
+.qp-cd-tbl thead th { background: var(--ds-surface-soft); color: var(--ds-text-secondary); font-size: var(--ds-text-sm); }
+.qp-cd-tbl tr.is-latest { background: var(--ds-surface-soft); }
+.qp-cd-tbl td.num { font-variant-numeric: tabular-nums; }
+.qp-cd-tbl td.bold { font-weight: 700; }
+.qp-cd-unit { color: var(--ds-text-muted); font-size: var(--ds-text-sm); }
+.qp-cd-summary {
+  display: flex; flex-direction: column; gap: 14px; padding: 22px;
+  background: var(--ds-surface); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg);
+  align-self: start;
+}
+.qp-cd-sum-row { display: flex; justify-content: space-between; font-size: 1.05rem; color: var(--ds-text-secondary); }
+.qp-cd-sum-row.is-disc b { color: var(--ds-danger); }
+.qp-cd-grand {
+  margin-top: 8px; padding: 18px; border-radius: var(--ds-radius-md);
+  background: var(--ds-accent); color: #fff; display: flex; flex-direction: column; gap: 6px; text-align: center;
+}
+.qp-cd-grand strong { font-family: var(--ds-font-display); font-size: 2.2rem; font-variant-numeric: tabular-nums; }
+.qp-cd-paid-grid { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
+.qp-cd-stat {
+  min-width: 190px; padding: 18px 22px; border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface); border: 1px solid var(--ds-border);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.qp-cd-stat b { font-family: var(--ds-font-display); font-size: 1.65rem; font-variant-numeric: tabular-nums; }
+.qp-cd-stat.is-change { background: var(--ds-ok-bg); border-color: var(--ds-ok); color: var(--ds-ok); }
+
+/* كشك فحص السعر الذاتي للزبون (Price Checker Kiosk — #/price-kiosk) */
+.qp-kiosk {
+  min-height: 100dvh; display: flex; flex-direction: column;
+  background: var(--ds-bg); color: var(--ds-text-primary);
+}
+.qp-kiosk-exit {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+  border-radius: var(--ds-radius-md); border: 1px solid var(--ds-border);
+  color: var(--ds-text-muted); text-decoration: none; font-size: var(--ds-text-xs);
+}
+.qp-kiosk-exit:hover { color: var(--ds-text-primary); border-color: var(--ds-accent); }
+.qp-kiosk-stage {
+  flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+.qp-kiosk-idle, .qp-kiosk-err, .qp-kiosk-loading {
+  max-width: 560px; width: 100%; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+}
+.qp-kiosk-badge, .qp-kiosk-err-ic {
+  width: 96px; height: 96px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--ds-surface-soft); color: var(--ds-accent);
+}
+.qp-kiosk-err-ic { background: var(--ds-danger-bg); color: var(--ds-danger); }
+.qp-kiosk-idle h1 { font-size: clamp(1.6rem, 3.2vw, 2.3rem); margin: 0; }
+.qp-kiosk-idle p, .qp-kiosk-err p { color: var(--ds-text-muted); font-size: 1.05rem; }
+.qp-kiosk-scanbox { width: 100%; max-width: 420px; margin-top: 8px; }
+.qp-kiosk-scanbox.is-compact { max-width: 320px; margin: 14px auto 0; opacity: .85; }
+.qp-kiosk-input {
+  width: 100%; padding: 14px 18px; font-size: 1.1rem; text-align: center;
+  border-radius: var(--ds-radius-lg); border: 2px solid var(--ds-border);
+  background: var(--ds-surface); color: var(--ds-text-primary);
+}
+.qp-kiosk-input:focus { border-color: var(--ds-accent); outline: none; }
+.qp-kiosk-result {
+  max-width: 820px; width: 100%; padding: 28px; border-radius: var(--ds-radius-xl, 18px);
+  background: var(--ds-surface); border: 1px solid var(--ds-border); box-shadow: var(--ds-shadow-card);
+  display: flex; flex-direction: column; gap: 20px;
+}
+.qp-kiosk-main { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.qp-kiosk-img, .qp-kiosk-img-ph {
+  width: 150px; height: 150px; border-radius: var(--ds-radius-lg); object-fit: cover; flex-shrink: 0;
+  background: var(--ds-surface-soft); color: var(--ds-accent);
+  display: flex; align-items: center; justify-content: center;
+}
+.qp-kiosk-info { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 8px; }
+.qp-kiosk-name { font-size: clamp(1.5rem, 3vw, 2.1rem); margin: 0; }
+.qp-kiosk-var { color: var(--ds-text-muted); margin: 0; font-size: 1.05rem; }
+.qp-kiosk-price-hero {
+  margin-top: 8px; padding: 16px 20px; border-radius: var(--ds-radius-lg);
+  background: var(--ds-accent); color: #fff;
+  display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+}
+.qp-kiosk-unit-lbl { font-size: 1.05rem; font-weight: 600; opacity: .92; }
+.qp-kiosk-price-val { font-family: var(--ds-font-display); font-size: clamp(2rem, 4.5vw, 3rem); font-variant-numeric: tabular-nums; }
+.qp-kiosk-packs-ttl { font-size: var(--ds-text-sm); font-weight: 700; color: var(--ds-text-muted); margin-bottom: 10px; }
+.qp-kiosk-packs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.qp-kiosk-pack-card {
+  padding: 14px 16px; border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-soft); border: 1px solid var(--ds-border);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.qp-kiosk-pack-name { font-weight: 700; font-size: 1.05rem; }
+.qp-kiosk-pack-fac { font-size: var(--ds-text-xs); color: var(--ds-text-muted); }
+.qp-kiosk-pack-price { font-family: var(--ds-font-display); font-size: 1.35rem; font-weight: 700; color: var(--ds-accent); font-variant-numeric: tabular-nums; margin-top: 4px; }
+.qp-kiosk-bar { height: 5px; border-radius: 999px; background: var(--ds-surface-soft); overflow: hidden; }
+.qp-kiosk-bar-fill { height: 100%; width: 100%; background: var(--ds-accent); animation: qp-kiosk-cd 7.5s linear forwards; transform-origin: right; }
+@keyframes qp-kiosk-cd { from { transform: scaleX(1); } to { transform: scaleX(0); } }

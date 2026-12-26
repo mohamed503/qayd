@@ -11,10 +11,13 @@ import { renderAuthFlow, setOnSignedIn } from './pages/auth.js';
 import { renderOnboarding } from './pages/onboarding.js';
 import { openDialog } from './components/dialog.js';
 import { openQuickJump, bindQuickJumpShortcut } from './components/quick-jump.js';
+import { createNotificationsBell } from './components/notifications.js';
 import './pages/index.js';
 import './pages/account.js';
 import { readyDevice } from './pos-device.js';
 import { renderTerminal } from './pages/pos.js';
+import { renderCustomerDisplay } from './pages/pos-display.js';
+import { renderPriceKiosk } from './pages/price-kiosk.js';
 
 const app = document.getElementById('app');
 
@@ -37,6 +40,17 @@ async function boot() {
   if (linkKind) { renderAuthFlow(app, linkKind); return; }
 
   mount(app, h('div.qd-loading', {}, 'تحميل...'));
+  // شاشة الزبون (Customer Display) تعمل بملء الشاشة عبر BroadcastChannel بدون تبويبات أو جلسة مستخدم.
+  if (location.hash === '#/pos-display' || location.hash === '#/pos-display/') {
+    renderCustomerDisplay(app);
+    return;
+  }
+  // كشك فحص السعر الذاتي للزبون (Price Checker Kiosk) بملء الشاشة بجلسة الجهاز المسجّل.
+  if (location.hash === '#/price-kiosk' || location.hash === '#/price-kiosk/') {
+    const ready = await readyDevice().catch(() => null);
+    renderPriceKiosk(app, { store: ready?.me?.companyName || ready?.me?.label || 'قيد' });
+    return;
+  }
   // R6-5 (P20): متصفح مسجَّل جهاز كاشير يفتح #/pos بملء الشاشة بجلسة الجهاز، بلا جلسة مستخدم ولا تبويبات.
   if (location.hash === '#/pos' || location.hash === '#/pos/') {
     const ready = await readyDevice().catch(() => null);
@@ -214,12 +228,15 @@ function renderShell() {
   }, icon('search'));
   bindQuickJumpShortcut();
 
+  const notifBell = createNotificationsBell();
+
   const topbar = h('header.qd-topbar', {},
     h('div.qd-brand', {}, icon('landmark'), h('span', {}, 'قيد')),
     companySelect,
     state.branches.length ? branchSelect : null,
     h('div.qd-topbar-spacer'),
     quickJumpBtn,
+    notifBell.button,
     themeToggle,
     userMenu,
   );
